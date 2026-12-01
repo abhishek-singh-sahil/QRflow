@@ -11,4 +11,5 @@ export { GoogleIntegration } from './GoogleIntegration.js';
 export { SpreadsheetConnection } from './SpreadsheetConnection.js';
 export { SyncJob } from './SyncJob.js';
 export { AuditLog } from './AuditLog.js';
+export { OAuthState } from './OAuthState.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

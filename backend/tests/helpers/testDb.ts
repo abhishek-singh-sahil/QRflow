@@ -34,6 +34,7 @@ export async function startTestDatabase(): Promise<string> {
     models.SpreadsheetConnection.init(),
     models.SyncJob.init(),
     models.AuditLog.init(),
+    models.OAuthState.init(),
   ]);
 
   return uri;

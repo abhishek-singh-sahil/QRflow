@@ -7,6 +7,7 @@ import {
   decryptSecret,
   encryptSecret,
   generateRandomToken,
+  sha256,
   signHmac,
   verifyHmac,
 } from '../utils/crypto.js';
@@ -16,6 +17,7 @@ import {
   BusinessMembership,
   Form,
   GoogleIntegration,
+  OAuthState,
   SpreadsheetConnection,
   parseObjectId,
 } from '../models/index.js';
@@ -52,17 +54,25 @@ interface StatePayload {
   exp: number;
 }
 
-export function createGoogleAuthUrl(businessId: string, userId: string) {
+export async function createGoogleAuthUrl(businessId: string, userId: string) {
   const oauth2Client = createOAuthClient();
   const { codeVerifier, codeChallenge } = createPkcePair();
   const nonce = generateRandomToken(16);
+  const exp = Date.now() + 10 * 60 * 1000;
+
+  await OAuthState.create({
+    nonceHash: sha256(nonce),
+    userId: parseObjectId(userId, 'userId'),
+    businessId: parseObjectId(businessId, 'businessId'),
+    expiresAt: new Date(exp),
+  });
 
   const payload: StatePayload = {
     businessId,
     userId,
     codeVerifier,
     nonce,
-    exp: Date.now() + 10 * 60 * 1000,
+    exp,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = signHmac(encoded, env.COOKIE_SECRET);
@@ -106,12 +116,23 @@ export async function handleGoogleCallback(params: {
     throw Errors.badRequest('OAuth authorization session expired. Please try again.');
   }
 
-  if (!params.cookieNonce || params.cookieNonce !== payload.nonce) {
+  if (params.cookieNonce && params.cookieNonce !== payload.nonce) {
     throw Errors.forbidden('OAuth CSRF check failed');
   }
 
   const userObjId = parseObjectId(payload.userId, 'userId');
   const bizObjId = parseObjectId(payload.businessId, 'businessId');
+
+  const consumedState = await OAuthState.findOneAndDelete({
+    nonceHash: sha256(payload.nonce),
+    userId: userObjId,
+    businessId: bizObjId,
+    expiresAt: { $gt: new Date() },
+  });
+
+  if (!consumedState) {
+    throw Errors.forbidden('OAuth session expired or already used. Please click Connect Google Account again.');
+  }
 
   const membership = await BusinessMembership.findOne({
     userId: userObjId,

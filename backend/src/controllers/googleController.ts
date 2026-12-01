@@ -4,7 +4,7 @@ import { logger } from '../config/logger.js';
 import * as googleService from '../integrations/googleSheets.js';
 
 export async function connectGoogle(req: Request, res: Response) {
-  const { authUrl, nonce } = googleService.createGoogleAuthUrl(
+  const { authUrl, nonce } = await googleService.createGoogleAuthUrl(
     req.auth!.businessId,
     req.auth!.userId,
   );

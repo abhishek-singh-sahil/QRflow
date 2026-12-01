@@ -98,6 +98,20 @@ export default function LandingPage() {
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-[#D4C0A5] bg-white py-6 px-6 text-xs text-[#958273]">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <span>&copy; {new Date().getFullYear()} QRFlow — Smart QR Form &amp; Google Sheets Platform</span>
+          <div className="flex items-center gap-5">
+            <Link to="/privacy" className="hover:text-[#34251E] hover:underline">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-[#34251E] hover:underline">
+              Terms of Service
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

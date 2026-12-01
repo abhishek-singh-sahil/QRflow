@@ -72,6 +72,16 @@ export function AuthSplitLayout({
             </div>
             {children}
           </div>
+
+          <div className="mt-6 flex items-center justify-center gap-4 text-xs text-[#958273]">
+            <Link to="/privacy" className="hover:text-[#34251E] hover:underline">
+              Privacy Policy
+            </Link>
+            <span>·</span>
+            <Link to="/terms" className="hover:text-[#34251E] hover:underline">
+              Terms of Service
+            </Link>
+          </div>
         </div>
       </div>
     </div>

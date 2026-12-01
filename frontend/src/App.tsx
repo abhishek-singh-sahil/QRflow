@@ -7,6 +7,8 @@ import PublicFormPage from './pages/PublicFormPage';
 
 // Lazy-load admin & auth bundles so PublicFormPage stays lightweight on mobile networks
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
+const TermsOfServicePage = lazy(() => import('./pages/TermsOfServicePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
@@ -62,8 +64,12 @@ export default function App() {
               {/* Customer-Facing Public Route */}
               <Route path="/f/:publicId" element={<PublicFormPage />} />
 
-              {/* Public Marketing & Auth Routes */}
+              {/* Public Marketing, Legal & Auth Routes */}
               <Route path="/" element={<LandingPage />} />
+              <Route path="/privacy" element={<PrivacyPolicyPage />} />
+              <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+              <Route path="/terms" element={<TermsOfServicePage />} />
+              <Route path="/terms-of-service" element={<TermsOfServicePage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

@@ -1,4 +1,20 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+function normalizeApiBase(raw?: string): string {
+  if (!raw || !raw.trim()) return '/api';
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.pathname === '/' || parsed.pathname === '') {
+        return `${parsed.origin}/api`;
+      }
+    } catch {
+      return trimmed;
+    }
+  }
+  return trimmed;
+}
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -69,11 +85,20 @@ export async function apiRequest<T>(
     requestHeaders.set('X-Business-Id', activeBusinessId);
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...rest,
-    credentials: 'include',
-    headers: requestHeaders,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...rest,
+      credentials: 'include',
+      headers: requestHeaders,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Cannot reach the API server. Please check that the backend is live and CORS / VITE_API_BASE_URL are configured.',
+    );
+  }
 
   if (response.status === 401 && !skipAuthRefresh && !path.startsWith('/auth/')) {
     const refreshed = await tryRefreshSession();

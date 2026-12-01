@@ -80,11 +80,23 @@ export function loadEnv() {
     }
   }
 
+  const rawOrigins = data.ALLOWED_ORIGINS.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  try {
+    const appOrigin = new URL(data.APP_URL).origin;
+    if (!rawOrigins.includes(appOrigin)) {
+      rawOrigins.push(appOrigin);
+    }
+  } catch {
+    // Ignore invalid URL (already validated by Zod)
+  }
+
   return {
     ...data,
-    allowedOrigins: data.ALLOWED_ORIGINS.split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
+    APP_URL: data.APP_URL.replace(/\/+$/, ''),
+    API_URL: data.API_URL.replace(/\/+$/, ''),
+    allowedOrigins: rawOrigins,
     isProduction: data.NODE_ENV === 'production',
     isTest: data.NODE_ENV === 'test',
     googleConfigured: Boolean(data.GOOGLE_CLIENT_ID && data.GOOGLE_CLIENT_SECRET),

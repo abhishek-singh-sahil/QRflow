@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env.js';
-import { Errors } from '../utils/errors.js';
+import { logger } from '../config/logger.js';
 import * as googleService from '../integrations/googleSheets.js';
 
 export async function connectGoogle(req: Request, res: Response) {
@@ -12,7 +12,7 @@ export async function connectGoogle(req: Request, res: Response) {
   res.cookie(googleService.GOOGLE_STATE_COOKIE, nonce, {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: 'lax',
+    sameSite: env.isProduction ? 'none' : 'lax',
     path: '/api/integrations/google/callback',
     maxAge: 10 * 60 * 1000,
   });
@@ -32,22 +32,41 @@ export async function googleCallback(req: Request, res: Response) {
     return res.redirect(`${env.APP_URL}/integrations?googleError=${encodeURIComponent(error)}`);
   }
   if (!code || !state) {
-    throw Errors.badRequest('Missing Google OAuth callback parameters');
+    return res.redirect(
+      `${env.APP_URL}/integrations?googleError=${encodeURIComponent('Missing Google OAuth callback parameters')}`,
+    );
   }
 
   const cookieNonce = req.cookies?.[googleService.GOOGLE_STATE_COOKIE] as string | undefined;
   res.clearCookie(googleService.GOOGLE_STATE_COOKIE, {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'none' : 'lax',
     path: '/api/integrations/google/callback',
   });
 
-  await googleService.handleGoogleCallback({
-    code,
-    state,
-    cookieNonce,
-    ipAddress: req.ip,
-  });
+  try {
+    await googleService.handleGoogleCallback({
+      code,
+      state,
+      cookieNonce,
+      ipAddress: req.ip,
+    });
+    return res.redirect(`${env.APP_URL}/integrations?googleConnected=true`);
+  } catch (err: any) {
+    const oauthErr = err?.response?.data?.error;
+    const oauthDesc = err?.response?.data?.error_description;
+    const message =
+      oauthDesc || oauthErr || (err instanceof Error ? err.message : 'Google OAuth failed');
 
-  res.redirect(`${env.APP_URL}/integrations?googleConnected=true`);
+    logger.error(
+      { oauthErr, message },
+      'Google OAuth callback failed',
+    );
+    return res.redirect(
+      `${env.APP_URL}/integrations?googleError=${encodeURIComponent(String(message))}`,
+    );
+  }
 }
 
 export async function googleStatus(req: Request, res: Response) {

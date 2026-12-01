@@ -47,6 +47,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname;
+      if (
+        p.startsWith('/f/') ||
+        p === '/privacy' ||
+        p === '/privacy-policy' ||
+        p === '/terms' ||
+        p === '/terms-of-service'
+      ) {
+        setLoading(false);
+        return;
+      }
+    }
     void refreshProfile();
   }, [refreshProfile]);
 

@@ -1,4 +1,12 @@
 function normalizeApiBase(raw?: string): string {
+  // On Vercel deployments, use same-origin /api proxy (configured in vercel.json)
+  // so HttpOnly session cookies are first-party and never blocked by browsers.
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname.endsWith('.vercel.app')
+  ) {
+    return '/api';
+  }
   if (!raw || !raw.trim()) return '/api';
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(trimmed)) {

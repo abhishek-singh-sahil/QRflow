@@ -1,7 +1,11 @@
 {
   "rewrites": [
     {
-      "source": "/((?!.*\\.(?:html|js|css|svg|png|jpg|jpeg|webp|ico|txt|json)).*)",
+      "source": "/api/:path*",
+      "destination": "https://qrflow-cfme.onrender.com/api/:path*"
+    },
+    {
+      "source": "/((?!api/|.*\\.(?:html|js|css|svg|png|jpg|jpeg|webp|ico|txt|json)).*)",
       "destination": "/index.html"
     }
   ]

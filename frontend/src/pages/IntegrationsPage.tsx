@@ -12,7 +12,7 @@ import {
   Users,
   Upload,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Card, Input, Badge } from '../components/ui';
 import type { FormRecord } from '../types';
@@ -437,7 +437,7 @@ export default function IntegrationsPage() {
           <div className="flex items-center gap-4">
             {activeBusiness?.logoUrl && (
               <img
-                src={activeBusiness.logoUrl}
+                src={resolveApiAssetUrl(activeBusiness.logoUrl)}
                 alt="Property logo"
                 className="w-14 h-14 rounded object-cover border border-[#D4C0A5]"
               />

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
-import { getApiBaseUrl } from '../services/apiClient';
+import { getApiBaseUrl, resolveApiAssetUrl } from '../services/apiClient';
 import { FormFieldRenderer } from '../features/publicForm/FormFieldRenderer';
 import type { FormField } from '../types';
 
@@ -238,7 +238,7 @@ export default function PublicFormPage() {
               <div className="flex items-center gap-3">
                 {form.business.logoUrl && (
                   <img
-                    src={form.business.logoUrl}
+                    src={resolveApiAssetUrl(form.business.logoUrl)}
                     alt={form.business.name}
                     className="w-11 h-11 rounded object-cover border border-[#D4C0A5]"
                   />

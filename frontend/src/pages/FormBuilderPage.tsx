@@ -30,7 +30,7 @@ import {
   Plus,
   Upload,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { Button, Card, Input, Badge } from '../components/ui';
 import { FIELD_CATALOG, createNewField } from '../features/formBuilder/fieldCatalog';
 import { FormFieldRenderer } from '../features/publicForm/FormFieldRenderer';
@@ -680,7 +680,7 @@ export default function FormBuilderPage() {
             <div className="flex items-center gap-4">
               {form.logoUrl && (
                 <img
-                  src={form.logoUrl}
+                  src={resolveApiAssetUrl(form.logoUrl)}
                   alt="Form logo"
                   className="w-12 h-12 rounded object-cover border border-[#D4C0A5]"
                 />

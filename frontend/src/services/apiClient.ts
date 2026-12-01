@@ -29,6 +29,16 @@ export function getApiBaseUrl() {
   return API_BASE;
 }
 
+export function resolveApiAssetUrl(assetPath?: string | null): string | undefined {
+  if (!assetPath) return undefined;
+  if (/^https?:\/\//i.test(assetPath)) return assetPath;
+  if (assetPath.startsWith('/api/') && /^https?:\/\//i.test(API_BASE)) {
+    const origin = new URL(API_BASE).origin;
+    return `${origin}${assetPath}`;
+  }
+  return assetPath;
+}
+
 async function tryRefreshSession(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = fetch(`${API_BASE}/auth/refresh`, {

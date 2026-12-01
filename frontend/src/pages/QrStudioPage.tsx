@@ -11,7 +11,7 @@ import {
   Power,
   Check,
 } from 'lucide-react';
-import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
+import { apiRequest, getApiBaseUrl, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { Button, Card, Input, Badge } from '../components/ui';
 import type { BusinessLocation, QrCodeRecord } from '../types';
 
@@ -288,7 +288,7 @@ export default function QrStudioPage() {
               <div className="space-y-2 border-b border-[#E8DCC8] pb-4">
                 {data.form.logoUrl && (
                   <img
-                    src={data.form.logoUrl}
+                    src={resolveApiAssetUrl(data.form.logoUrl)}
                     alt={data.form.businessName}
                     className="w-14 h-14 mx-auto rounded object-cover border border-[#D4C0A5]"
                   />

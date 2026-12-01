@@ -11,10 +11,12 @@ function setAuthCookies(
   res: Response,
   tokens: { accessToken: string; refreshToken?: string },
 ) {
+  const sameSiteMode: 'none' | 'lax' = env.isProduction ? 'none' : 'lax';
+
   res.cookie(ACCESS_COOKIE_NAME, tokens.accessToken, {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: 'lax',
+    sameSite: sameSiteMode,
     path: '/',
     maxAge: 15 * 60 * 1000,
   });
@@ -23,7 +25,7 @@ function setAuthCookies(
     res.cookie(REFRESH_COOKIE_NAME, tokens.refreshToken, {
       httpOnly: true,
       secure: env.isProduction,
-      sameSite: 'lax',
+      sameSite: sameSiteMode,
       path: '/api/auth',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -31,8 +33,19 @@ function setAuthCookies(
 }
 
 function clearAuthCookies(res: Response) {
-  res.clearCookie(ACCESS_COOKIE_NAME, { path: '/' });
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth' });
+  const sameSiteMode: 'none' | 'lax' = env.isProduction ? 'none' : 'lax';
+  res.clearCookie(ACCESS_COOKIE_NAME, {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: sameSiteMode,
+    path: '/',
+  });
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: sameSiteMode,
+    path: '/api/auth',
+  });
 }
 
 export async function register(req: Request, res: Response) {

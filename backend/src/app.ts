@@ -1,0 +1,125 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
+import cookieParser from 'cookie-parser';
+import hpp from 'hpp';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { isDatabaseHealthy } from './config/database.js';
+import { Errors } from './utils/errors.js';
+import { generalApiLimiter } from './middleware/rateLimit.js';
+import { csrfOriginGuard } from './middleware/csrf.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import authRoutes from './routes/authRoutes.js';
+import formRoutes from './routes/formRoutes.js';
+import locationRoutes from './routes/locationRoutes.js';
+import submissionRoutes from './routes/submissionRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
+import googleRoutes from './routes/googleRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  if (env.isProduction) {
+    app.use((req, res, next) => {
+      if (req.headers['x-forwarded-proto'] && req.headers['x-forwarded-proto'] !== 'https') {
+        return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+      }
+      next();
+    });
+  }
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (env.allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(Errors.forbidden('Origin not allowed by CORS'));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Business-Id',
+        'X-Idempotency-Key',
+        'X-Requested-With',
+      ],
+    }),
+  );
+
+  app.use(compression());
+  app.use(express.json({ limit: '512kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '256kb' }));
+  app.use(cookieParser(env.COOKIE_SECRET));
+  app.use(hpp());
+
+  if (!env.isTest) {
+    app.use(
+      pinoHttp({
+        logger,
+        autoLogging: {
+          ignore: (req) => req.url === '/api/health',
+        },
+      }),
+    );
+  }
+
+  app.use('/api', generalApiLimiter);
+  app.use(csrfOriginGuard);
+
+  app.get('/api/health', async (_req, res) => {
+    const dbOk = await isDatabaseHealthy();
+    if (dbOk) {
+      return res.json({
+        status: 'ok',
+        service: 'qrflow-api',
+        database: 'mongodb-connected',
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return res.status(503).json({
+      status: 'degraded',
+      service: 'qrflow-api',
+      database: 'unavailable',
+    });
+  });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/forms', formRoutes);
+  app.use('/api/locations', locationRoutes);
+  app.use('/api/submissions', submissionRoutes);
+  app.use('/api/public', publicRoutes);
+  app.use('/api/integrations', googleRoutes);
+  app.use('/api/dashboard', dashboardRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

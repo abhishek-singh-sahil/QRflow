@@ -1,0 +1,452 @@
+import { google } from 'googleapis';
+import { env } from '../config/env.js';
+import { runInTransaction } from '../config/database.js';
+import { Errors } from '../utils/errors.js';
+import {
+  createPkcePair,
+  decryptSecret,
+  encryptSecret,
+  generateRandomToken,
+  signHmac,
+  verifyHmac,
+} from '../utils/crypto.js';
+import { sanitizeText } from '../utils/sanitize.js';
+import { GoogleIntegrationStatus } from '../types/enums.js';
+import {
+  BusinessMembership,
+  Form,
+  GoogleIntegration,
+  SpreadsheetConnection,
+  parseObjectId,
+} from '../models/index.js';
+import { recordAudit } from '../services/auditService.js';
+
+export const GOOGLE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.metadata.readonly',
+  'https://www.googleapis.com/auth/userinfo.email',
+];
+
+export const GOOGLE_STATE_COOKIE = 'qrflow_g_oauth_state';
+
+function createOAuthClient() {
+  if (!env.googleConfigured) {
+    throw Errors.badRequest(
+      'Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.',
+      undefined,
+      'GOOGLE_NOT_CONFIGURED',
+    );
+  }
+  return new google.auth.OAuth2(
+    env.GOOGLE_CLIENT_ID,
+    env.GOOGLE_CLIENT_SECRET,
+    env.GOOGLE_REDIRECT_URI,
+  );
+}
+
+interface StatePayload {
+  businessId: string;
+  userId: string;
+  codeVerifier: string;
+  nonce: string;
+  exp: number;
+}
+
+export function createGoogleAuthUrl(businessId: string, userId: string) {
+  const oauth2Client = createOAuthClient();
+  const { codeVerifier, codeChallenge } = createPkcePair();
+  const nonce = generateRandomToken(16);
+
+  const payload: StatePayload = {
+    businessId,
+    userId,
+    codeVerifier,
+    nonce,
+    exp: Date.now() + 10 * 60 * 1000,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = signHmac(encoded, env.COOKIE_SECRET);
+  const state = `${encoded}.${sig}`;
+
+  const authUrl = oauth2Client.generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: GOOGLE_SCOPES,
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256' as any,
+  });
+
+  return { authUrl, nonce };
+}
+
+export async function handleGoogleCallback(params: {
+  code: string;
+  state: string;
+  cookieNonce?: string;
+  ipAddress?: string;
+}) {
+  const parts = params.state.split('.');
+  if (parts.length !== 2) {
+    throw Errors.badRequest('Invalid OAuth state format');
+  }
+  const [encoded, sig] = parts as [string, string];
+  if (!verifyHmac(encoded, sig, env.COOKIE_SECRET)) {
+    throw Errors.forbidden('OAuth state signature verification failed');
+  }
+
+  let payload: StatePayload;
+  try {
+    payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as StatePayload;
+  } catch {
+    throw Errors.badRequest('Malformed OAuth state payload');
+  }
+
+  if (payload.exp < Date.now()) {
+    throw Errors.badRequest('OAuth authorization session expired. Please try again.');
+  }
+
+  if (!params.cookieNonce || params.cookieNonce !== payload.nonce) {
+    throw Errors.forbidden('OAuth CSRF check failed');
+  }
+
+  const userObjId = parseObjectId(payload.userId, 'userId');
+  const bizObjId = parseObjectId(payload.businessId, 'businessId');
+
+  const membership = await BusinessMembership.findOne({
+    userId: userObjId,
+    businessId: bizObjId,
+  });
+  if (!membership) {
+    throw Errors.forbidden('Business membership no longer valid');
+  }
+
+  const oauth2Client = createOAuthClient();
+  const { tokens } = await oauth2Client.getToken({
+    code: params.code,
+    codeVerifier: payload.codeVerifier,
+  });
+
+  if (!tokens.access_token) {
+    throw Errors.badRequest('Google did not return an access token');
+  }
+
+  oauth2Client.setCredentials(tokens);
+  const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
+  const userInfo = await oauth2.userinfo.get();
+  const email = userInfo.data.email;
+  if (!email) {
+    throw Errors.badRequest('Unable to retrieve connected Google email address');
+  }
+
+  const existing = await GoogleIntegration.findOne({ businessId: bizObjId });
+
+  const encryptedAccessToken = encryptSecret(tokens.access_token);
+  const encryptedRefreshToken = tokens.refresh_token
+    ? encryptSecret(tokens.refresh_token)
+    : existing?.encryptedRefreshToken ?? encryptSecret('');
+
+  await GoogleIntegration.findOneAndUpdate(
+    { businessId: bizObjId },
+    {
+      $set: {
+        googleAccountEmail: email,
+        encryptedAccessToken,
+        encryptedRefreshToken,
+        tokenExpiresAt: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+        scopes: GOOGLE_SCOPES,
+        status: GoogleIntegrationStatus.CONNECTED,
+        lastError: null,
+        connectedByUserId: userObjId,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+
+  await recordAudit({
+    businessId: payload.businessId,
+    userId: payload.userId,
+    action: 'GOOGLE_ACCOUNT_CONNECTED',
+    resourceType: 'GoogleIntegration',
+    ipAddress: params.ipAddress,
+  });
+
+  return { businessId: payload.businessId, email };
+}
+
+export async function getAuthorizedGoogleClient(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const integration = await GoogleIntegration.findOne({ businessId: bizObjId });
+
+  if (!integration || integration.status === GoogleIntegrationStatus.DISCONNECTED) {
+    throw Errors.badRequest(
+      'No Google account connected for this business',
+      undefined,
+      'GOOGLE_DISCONNECTED',
+    );
+  }
+  if (integration.status === GoogleIntegrationStatus.REVOKED) {
+    throw Errors.badRequest(
+      'Google access was revoked. Please reconnect your Google account.',
+      undefined,
+      'GOOGLE_REVOKED',
+    );
+  }
+
+  const oauth2Client = createOAuthClient();
+  const accessToken = decryptSecret(integration.encryptedAccessToken);
+  const refreshToken = decryptSecret(integration.encryptedRefreshToken);
+
+  oauth2Client.setCredentials({
+    access_token: accessToken,
+    refresh_token: refreshToken || undefined,
+    expiry_date: integration.tokenExpiresAt?.getTime(),
+  });
+
+  oauth2Client.on('tokens', async (newTokens) => {
+    try {
+      await GoogleIntegration.updateOne(
+        { _id: integration._id },
+        {
+          $set: {
+            ...(newTokens.access_token
+              ? { encryptedAccessToken: encryptSecret(newTokens.access_token) }
+              : {}),
+            ...(newTokens.refresh_token
+              ? { encryptedRefreshToken: encryptSecret(newTokens.refresh_token) }
+              : {}),
+            ...(newTokens.expiry_date
+              ? { tokenExpiresAt: new Date(newTokens.expiry_date) }
+              : {}),
+            status: GoogleIntegrationStatus.CONNECTED,
+            lastError: null,
+          },
+        },
+      );
+    } catch {
+      // Non-fatal persistence hook
+    }
+  });
+
+  return { oauth2Client, integration };
+}
+
+export async function getIntegrationStatus(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const integration = await GoogleIntegration.findOne({ businessId: bizObjId }).select(
+    'googleAccountEmail status scopes lastError updatedAt',
+  );
+
+  return {
+    configured: env.googleConfigured,
+    connected: integration?.status === GoogleIntegrationStatus.CONNECTED,
+    integration: integration ? integration.toJSON() : null,
+  };
+}
+
+export async function disconnectGoogleAccount(
+  businessId: string,
+  userId: string,
+  ipAddress?: string,
+) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const integration = await GoogleIntegration.findOne({ businessId: bizObjId });
+  if (!integration) return;
+
+  try {
+    if (env.googleConfigured) {
+      const oauth2Client = createOAuthClient();
+      const accessToken = decryptSecret(integration.encryptedAccessToken);
+      if (accessToken) {
+        await oauth2Client.revokeToken(accessToken).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Proceed with local disconnect
+  }
+
+  await runInTransaction(async (tx) => {
+    await SpreadsheetConnection.updateMany(
+      { businessId: bizObjId },
+      { $set: { isActive: false } },
+      { session: tx },
+    );
+    await GoogleIntegration.deleteOne({ _id: integration._id }, { session: tx });
+  });
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'GOOGLE_ACCOUNT_DISCONNECTED',
+    resourceType: 'GoogleIntegration',
+    resourceId: integration.id,
+    ipAddress,
+  });
+}
+
+export async function listDriveSpreadsheets(businessId: string) {
+  const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+
+  const response = await drive.files.list({
+    q: "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false",
+    fields: 'files(id, name, webViewLink, modifiedTime)',
+    orderBy: 'modifiedTime desc',
+    pageSize: 50,
+  });
+
+  return (response.data.files ?? []).map((f) => ({
+    id: f.id!,
+    name: f.name ?? 'Untitled Spreadsheet',
+    url: f.webViewLink ?? null,
+    modifiedTime: f.modifiedTime ?? null,
+  }));
+}
+
+export async function getSpreadsheetWorksheets(businessId: string, spreadsheetId: string) {
+  const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+  const response = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
+  });
+
+  return {
+    spreadsheetId,
+    title: response.data.properties?.title ?? 'Spreadsheet',
+    url: response.data.spreadsheetUrl ?? null,
+    sheets: (response.data.sheets ?? []).map((s) => s.properties?.title ?? 'Sheet1'),
+  };
+}
+
+export async function createNewSpreadsheet(
+  businessId: string,
+  title: string,
+  sheetName = 'Submissions',
+) {
+  const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+  const cleanTitle = sanitizeText(title) || 'QRFlow Submissions';
+  const cleanSheet = sanitizeText(sheetName) || 'Submissions';
+
+  const created = await sheets.spreadsheets.create({
+    requestBody: {
+      properties: { title: cleanTitle },
+      sheets: [{ properties: { title: cleanSheet } }],
+    },
+    fields: 'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties.title',
+  });
+
+  return {
+    spreadsheetId: created.data.spreadsheetId!,
+    title: created.data.properties?.title ?? cleanTitle,
+    url: created.data.spreadsheetUrl ?? null,
+    sheetName: created.data.sheets?.[0]?.properties?.title ?? cleanSheet,
+  };
+}
+
+export async function configureFormSpreadsheet(
+  businessId: string,
+  userId: string,
+  formId: string,
+  input: {
+    spreadsheetId: string;
+    spreadsheetTitle: string;
+    spreadsheetUrl?: string | null;
+    sheetName: string;
+    isActive?: boolean;
+  },
+) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const formObjId = parseObjectId(formId, 'formId');
+
+  const form = await Form.findOne({ _id: formObjId, businessId: bizObjId });
+  if (!form) throw Errors.notFound('Form not found');
+
+  const integration = await GoogleIntegration.findOne({ businessId: bizObjId });
+  if (!integration || integration.status !== GoogleIntegrationStatus.CONNECTED) {
+    throw Errors.badRequest('Connect a Google account before linking a spreadsheet');
+  }
+
+  const connection = await SpreadsheetConnection.findOneAndUpdate(
+    { formId: form._id },
+    {
+      $set: {
+        businessId: bizObjId,
+        googleIntegrationId: integration._id,
+        spreadsheetId: input.spreadsheetId,
+        spreadsheetTitle: sanitizeText(input.spreadsheetTitle),
+        spreadsheetUrl: input.spreadsheetUrl ?? null,
+        sheetName: sanitizeText(input.sheetName) || 'Submissions',
+        headerSynced: false,
+        isActive: input.isActive ?? true,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'FORM_SPREADSHEET_LINKED',
+    resourceType: 'SpreadsheetConnection',
+    resourceId: connection.id,
+    metadata: { formId, spreadsheetId: input.spreadsheetId },
+  });
+
+  return connection.toJSON();
+}
+
+export interface SheetAppendInput {
+  businessId: string;
+  spreadsheetId: string;
+  sheetName: string;
+  submissionId: string;
+  headers: string[];
+  rowValues: Array<string | number | boolean>;
+  headerSynced: boolean;
+}
+
+export async function appendRowToGoogleSheet(input: SheetAppendInput): Promise<{
+  alreadyPresent: boolean;
+}> {
+  const { oauth2Client } = await getAuthorizedGoogleClient(input.businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+  const escapedTab = `'${input.sheetName.replace(/'/g, "''")}'`;
+
+  const existingColA = await sheets.spreadsheets.values.get({
+    spreadsheetId: input.spreadsheetId,
+    range: `${escapedTab}!A:A`,
+  });
+
+  const colAValues = (existingColA.data.values ?? []).map((row) => String(row[0] ?? ''));
+
+  if (colAValues.includes(input.submissionId)) {
+    return { alreadyPresent: true };
+  }
+
+  if (!input.headerSynced || colAValues.length === 0 || colAValues[0] !== 'Submission ID') {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!A1`,
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [input.headers],
+      },
+    });
+  }
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: input.spreadsheetId,
+    range: `${escapedTab}!A:A`,
+    valueInputOption: 'RAW',
+    insertDataOption: 'INSERT_ROWS',
+    requestBody: {
+      values: [input.rowValues.map((v) => String(v ?? ''))],
+    },
+  });
+
+  return { alreadyPresent: false };
+}

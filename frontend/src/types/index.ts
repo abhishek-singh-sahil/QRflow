@@ -1,0 +1,178 @@
+export type BusinessCategory =
+  | 'RESTAURANT'
+  | 'HOTEL'
+  | 'CAFE'
+  | 'RESORT'
+  | 'HOSPITALITY'
+  | 'OTHER';
+
+export type MembershipRole = 'OWNER' | 'STAFF';
+
+export type LocationType = 'TABLE' | 'ROOM' | 'BRANCH' | 'AREA' | 'OTHER';
+
+export type FormStatus = 'DRAFT' | 'PUBLISHED' | 'INACTIVE' | 'ARCHIVED';
+
+export type FieldType =
+  | 'SHORT_TEXT'
+  | 'LONG_TEXT'
+  | 'FULL_NAME'
+  | 'PHONE'
+  | 'EMAIL'
+  | 'NUMBER'
+  | 'DROPDOWN'
+  | 'RADIO'
+  | 'CHECKBOXES'
+  | 'DATE'
+  | 'TIME'
+  | 'RATING'
+  | 'YES_NO'
+  | 'MULTIPLE_CHOICE'
+  | 'GUEST_COUNT'
+  | 'TABLE_NUMBER'
+  | 'ROOM_NUMBER'
+  | 'FOOD_PREFERENCE'
+  | 'FILE_UPLOAD';
+
+export type SyncStatus = 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONFIGURED';
+
+export interface FieldConfig {
+  minLength?: number;
+  maxLength?: number;
+  min?: number;
+  max?: number;
+  pattern?: string;
+  options?: string[];
+  allowedFileTypes?: string[];
+  maxFileSizeMb?: number;
+}
+
+export interface FormField {
+  id?: string;
+  key: string;
+  type: FieldType;
+  label: string;
+  placeholder?: string | null;
+  helpText?: string | null;
+  defaultValue?: string | null;
+  required: boolean;
+  order: number;
+  config: FieldConfig;
+}
+
+export interface BusinessSummary {
+  id: string;
+  name: string;
+  slug: string;
+  category: BusinessCategory;
+  logoUrl?: string | null;
+  brandColor?: string;
+  accentColor?: string;
+  timezone?: string;
+  retentionDays?: number;
+  privacyNotice?: string | null;
+  role: MembershipRole;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerified: boolean;
+}
+
+export interface FormRecord {
+  id: string;
+  publicId: string;
+  title: string;
+  description?: string | null;
+  category: string;
+  status: FormStatus;
+  logoUrl?: string | null;
+  brandColor?: string | null;
+  successMessage: string;
+  privacyNotice?: string | null;
+  requireConsent: boolean;
+  consentLabel?: string | null;
+  enableCaptcha: boolean;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
+  publishedVersion: number;
+  updatedAt: string;
+  createdAt: string;
+  fields?: FormField[];
+  qrCodes?: QrCodeRecord[];
+  spreadsheetConnection?: SpreadsheetConnection | null;
+  _count?: {
+    fields?: number;
+    submissions?: number;
+    qrCodes?: number;
+  };
+}
+
+export interface BusinessLocation {
+  id: string;
+  name: string;
+  code: string;
+  locationType: LocationType;
+  branchName?: string | null;
+  isActive: boolean;
+  _count?: { qrCodes: number; submissions: number };
+}
+
+export interface QrCodeRecord {
+  id: string;
+  formId: string;
+  locationId?: string | null;
+  token: string;
+  label: string;
+  locationLabel?: string | null;
+  isActive: boolean;
+  scanCount: number;
+  submissionCount: number;
+  lastScannedAt?: string | null;
+  publicUrl?: string;
+  svg?: string;
+  pngDataUrl?: string;
+  location?: BusinessLocation | null;
+}
+
+export interface SpreadsheetConnection {
+  id: string;
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  spreadsheetUrl?: string | null;
+  sheetName: string;
+  headerSynced: boolean;
+  isActive: boolean;
+}
+
+export interface SubmissionRecord {
+  id: string;
+  formId: string;
+  locationLabel?: string | null;
+  answers: Record<string, unknown>;
+  attachments?: Array<{
+    fieldKey: string;
+    storedName: string;
+    originalName: string;
+    mimeType: string;
+    size: number;
+  }> | null;
+  consentGiven: boolean;
+  syncStatus: SyncStatus;
+  submittedAt: string;
+  archivedAt?: string | null;
+  form?: {
+    id: string;
+    title: string;
+    fields?: Array<{ key: string; label: string; type: FieldType }>;
+  };
+  syncJob?: {
+    id: string;
+    status: string;
+    retryCount: number;
+    errorCategory?: string | null;
+    lastErrorMessage?: string | null;
+    syncedAt?: string | null;
+  } | null;
+}

@@ -1,0 +1,31 @@
+import type { Request, Response } from 'express';
+import * as locationService from '../services/locationService.js';
+
+export async function listLocations(req: Request, res: Response) {
+  const locations = await locationService.listLocations(req.auth!.businessId);
+  res.json({ locations });
+}
+
+export async function createLocation(req: Request, res: Response) {
+  const location = await locationService.createLocation(req.auth!.businessId, req.body);
+  res.status(201).json({ location });
+}
+
+export async function batchCreateLocations(req: Request, res: Response) {
+  const locations = await locationService.batchCreateLocations(req.auth!.businessId, req.body);
+  res.status(201).json({ locations });
+}
+
+export async function updateLocation(req: Request, res: Response) {
+  const location = await locationService.updateLocation(
+    req.auth!.businessId,
+    String(req.params.id),
+    req.body,
+  );
+  res.json({ location });
+}
+
+export async function deleteLocation(req: Request, res: Response) {
+  await locationService.deleteLocation(req.auth!.businessId, String(req.params.id));
+  res.json({ deleted: true });
+}

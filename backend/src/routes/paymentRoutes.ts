@@ -22,5 +22,6 @@ router.get('/stats', asyncHandler(paymentController.getStats));
 router.get('/submissions', validate({ query: listPaymentSubmissionsQuerySchema }), asyncHandler(paymentController.listSubmissions));
 router.patch('/submissions/:id/status', validate({ params: idParamSchema, body: updatePaymentStatusSchema }), asyncHandler(paymentController.updateStatus));
 router.post('/submissions/:id/retry-sync', validate({ params: idParamSchema }), asyncHandler(paymentController.retrySync));
+router.post('/sync-unsynced', asyncHandler(paymentController.syncUnsynced));
 
 export default router;

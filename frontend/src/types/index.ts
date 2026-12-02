@@ -242,10 +242,15 @@ export interface WhatsAppConfigRecord {
   svg: string;
   pngDataUrl: string;
   webhookUrl: string;
+  sharedWebhookUrl?: string;
+  webhookVerifyToken?: string | null;
   cloudIntegration: {
     webhookVerifyTokenConfigured: boolean;
     appSecretConfigured: boolean;
+    appSecretHint?: string | null;
     accessTokenConfigured: boolean;
+    accessTokenHint?: string | null;
+    phoneNumberIdConfigured?: boolean;
     defaultPhoneNumberIdConfigured: boolean;
   };
 }

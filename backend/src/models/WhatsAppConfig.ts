@@ -11,8 +11,13 @@ export interface IWhatsAppConfig extends Document {
   whatsappNumber: string;
   defaultMessage: string;
   qrToken: string;
+  webhookVerifyToken: string | null;
   phoneNumberId: string | null;
   wabaId: string | null;
+  encryptedAppSecret: string | null;
+  appSecretHint: string | null;
+  encryptedAccessToken: string | null;
+  accessTokenHint: string | null;
   spreadsheetId: string | null;
   spreadsheetTitle: string | null;
   spreadsheetUrl: string | null;
@@ -36,8 +41,13 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       maxlength: 1000,
     },
     qrToken: { type: String, required: true, trim: true },
+    webhookVerifyToken: { type: String, default: null, trim: true, maxlength: 128 },
     phoneNumberId: { type: String, default: null, trim: true },
     wabaId: { type: String, default: null, trim: true },
+    encryptedAppSecret: { type: String, default: null },
+    appSecretHint: { type: String, default: null, trim: true },
+    encryptedAccessToken: { type: String, default: null },
+    accessTokenHint: { type: String, default: null, trim: true },
     spreadsheetId: { type: String, default: null, trim: true },
     spreadsheetTitle: { type: String, default: null, trim: true },
     spreadsheetUrl: { type: String, default: null, trim: true },
@@ -54,6 +64,20 @@ WhatsAppConfigSchema.index(
   },
 );
 applySchemaTransforms(WhatsAppConfigSchema);
+
+// Never serialize encrypted credential blobs in JSON outputs
+const baseToJson = WhatsAppConfigSchema.get('toJSON');
+WhatsAppConfigSchema.set('toJSON', {
+  ...baseToJson,
+  transform(doc: any, ret: any, options: any) {
+    if (typeof baseToJson?.transform === 'function') {
+      baseToJson.transform(doc, ret, options);
+    }
+    delete ret.encryptedAppSecret;
+    delete ret.encryptedAccessToken;
+    return ret;
+  },
+});
 
 export const WhatsAppConfig = getOrCreateModel<IWhatsAppConfig>(
   'WhatsAppConfig',

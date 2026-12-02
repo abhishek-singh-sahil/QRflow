@@ -129,6 +129,69 @@ export default function PaymentManagementPage() {
     }
   };
 
+  const handleTestSheet = async () => {
+    if (!spreadsheetIdOrUrl.trim()) {
+      setNotice({ type: 'error', text: 'Enter a Google Spreadsheet ID or URL first.' });
+      return;
+    }
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        spreadsheetId: string;
+        title: string;
+        url?: string | null;
+        sheets: string[];
+      }>('/integrations/google/validate-spreadsheet', {
+        method: 'POST',
+        body: JSON.stringify({ spreadsheetIdOrUrl, sheetName }),
+      });
+      setNotice({
+        type: 'success',
+        text: `Connected to "${res.title}" — tab "${sheetName || res.sheets[0]}" is ready.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to access spreadsheet',
+      });
+    }
+  };
+
+  const handleSyncAllUnsynced = async () => {
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        totalChecked: number;
+        synced: number;
+        failed: number;
+        lastError: string | null;
+      }>('/payments/sync-unsynced', { method: 'POST' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),
+      ]);
+      if (res.failed > 0) {
+        setNotice({
+          type: 'error',
+          text: `Synced ${res.synced} of ${res.totalChecked} records. ${res.lastError || ''}`.trim(),
+        });
+      } else {
+        setNotice({
+          type: 'success',
+          text:
+            res.totalChecked === 0
+              ? 'All records are already synced to Google Sheets.'
+              : `Synced ${res.synced} pending record(s) to Google Sheets.`,
+        });
+      }
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to sync records',
+      });
+    }
+  };
+
   const handleRetrySync = async (submissionId: string) => {
     setNotice(null);
     try {
@@ -299,13 +362,29 @@ export default function PaymentManagementPage() {
             </div>
 
             <div className="pt-3 border-t border-[#E8DCC8] space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
                   Google Sheets Destination
                 </p>
-                <Link to="/integrations" className="text-xs text-[#49352A] underline">
-                  Manage &amp; Test Sheets
-                </Link>
+                <div className="flex items-center gap-3">
+                  {cfg?.spreadsheetId && (
+                    <a
+                      href={
+                        cfg.spreadsheetUrl ||
+                        `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#47785B] underline"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Open Sheet{cfg.spreadsheetTitle ? ` (${cfg.spreadsheetTitle})` : ''}
+                    </a>
+                  )}
+                  <Link to="/integrations" className="text-xs text-[#49352A] underline">
+                    Manage &amp; Test Sheets
+                  </Link>
+                </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <Input
@@ -321,6 +400,27 @@ export default function PaymentManagementPage() {
                   value={sheetName}
                   onChange={(e) => setSheetName(e.target.value)}
                 />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleTestSheet()}
+                >
+                  Test Connection
+                </Button>
+                {cfg?.spreadsheetId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleSyncAllUnsynced()}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Sync Pending Rows
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -503,15 +603,15 @@ export default function PaymentManagementPage() {
                         >
                           {item.syncStatus}
                         </Badge>
-                        {item.syncStatus === 'FAILED' && (
+                        {item.syncStatus !== 'SYNCED' && cfg?.spreadsheetId && (
                           <button
                             type="button"
                             onClick={() => void handleRetrySync(item.id)}
-                            title={item.syncError || 'Retry Google Sheets sync'}
+                            title={item.syncError || 'Sync record to Google Sheets'}
                             className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
                           >
                             <RefreshCw className="w-3 h-3" />
-                            Retry
+                            Sync
                           </button>
                         )}
                       </div>

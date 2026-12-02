@@ -3,7 +3,7 @@ import QRCodeLib from 'qrcode';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { Errors } from '../utils/errors.js';
-import { generatePublicId, generateRandomToken } from '../utils/crypto.js';
+import { decryptSecret, encryptSecret, generatePublicId, generateRandomToken } from '../utils/crypto.js';
 import { sanitizeText } from '../utils/sanitize.js';
 import { SyncStatus } from '../types/enums.js';
 import {
@@ -15,6 +15,9 @@ import {
 import {
   appendIdempotentModuleRow,
   extractSpreadsheetId,
+  getIntegrationStatus,
+  hasCustomModuleSheetsAdapter,
+  validateModuleSpreadsheetAccess,
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
 
@@ -85,10 +88,14 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
       enabled: false,
       businessName: business.name,
       qrToken: generateRandomToken(12),
+      webhookVerifyToken: generateRandomToken(16),
       phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || null,
       wabaId: env.WHATSAPP_WABA_ID || null,
       sheetName: 'WhatsApp Leads',
     });
+  } else if (!config.webhookVerifyToken) {
+    config.webhookVerifyToken = generateRandomToken(16);
+    await config.save();
   }
 
   const publicUrl = buildWhatsAppPublicUrl(config.publicSlug, config.qrToken);
@@ -116,12 +123,17 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     qrTargetUrl,
     svg,
     pngDataUrl,
-    webhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
+    webhookUrl: `${env.API_URL}/api/webhooks/whatsapp/${config.publicSlug}`,
+    sharedWebhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
+    webhookVerifyToken: config.webhookVerifyToken,
     cloudIntegration: {
-      webhookVerifyTokenConfigured: env.whatsappWebhookConfigured,
-      appSecretConfigured: Boolean(env.WHATSAPP_APP_SECRET),
-      accessTokenConfigured: Boolean(env.WHATSAPP_ACCESS_TOKEN),
-      defaultPhoneNumberIdConfigured: Boolean(env.WHATSAPP_PHONE_NUMBER_ID),
+      webhookVerifyTokenConfigured: Boolean(config.webhookVerifyToken || env.whatsappWebhookConfigured),
+      appSecretConfigured: Boolean(config.encryptedAppSecret || env.WHATSAPP_APP_SECRET),
+      appSecretHint: config.appSecretHint ?? null,
+      accessTokenConfigured: Boolean(config.encryptedAccessToken || env.WHATSAPP_ACCESS_TOKEN),
+      accessTokenHint: config.accessTokenHint ?? null,
+      phoneNumberIdConfigured: Boolean(config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID),
+      defaultPhoneNumberIdConfigured: Boolean(config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID),
     },
   };
 }
@@ -134,8 +146,13 @@ export async function updateWhatsAppConfig(
     businessName?: string;
     whatsappNumber?: string;
     defaultMessage?: string;
+    webhookVerifyToken?: string;
     phoneNumberId?: string | null;
     wabaId?: string | null;
+    appSecret?: string | null;
+    accessToken?: string | null;
+    clearAppSecret?: boolean;
+    clearAccessToken?: boolean;
     spreadsheetIdOrUrl?: string | null;
     spreadsheetTitle?: string | null;
     spreadsheetUrl?: string | null;
@@ -158,11 +175,35 @@ export async function updateWhatsAppConfig(
   if (input.businessName !== undefined) config.businessName = sanitizeText(input.businessName);
   if (input.whatsappNumber !== undefined) config.whatsappNumber = input.whatsappNumber.trim();
   if (input.defaultMessage !== undefined) config.defaultMessage = sanitizeText(input.defaultMessage);
+  if (input.webhookVerifyToken !== undefined) {
+    config.webhookVerifyToken = sanitizeText(input.webhookVerifyToken);
+  }
   if (input.phoneNumberId !== undefined) {
     config.phoneNumberId = input.phoneNumberId ? input.phoneNumberId.trim() : null;
   }
   if (input.wabaId !== undefined) {
     config.wabaId = input.wabaId ? input.wabaId.trim() : null;
+  }
+  if (input.clearAppSecret || input.appSecret === null) {
+    config.encryptedAppSecret = null;
+    config.appSecretHint = null;
+  } else if (typeof input.appSecret === 'string' && input.appSecret.trim().length > 0) {
+    const cleanSecret = input.appSecret.trim();
+    config.encryptedAppSecret = encryptSecret(cleanSecret);
+    config.appSecretHint = cleanSecret.slice(-4);
+  }
+  if (input.clearAccessToken || input.accessToken === null) {
+    config.encryptedAccessToken = null;
+    config.accessTokenHint = null;
+  } else if (typeof input.accessToken === 'string' && input.accessToken.trim().length > 0) {
+    const cleanToken = input.accessToken.trim();
+    config.encryptedAccessToken = encryptSecret(cleanToken);
+    config.accessTokenHint = cleanToken.slice(-4);
+  }
+
+  if (input.sheetName !== undefined) {
+    config.sheetName = sanitizeText(input.sheetName) || 'WhatsApp Leads';
+    config.headerSynced = false;
   }
 
   if (input.spreadsheetIdOrUrl !== undefined) {
@@ -172,17 +213,37 @@ export async function updateWhatsAppConfig(
       config.spreadsheetUrl = null;
       config.headerSynced = false;
     } else {
-      config.spreadsheetId = extractSpreadsheetId(input.spreadsheetIdOrUrl);
-      config.spreadsheetTitle = input.spreadsheetTitle
-        ? sanitizeText(input.spreadsheetTitle)
-        : existing.spreadsheetTitle ?? 'WhatsApp Leads';
-      config.spreadsheetUrl = input.spreadsheetUrl ?? null;
+      const extractedId = extractSpreadsheetId(input.spreadsheetIdOrUrl);
+      const status = await getIntegrationStatus(businessId);
+      if (status.connected || hasCustomModuleSheetsAdapter()) {
+        const validated = await validateModuleSpreadsheetAccess(
+          businessId,
+          extractedId,
+          config.sheetName,
+        );
+        config.spreadsheetId = validated.spreadsheetId;
+        config.spreadsheetTitle = sanitizeText(input.spreadsheetTitle || '') || validated.title;
+        config.spreadsheetUrl = validated.url ?? input.spreadsheetUrl ?? null;
+      } else {
+        config.spreadsheetId = extractedId;
+        config.spreadsheetTitle = input.spreadsheetTitle
+          ? sanitizeText(input.spreadsheetTitle)
+          : existing.spreadsheetTitle ?? 'WhatsApp Leads';
+        config.spreadsheetUrl =
+          input.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${extractedId}/edit`;
+      }
       config.headerSynced = false;
     }
-  }
-  if (input.sheetName !== undefined) {
-    config.sheetName = sanitizeText(input.sheetName) || 'WhatsApp Leads';
-    config.headerSynced = false;
+  } else if (config.spreadsheetId && input.sheetName !== undefined) {
+    const status = await getIntegrationStatus(businessId);
+    if (status.connected || hasCustomModuleSheetsAdapter()) {
+      const validated = await validateModuleSpreadsheetAccess(
+        businessId,
+        config.spreadsheetId,
+        config.sheetName,
+      );
+      if (validated.url) config.spreadsheetUrl = validated.url;
+    }
   }
 
   await config.save();
@@ -321,8 +382,53 @@ async function syncWhatsAppLeadToSheet(
   }
 }
 
-export function verifyWhatsAppSignature(rawBody: Buffer, signatureHeader?: string): boolean {
-  if (!env.WHATSAPP_APP_SECRET) {
+function timingSafeStringMatch(aStr: string, bStr: string): boolean {
+  const a = Buffer.from(aStr, 'utf8');
+  const b = Buffer.from(bStr, 'utf8');
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export async function verifyWebhookSubscription(params: {
+  slug?: string;
+  mode?: string;
+  token?: string;
+}): Promise<boolean> {
+  if (params.mode !== 'subscribe' || !params.token) {
+    return false;
+  }
+
+  if (params.slug) {
+    const config = await WhatsAppConfig.findOne({ publicSlug: params.slug }).select(
+      'webhookVerifyToken',
+    );
+    if (!config) return false;
+    const expected = config.webhookVerifyToken || env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '';
+    return expected ? timingSafeStringMatch(params.token, expected) : false;
+  }
+
+  if (
+    env.WHATSAPP_WEBHOOK_VERIFY_TOKEN &&
+    timingSafeStringMatch(params.token, env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)
+  ) {
+    return true;
+  }
+
+  const tenantTokens = await WhatsAppConfig.find({
+    webhookVerifyToken: { $ne: null },
+  }).select('webhookVerifyToken');
+
+  return tenantTokens.some(
+    (c) => Boolean(c.webhookVerifyToken) && timingSafeStringMatch(params.token!, c.webhookVerifyToken!),
+  );
+}
+
+export function verifyWhatsAppSignature(
+  rawBody: Buffer,
+  signatureHeader?: string,
+  secretOverride?: string | null,
+): boolean {
+  const secret = secretOverride || env.WHATSAPP_APP_SECRET;
+  if (!secret) {
     return true;
   }
   if (!signatureHeader || !signatureHeader.startsWith('sha256=')) {
@@ -330,7 +436,7 @@ export function verifyWhatsAppSignature(rawBody: Buffer, signatureHeader?: strin
   }
   const receivedHex = signatureHeader.slice(7).trim();
   const expectedHex = crypto
-    .createHmac('sha256', env.WHATSAPP_APP_SECRET)
+    .createHmac('sha256', secret)
     .update(rawBody)
     .digest('hex');
 
@@ -338,6 +444,44 @@ export function verifyWhatsAppSignature(rawBody: Buffer, signatureHeader?: strin
   const b = Buffer.from(expectedHex, 'hex');
   if (a.length === 0 || a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+export async function resolveWebhookSignatureSecret(
+  slug: string | undefined,
+  payload: Record<string, any>,
+): Promise<{ secret: string | null; scopedConfig: any | null }> {
+  let config: any = null;
+  if (slug) {
+    config = await WhatsAppConfig.findOne({ publicSlug: slug });
+  } else if (Array.isArray(payload?.entry)) {
+    for (const entry of payload.entry) {
+      const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+      for (const change of changes) {
+        const pid = change?.value?.metadata?.phone_number_id
+          ? String(change.value.metadata.phone_number_id)
+          : '';
+        if (pid) {
+          config = await WhatsAppConfig.findOne({ phoneNumberId: pid, enabled: true });
+          if (config) break;
+        }
+      }
+      if (config) break;
+    }
+  }
+
+  let decryptedTenantSecret: string | null = null;
+  if (config?.encryptedAppSecret) {
+    try {
+      decryptedTenantSecret = decryptSecret(config.encryptedAppSecret);
+    } catch {
+      decryptedTenantSecret = null;
+    }
+  }
+
+  return {
+    secret: decryptedTenantSecret || env.WHATSAPP_APP_SECRET || null,
+    scopedConfig: slug ? config : null,
+  };
 }
 
 function extractIncomingText(msg: Record<string, any>): string {
@@ -355,7 +499,10 @@ function extractIncomingText(msg: Record<string, any>): string {
   return `[${String(msg.type || 'message')} received]`;
 }
 
-export async function processWhatsAppWebhookPayload(payload: Record<string, any>) {
+export async function processWhatsAppWebhookPayload(
+  payload: Record<string, any>,
+  options?: { scopedConfig?: any | null },
+) {
   if (payload?.object !== 'whatsapp_business_account' || !Array.isArray(payload.entry)) {
     return { processed: 0, duplicates: 0, ignored: 0 };
   }
@@ -376,13 +523,21 @@ export async function processWhatsAppWebhookPayload(payload: Record<string, any>
         ? String(value.metadata.phone_number_id)
         : '';
 
-      // Resolve tenant WhatsAppConfig cleanly
-      let config = phoneNumberId
-        ? await WhatsAppConfig.findOne({ phoneNumberId, enabled: true })
-        : null;
+      // Resolve tenant WhatsAppConfig cleanly (strictly scoped when tenant webhook URL is used)
+      let config: any = null;
+      if (options?.scopedConfig) {
+        const sc = options.scopedConfig;
+        if (sc.enabled && (!sc.phoneNumberId || !phoneNumberId || sc.phoneNumberId === phoneNumberId)) {
+          config = sc;
+        }
+      } else {
+        config = phoneNumberId
+          ? await WhatsAppConfig.findOne({ phoneNumberId, enabled: true })
+          : null;
 
-      if (!config && env.WHATSAPP_PHONE_NUMBER_ID && phoneNumberId === env.WHATSAPP_PHONE_NUMBER_ID) {
-        config = await WhatsAppConfig.findOne({ enabled: true }).sort({ updatedAt: -1 });
+        if (!config && env.WHATSAPP_PHONE_NUMBER_ID && phoneNumberId === env.WHATSAPP_PHONE_NUMBER_ID) {
+          config = await WhatsAppConfig.findOne({ enabled: true }).sort({ updatedAt: -1 });
+        }
       }
 
       if (!config) {
@@ -538,4 +693,40 @@ export async function retryWhatsAppLeadSync(businessId: string, leadId: string) 
   }
 
   return syncWhatsAppLeadToSheet(lead.id, config, business?.timezone || 'Asia/Kolkata');
+}
+
+export async function syncUnsyncedWhatsAppLeads(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const [config, business] = await Promise.all([
+    WhatsAppConfig.findOne({ businessId: bizObjId }),
+    Business.findById(bizObjId).select('timezone'),
+  ]);
+  if (!config || !config.spreadsheetId) {
+    throw Errors.badRequest('No Google Spreadsheet is configured for WhatsApp Leads');
+  }
+
+  const pending = await WhatsAppLead.find({
+    businessId: bizObjId,
+    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] },
+  })
+    .sort({ messageTimestamp: 1 })
+    .limit(100);
+
+  let synced = 0;
+  let failed = 0;
+  let lastError: string | null = null;
+  const tz = business?.timezone || 'Asia/Kolkata';
+
+  for (const lead of pending) {
+    const res = await syncWhatsAppLeadToSheet(lead.id, config, tz);
+    if (res.syncStatus === SyncStatus.SYNCED) {
+      synced++;
+      config.headerSynced = true;
+    } else {
+      failed++;
+      lastError = res.syncError ?? lastError;
+    }
+  }
+
+  return { totalChecked: pending.length, synced, failed, lastError };
 }

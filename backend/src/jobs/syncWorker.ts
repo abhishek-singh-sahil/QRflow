@@ -17,6 +17,7 @@ export type SheetsAppendFn = (input: SheetAppendInput) => Promise<{ alreadyPrese
 let customAppendAdapter: SheetsAppendFn | null = null;
 let timerHandle: NodeJS.Timeout | null = null;
 let isRunning = false;
+let rerunRequested = false;
 
 export function setSheetsAppendAdapter(fn: SheetsAppendFn | null) {
   customAppendAdapter = fn;
@@ -263,23 +264,29 @@ export async function processSyncJobById(jobId: string): Promise<boolean> {
 }
 
 export async function processDueSyncJobs(limit = 20): Promise<number> {
-  if (isRunning) return 0;
+  if (isRunning) {
+    rerunRequested = true;
+    return 0;
+  }
   isRunning = true;
   let processed = 0;
 
   try {
-    const dueJobs = await SyncJob.find({
-      status: { $in: [SyncJobStatus.PENDING, SyncJobStatus.FAILED] },
-      nextRunAt: { $lte: new Date() },
-    })
-      .sort({ nextRunAt: 1 })
-      .limit(limit)
-      .select('_id');
+    do {
+      rerunRequested = false;
+      const dueJobs = await SyncJob.find({
+        status: { $in: [SyncJobStatus.PENDING, SyncJobStatus.FAILED] },
+        nextRunAt: { $lte: new Date() },
+      })
+        .sort({ nextRunAt: 1 })
+        .limit(limit)
+        .select('_id');
 
-    for (const job of dueJobs) {
-      await processSyncJobById(job.id);
-      processed++;
-    }
+      for (const job of dueJobs) {
+        await processSyncJobById(job.id);
+        processed++;
+      }
+    } while (rerunRequested);
   } finally {
     isRunning = false;
   }

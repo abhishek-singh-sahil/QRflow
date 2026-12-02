@@ -191,10 +191,20 @@ describe('QR Payment & WhatsApp Lead Modules + Multi-Tenant Isolation', () => {
     expect(sub.body.syncStatus).toBe('FAILED');
     expect(sub.body.upiIntentUrl).toContain('upi://pay?');
 
+    const sub2 = await request(app)
+      .post(`/api/public/payments/${cfgRes.body.config.publicSlug}/submit`)
+      .send({ customerName: 'Second Guest', mobileNumber: '9123456780' });
+    expect(sub2.status).toBe(201);
+    expect(sub2.body.syncStatus).toBe('FAILED');
+
     failSheets = false;
     const retry = await owner.post(`/api/payments/submissions/${sub.body.submissionId}/retry-sync`);
     expect(retry.status).toBe(200);
     expect(retry.body.syncStatus).toBe('SYNCED');
+
+    const bulkSync = await owner.post('/api/payments/sync-unsynced');
+    expect(bulkSync.status).toBe(200);
+    expect(bulkSync.body.synced).toBe(1);
   });
 
   it('verifies Meta WhatsApp webhook, validates X-Hub-Signature-256, prevents duplicate events, and syncs leads to Google Sheets', async () => {
@@ -340,5 +350,110 @@ describe('QR Payment & WhatsApp Lead Modules + Multi-Tenant Isolation', () => {
 
     expect(await WhatsAppLead.countDocuments()).toBe(1);
     expect(await PaymentSubmission.countDocuments()).toBe(0);
+  });
+
+  it('supports per-tenant SaaS WhatsApp Cloud credentials without global env vars', async () => {
+    const savedGlobalSecret = envMod.env.WHATSAPP_APP_SECRET;
+    const savedGlobalToken = envMod.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+    envMod.env.WHATSAPP_APP_SECRET = '';
+    envMod.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = '';
+
+    try {
+      const tenantA = request.agent(app);
+      await tenantA.post('/api/auth/register').send({
+        fullName: 'Hotel Alpha',
+        email: 'alpha@resort.com',
+        password: 'Password1234',
+        businessName: 'Alpha Resort',
+        businessCategory: 'HOTEL',
+      });
+
+      const cfgRes = await tenantA.put('/api/whatsapp/config').send({
+        enabled: true,
+        whatsappNumber: '+919111122223',
+        defaultMessage: 'Hi Alpha Resort',
+        phoneNumberId: 'alpha-phone-id-1',
+        webhookVerifyToken: 'alpha-verify-token-99',
+        appSecret: 'alpha-app-secret-xyz',
+        accessToken: 'EAAG-alpha-permanent-token',
+      });
+      expect(cfgRes.status).toBe(200);
+      expect(cfgRes.body.config.encryptedAppSecret).toBeUndefined();
+      expect(cfgRes.body.config.encryptedAccessToken).toBeUndefined();
+      expect(cfgRes.body.config.cloudIntegration.appSecretConfigured).toBe(true);
+      expect(cfgRes.body.config.cloudIntegration.appSecretHint).toBe('-xyz');
+      expect(cfgRes.body.config.cloudIntegration.accessTokenConfigured).toBe(true);
+
+      const slug = cfgRes.body.config.publicSlug;
+      expect(cfgRes.body.config.webhookUrl).toContain(`/api/webhooks/whatsapp/${slug}`);
+
+      // Tenant GET verification works without global env vars
+      const badGet = await request(app).get(
+        `/api/webhooks/whatsapp/${slug}?hub.mode=subscribe&hub.verify_token=wrong-token&hub.challenge=abc`,
+      );
+      expect(badGet.status).toBe(403);
+
+      const okGet = await request(app).get(
+        `/api/webhooks/whatsapp/${slug}?hub.mode=subscribe&hub.verify_token=alpha-verify-token-99&hub.challenge=alpha_ok`,
+      );
+      expect(okGet.status).toBe(200);
+      expect(okGet.text).toBe('alpha_ok');
+
+      const payload = {
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: 'waba-alpha',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: { phone_number_id: 'alpha-phone-id-1' },
+                  contacts: [{ profile: { name: 'Guest One' }, wa_id: '919222233334' }],
+                  messages: [
+                    {
+                      from: '919222233334',
+                      id: 'wamid.ALPHA_MSG_1',
+                      timestamp: '1796198500',
+                      type: 'text',
+                      text: { body: 'Hi Alpha Resort' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const raw = JSON.stringify(payload);
+      const wrongSig =
+        'sha256=' + crypto.createHmac('sha256', 'wrong-secret').update(raw).digest('hex');
+      const goodSig =
+        'sha256=' +
+        crypto.createHmac('sha256', 'alpha-app-secret-xyz').update(raw).digest('hex');
+
+      const rejected = await request(app)
+        .post(`/api/webhooks/whatsapp/${slug}`)
+        .set('Content-Type', 'application/json')
+        .set('X-Hub-Signature-256', wrongSig)
+        .send(raw);
+      expect(rejected.status).toBe(403);
+
+      const accepted = await request(app)
+        .post(`/api/webhooks/whatsapp/${slug}`)
+        .set('Content-Type', 'application/json')
+        .set('X-Hub-Signature-256', goodSig)
+        .send(raw);
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.processed).toBe(1);
+
+      const leads = await tenantA.get('/api/whatsapp/leads');
+      expect(leads.body.items).toHaveLength(1);
+      expect(leads.body.items[0].customerName).toBe('Guest One');
+    } finally {
+      envMod.env.WHATSAPP_APP_SECRET = savedGlobalSecret;
+      envMod.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = savedGlobalToken;
+    }
   });
 });

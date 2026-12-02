@@ -11,6 +11,8 @@ import {
   Building2,
   Users,
   Upload,
+  ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -353,6 +355,39 @@ export default function IntegrationsPage() {
     }
   };
 
+  const handleSyncModuleNow = async (module: 'payments' | 'whatsapp') => {
+    try {
+      const res = await apiRequest<{
+        totalChecked: number;
+        synced: number;
+        failed: number;
+        lastError: string | null;
+      }>(`/${module}/sync-unsynced`, { method: 'POST' });
+      await queryClient.invalidateQueries({
+        queryKey: [module === 'payments' ? 'payment-submissions' : 'whatsapp-leads'],
+      });
+      if (res.failed > 0) {
+        setNotice({
+          type: 'error',
+          text: `Synced ${res.synced}/${res.totalChecked}. ${res.lastError || ''}`.trim(),
+        });
+      } else {
+        setNotice({
+          type: 'success',
+          text:
+            res.totalChecked === 0
+              ? `All ${module === 'payments' ? 'payment' : 'WhatsApp'} records are already synced.`
+              : `Synced ${res.synced} pending record(s) to Google Sheets.`,
+        });
+      }
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Sync failed',
+      });
+    }
+  };
+
   const gStatus = googleStatusQuery.data;
   const forms = formsQuery.data?.forms ?? [];
 
@@ -471,18 +506,31 @@ export default function IntegrationsPage() {
               </select>
 
               <select
-                required
-                value={selectedSpreadsheetId}
+                value={
+                  (spreadsheetsQuery.data?.spreadsheets ?? []).some(
+                    (s) => s.id === selectedSpreadsheetId,
+                  )
+                    ? selectedSpreadsheetId
+                    : ''
+                }
                 onChange={(e) => void handleSelectSpreadsheet(e.target.value)}
                 className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
               >
-                <option value="">Select an existing Google Spreadsheet...</option>
+                <option value="">Pick from your Google Spreadsheets...</option>
                 {(spreadsheetsQuery.data?.spreadsheets ?? []).map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
+
+              <Input
+                label="Or Paste Spreadsheet ID / URL"
+                required
+                placeholder="Paste Google Sheets URL or Spreadsheet ID"
+                value={selectedSpreadsheetId}
+                onChange={(e) => setSelectedSpreadsheetId(e.target.value)}
+              />
 
               {tabs.length > 0 ? (
                 <select
@@ -504,10 +552,58 @@ export default function IntegrationsPage() {
                 />
               )}
 
-              <Button type="submit" size="sm">
-                Save Sync Mapping
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleValidateSpreadsheet(selectedSpreadsheetId, sheetName)}
+                >
+                  Test Access
+                </Button>
+                <Button type="submit" size="sm">
+                  Save Sync Mapping
+                </Button>
+              </div>
             </form>
+          </div>
+        )}
+
+        {forms.some((f) => f.spreadsheetConnection) && (
+          <div className="pt-3 border-t border-[#E8DCC8] space-y-2">
+            <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
+              Active Form → Google Sheet Mappings
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {forms
+                .filter((f) => f.spreadsheetConnection)
+                .map((f) => (
+                  <div
+                    key={f.id}
+                    className="p-3 rounded border border-[#E8DCC8] bg-[#F7F3EC]/40 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#34251E] truncate">{f.title}</p>
+                      <p className="text-[#958273] truncate">
+                        {f.spreadsheetConnection!.spreadsheetTitle} · Tab:{' '}
+                        <span className="text-[#34251E]">{f.spreadsheetConnection!.sheetName}</span>
+                      </p>
+                    </div>
+                    <a
+                      href={
+                        f.spreadsheetConnection!.spreadsheetUrl ||
+                        `https://docs.google.com/spreadsheets/d/${f.spreadsheetConnection!.spreadsheetId}/edit`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 shrink-0 text-[#47785B] font-medium underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open
+                    </a>
+                  </div>
+                ))}
+            </div>
           </div>
         )}
 
@@ -573,6 +669,31 @@ export default function IntegrationsPage() {
                 >
                   Save Payment Sheet
                 </Button>
+                {paymentConfigQuery.data?.config?.spreadsheetId && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleSyncModuleNow('payments')}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Sync Pending
+                    </Button>
+                    <a
+                      href={
+                        paymentConfigQuery.data.config.spreadsheetUrl ||
+                        `https://docs.google.com/spreadsheets/d/${paymentConfigQuery.data.config.spreadsheetId}/edit`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#47785B] underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open Sheet
+                    </a>
+                  </>
+                )}
               </div>
             </div>
 
@@ -626,6 +747,31 @@ export default function IntegrationsPage() {
                 >
                   Save WhatsApp Sheet
                 </Button>
+                {whatsAppConfigQuery.data?.config?.spreadsheetId && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleSyncModuleNow('whatsapp')}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Sync Pending
+                    </Button>
+                    <a
+                      href={
+                        whatsAppConfigQuery.data.config.spreadsheetUrl ||
+                        `https://docs.google.com/spreadsheets/d/${whatsAppConfigQuery.data.config.spreadsheetId}/edit`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#47785B] underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open Sheet
+                    </a>
+                  </>
+                )}
               </div>
             </div>
           </div>

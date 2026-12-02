@@ -386,7 +386,7 @@ export async function configureFormSpreadsheet(
   formId: string,
   input: {
     spreadsheetId: string;
-    spreadsheetTitle: string;
+    spreadsheetTitle?: string;
     spreadsheetUrl?: string | null;
     sheetName: string;
     isActive?: boolean;
@@ -398,21 +398,24 @@ export async function configureFormSpreadsheet(
   const form = await Form.findOne({ _id: formObjId, businessId: bizObjId });
   if (!form) throw Errors.notFound('Form not found');
 
-  const integration = await GoogleIntegration.findOne({ businessId: bizObjId });
-  if (!integration || integration.status !== GoogleIntegrationStatus.CONNECTED) {
-    throw Errors.badRequest('Connect a Google account before linking a spreadsheet');
-  }
+  const { oauth2Client, integration } = await getAuthorizedGoogleClient(businessId);
+  const spreadsheetId = extractSpreadsheetId(input.spreadsheetId);
+  const cleanSheetName = sanitizeText(input.sheetName) || 'Submissions';
+
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+  const ensured = await ensureWorksheetTabExists(sheets, spreadsheetId, cleanSheetName);
 
   const connection = await SpreadsheetConnection.findOneAndUpdate(
     { formId: form._id },
     {
       $set: {
         businessId: bizObjId,
-        googleIntegrationId: integration._id,
-        spreadsheetId: input.spreadsheetId,
-        spreadsheetTitle: sanitizeText(input.spreadsheetTitle),
-        spreadsheetUrl: input.spreadsheetUrl ?? null,
-        sheetName: sanitizeText(input.sheetName) || 'Submissions',
+        googleIntegrationId: integration?._id ?? null,
+        spreadsheetId,
+        spreadsheetTitle:
+          sanitizeText(input.spreadsheetTitle || '') || ensured.title || 'Spreadsheet',
+        spreadsheetUrl: ensured.tabUrl ?? input.spreadsheetUrl ?? ensured.url ?? null,
+        sheetName: cleanSheetName,
         headerSynced: false,
         isActive: input.isActive ?? true,
       },
@@ -426,7 +429,7 @@ export async function configureFormSpreadsheet(
     action: 'FORM_SPREADSHEET_LINKED',
     resourceType: 'SpreadsheetConnection',
     resourceId: connection.id,
-    metadata: { formId, spreadsheetId: input.spreadsheetId },
+    metadata: { formId, spreadsheetId },
   });
 
   return connection.toJSON();
@@ -447,12 +450,21 @@ export async function appendRowToGoogleSheet(input: SheetAppendInput): Promise<{
 }> {
   const { oauth2Client } = await getAuthorizedGoogleClient(input.businessId);
   const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+  await ensureWorksheetTabExists(sheets, input.spreadsheetId, input.sheetName);
+
   const escapedTab = `'${input.sheetName.replace(/'/g, "''")}'`;
 
-  const existingColA = await sheets.spreadsheets.values.get({
-    spreadsheetId: input.spreadsheetId,
-    range: `${escapedTab}!A:A`,
-  });
+  const [headerRes, existingColA] = await Promise.all([
+    sheets.spreadsheets.values.get({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!1:1`,
+    }),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!A:A`,
+    }),
+  ]);
 
   const colAValues = (existingColA.data.values ?? []).map((row) => String(row[0] ?? ''));
 
@@ -460,7 +472,13 @@ export async function appendRowToGoogleSheet(input: SheetAppendInput): Promise<{
     return { alreadyPresent: true };
   }
 
-  if (!input.headerSynced || colAValues.length === 0 || colAValues[0] !== 'Submission ID') {
+  const firstRow = headerRes.data.values?.[0] ?? [];
+  if (
+    !input.headerSynced ||
+    colAValues.length === 0 ||
+    colAValues[0] !== 'Submission ID' ||
+    firstRow.length < input.headers.length
+  ) {
     await sheets.spreadsheets.values.update({
       spreadsheetId: input.spreadsheetId,
       range: `${escapedTab}!A1`,
@@ -527,6 +545,10 @@ export function setModuleSheetsAdapter(adapter: ModuleSheetsAdapter | null) {
   customModuleSheetsAdapter = adapter;
 }
 
+export function hasCustomModuleSheetsAdapter(): boolean {
+  return Boolean(customModuleSheetsAdapter);
+}
+
 export function extractSpreadsheetId(input: string): string {
   const trimmed = input.trim();
   const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
@@ -542,21 +564,80 @@ async function ensureWorksheetTabExists(
 ) {
   const meta = await sheets.spreadsheets.get({
     spreadsheetId,
-    fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
+    fields: 'properties.title,spreadsheetUrl,sheets.properties(sheetId,title)',
   });
-  const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
-  if (!existingTabs.includes(sheetName)) {
-    await sheets.spreadsheets.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        requests: [{ addSheet: { properties: { title: sheetName } } }],
-      },
-    });
-    existingTabs.push(sheetName);
+  const sheetEntries = (meta.data.sheets ?? []).map((s) => ({
+    sheetId: s.properties?.sheetId ?? 0,
+    title: s.properties?.title ?? '',
+  }));
+  const existingTabs = sheetEntries.map((s) => s.title);
+  const matched = sheetEntries.find((s) => s.title === sheetName);
+  let targetSheetId = matched?.sheetId ?? null;
+
+  if (!matched) {
+    // If this is a brand-new sheet with only an empty default 'Sheet1' tab,
+    // rename 'Sheet1' in-place so live data appears on the first/default tab immediately.
+    const onlyDefault =
+      sheetEntries.length === 1 && sheetEntries[0]!.title === 'Sheet1' && sheetName !== 'Sheet1';
+    let renamedDefault = false;
+
+    if (onlyDefault) {
+      try {
+        const preview = await sheets.spreadsheets.values.get({
+          spreadsheetId,
+          range: "'Sheet1'!A1:Z5",
+        });
+        const hasAnyData = (preview.data.values ?? []).some((row) =>
+          row.some((cell) => String(cell ?? '').trim() !== ''),
+        );
+        if (!hasAnyData) {
+          await sheets.spreadsheets.batchUpdate({
+            spreadsheetId,
+            requestBody: {
+              requests: [
+                {
+                  updateSheetProperties: {
+                    properties: { sheetId: sheetEntries[0]!.sheetId, title: sheetName },
+                    fields: 'title',
+                  },
+                },
+              ],
+            },
+          });
+          targetSheetId = sheetEntries[0]!.sheetId;
+          existingTabs[0] = sheetName;
+          renamedDefault = true;
+        }
+      } catch {
+        // Fallback to adding a new tab if checking/renaming fails
+      }
+    }
+
+    if (!renamedDefault) {
+      const added = await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: {
+          requests: [{ addSheet: { properties: { title: sheetName } } }],
+        },
+      });
+      targetSheetId =
+        added.data.replies?.[0]?.addSheet?.properties?.sheetId ?? null;
+      existingTabs.push(sheetName);
+    }
   }
+
+  const baseUrl =
+    meta.data.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+  const tabUrl =
+    targetSheetId !== null
+      ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${targetSheetId}`
+      : baseUrl;
+
   return {
     title: meta.data.properties?.title ?? 'Spreadsheet',
-    url: meta.data.spreadsheetUrl ?? null,
+    url: baseUrl,
+    tabUrl,
+    sheetId: targetSheetId,
     sheets: existingTabs,
   };
 }
@@ -574,21 +655,31 @@ export async function validateModuleSpreadsheetAccess(
   const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
   const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
 
+  const cleanTab = sheetName ? sanitizeText(sheetName) : '';
+  if (cleanTab) {
+    const ensured = await ensureWorksheetTabExists(sheets, spreadsheetId, cleanTab);
+    return {
+      spreadsheetId,
+      title: ensured.title,
+      url: ensured.tabUrl,
+      sheets: ensured.sheets,
+      sheetReady: true,
+    };
+  }
+
   const meta = await sheets.spreadsheets.get({
     spreadsheetId,
     fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
   });
 
   const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
-  const cleanTab = sheetName ? sanitizeText(sheetName) : '';
-  const sheetReady = !cleanTab || existingTabs.includes(cleanTab);
 
   return {
     spreadsheetId,
     title: meta.data.properties?.title ?? 'Spreadsheet',
     url: meta.data.spreadsheetUrl ?? null,
     sheets: existingTabs,
-    sheetReady,
+    sheetReady: true,
   };
 }
 

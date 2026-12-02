@@ -644,3 +644,50 @@ export async function exportSubmissionsCsv(
 
   return lines.join('\r\n');
 }
+
+export async function enqueueUnsyncedFormSubmissions(
+  businessId: string,
+  formId: string,
+  spreadsheetConnectionId: string,
+) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const formObjId = parseObjectId(formId, 'formId');
+  const connObjId = parseObjectId(spreadsheetConnectionId, 'spreadsheetConnectionId');
+
+  const unsynced = await Submission.find({
+    businessId: bizObjId,
+    formId: formObjId,
+    archivedAt: null,
+    syncStatus: { $in: [SyncStatus.NOT_CONFIGURED, SyncStatus.FAILED, SyncStatus.PENDING] },
+  })
+    .sort({ submittedAt: 1 })
+    .limit(100);
+
+  let queued = 0;
+  for (const sub of unsynced) {
+    const existingJob = await SyncJob.findOne({ submissionId: sub._id });
+    if (!existingJob) {
+      await SyncJob.create({
+        businessId: bizObjId,
+        submissionId: sub._id,
+        spreadsheetConnectionId: connObjId,
+        status: SyncJobStatus.PENDING,
+        idempotencyToken: generateRandomToken(16),
+      });
+      await Submission.updateOne({ _id: sub._id }, { $set: { syncStatus: SyncStatus.PENDING } });
+      queued++;
+    } else if (existingJob.status === SyncJobStatus.FAILED) {
+      existingJob.spreadsheetConnectionId = connObjId;
+      existingJob.status = SyncJobStatus.PENDING;
+      existingJob.nextRunAt = new Date();
+      existingJob.retryCount = 0;
+      await existingJob.save();
+      queued++;
+    }
+  }
+
+  if (queued > 0) {
+    kickSyncWorker();
+  }
+  return { queued };
+}

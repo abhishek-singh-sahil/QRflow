@@ -6,6 +6,7 @@ import { Business, Form, parseObjectId } from '../models/index.js';
 import * as formService from '../services/formService.js';
 import * as qrService from '../services/qrService.js';
 import * as googleService from '../integrations/googleSheets.js';
+import * as submissionService from '../services/submissionService.js';
 
 export async function listForms(req: Request, res: Response) {
   const forms = await formService.listForms(req.auth!.businessId, req.query as any);
@@ -174,5 +175,12 @@ export async function configureSyncSettings(req: Request, res: Response) {
     String(req.params.id),
     req.body,
   );
+  if (connection.isActive) {
+    await submissionService.enqueueUnsyncedFormSubmissions(
+      req.auth!.businessId,
+      String(req.params.id),
+      connection.id,
+    );
+  }
   res.json({ spreadsheetConnection: connection });
 }

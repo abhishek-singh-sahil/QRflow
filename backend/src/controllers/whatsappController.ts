@@ -1,6 +1,4 @@
-import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
-import { env } from '../config/env.js';
 import { Errors } from '../utils/errors.js';
 import * as whatsappService from '../services/whatsappService.js';
 
@@ -59,6 +57,11 @@ export async function retrySync(req: Request, res: Response) {
   res.json(result);
 }
 
+export async function syncUnsynced(req: Request, res: Response) {
+  const result = await whatsappService.syncUnsyncedWhatsAppLeads(req.auth!.businessId);
+  res.json(result);
+}
+
 export async function getPublicWhatsApp(req: Request, res: Response) {
   const whatsapp = await whatsappService.getPublicWhatsAppRedirect(
     String(req.params.slug),
@@ -69,17 +72,13 @@ export async function getPublicWhatsApp(req: Request, res: Response) {
 }
 
 export async function verifyWebhook(req: Request, res: Response) {
-  const mode = req.query['hub.mode'];
+  const mode = typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : '';
   const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
   const challenge = typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : '';
+  const slug = typeof req.params.slug === 'string' ? req.params.slug : undefined;
 
-  if (!env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || mode !== 'subscribe' || !token) {
-    throw Errors.forbidden('Webhook verification failed');
-  }
-
-  const a = Buffer.from(token);
-  const b = Buffer.from(env.WHATSAPP_WEBHOOK_VERIFY_TOKEN);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+  const ok = await whatsappService.verifyWebhookSubscription({ slug, mode, token });
+  if (!ok) {
     throw Errors.forbidden('Invalid webhook verify token');
   }
 
@@ -90,11 +89,20 @@ export async function receiveWebhook(req: Request, res: Response) {
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
   const signature = req.headers['x-hub-signature-256'];
   const sigStr = typeof signature === 'string' ? signature : undefined;
+  const slug = typeof req.params.slug === 'string' ? req.params.slug : undefined;
 
-  if (!whatsappService.verifyWhatsAppSignature(rawBody, sigStr)) {
+  const payload = req.body ?? {};
+  const { secret, scopedConfig } = await whatsappService.resolveWebhookSignatureSecret(
+    slug,
+    payload,
+  );
+
+  if (!whatsappService.verifyWhatsAppSignature(rawBody, sigStr, secret)) {
     throw Errors.forbidden('Invalid WhatsApp webhook signature');
   }
 
-  const summary = await whatsappService.processWhatsAppWebhookPayload(req.body ?? {});
+  const summary = await whatsappService.processWhatsAppWebhookPayload(payload, {
+    scopedConfig,
+  });
   res.status(200).json({ received: true, ...summary });
 }

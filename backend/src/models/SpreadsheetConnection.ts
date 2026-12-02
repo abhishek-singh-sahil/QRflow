@@ -6,7 +6,7 @@ export interface ISpreadsheetConnection extends Document {
   id: string;
   businessId: Types.ObjectId;
   formId: Types.ObjectId;
-  googleIntegrationId: Types.ObjectId;
+  googleIntegrationId: Types.ObjectId | null;
   spreadsheetId: string;
   spreadsheetTitle: string;
   spreadsheetUrl: string | null;
@@ -24,7 +24,7 @@ const SpreadsheetConnectionSchema = new Schema<ISpreadsheetConnection>(
     googleIntegrationId: {
       type: Schema.Types.ObjectId,
       ref: 'GoogleIntegration',
-      required: true,
+      default: null,
     },
     spreadsheetId: { type: String, required: true, trim: true },
     spreadsheetTitle: { type: String, required: true, trim: true },

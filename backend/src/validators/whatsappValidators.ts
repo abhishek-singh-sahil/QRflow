@@ -24,8 +24,13 @@ export const updateWhatsAppConfigSchema = z
       )
       .optional(),
     defaultMessage: safeText(1, 1000).optional(),
+    webhookVerifyToken: safeText(8, 128).optional(),
     phoneNumberId: z.string().trim().max(80).nullable().optional(),
     wabaId: z.string().trim().max(80).nullable().optional(),
+    appSecret: z.string().trim().max(256).nullable().optional(),
+    accessToken: z.string().trim().max(512).nullable().optional(),
+    clearAppSecret: z.boolean().optional(),
+    clearAccessToken: z.boolean().optional(),
     spreadsheetIdOrUrl: z.string().trim().max(500).nullable().optional(),
     spreadsheetTitle: safeText(0, 200).nullable().optional(),
     spreadsheetUrl: z.string().url().nullable().optional(),

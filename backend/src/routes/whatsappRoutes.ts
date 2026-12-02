@@ -20,5 +20,6 @@ router.get('/qr/download', asyncHandler(whatsappController.downloadQr));
 router.get('/stats', asyncHandler(whatsappController.getStats));
 router.get('/leads', validate({ query: listWhatsAppLeadsQuerySchema }), asyncHandler(whatsappController.listLeads));
 router.post('/leads/:id/retry-sync', validate({ params: idParamSchema }), asyncHandler(whatsappController.retrySync));
+router.post('/sync-unsynced', asyncHandler(whatsappController.syncUnsynced));
 
 export default router;

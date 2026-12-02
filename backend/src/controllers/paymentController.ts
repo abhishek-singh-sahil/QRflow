@@ -66,6 +66,11 @@ export async function retrySync(req: Request, res: Response) {
   res.json(result);
 }
 
+export async function syncUnsynced(req: Request, res: Response) {
+  const result = await paymentService.syncUnsyncedPaymentSubmissions(req.auth!.businessId);
+  res.json(result);
+}
+
 export async function getPublicPayment(req: Request, res: Response) {
   const payment = await paymentService.getPublicPaymentPage(
     String(req.params.slug),

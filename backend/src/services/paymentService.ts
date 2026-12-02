@@ -14,7 +14,10 @@ import {
 import {
   appendIdempotentModuleRow,
   extractSpreadsheetId,
+  getIntegrationStatus,
+  hasCustomModuleSheetsAdapter,
   updateModuleSheetCellByUniqueId,
+  validateModuleSpreadsheetAccess,
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
 
@@ -169,6 +172,11 @@ export async function updatePaymentConfig(
   if (input.pageHeading !== undefined) config.pageHeading = sanitizeText(input.pageHeading);
   if (input.pageDescription !== undefined) config.pageDescription = sanitizeText(input.pageDescription);
 
+  if (input.sheetName !== undefined) {
+    config.sheetName = sanitizeText(input.sheetName) || 'Entry Payments';
+    config.headerSynced = false;
+  }
+
   if (input.spreadsheetIdOrUrl !== undefined) {
     if (!input.spreadsheetIdOrUrl) {
       config.spreadsheetId = null;
@@ -176,17 +184,37 @@ export async function updatePaymentConfig(
       config.spreadsheetUrl = null;
       config.headerSynced = false;
     } else {
-      config.spreadsheetId = extractSpreadsheetId(input.spreadsheetIdOrUrl);
-      config.spreadsheetTitle = input.spreadsheetTitle
-        ? sanitizeText(input.spreadsheetTitle)
-        : existing.spreadsheetTitle ?? 'Payment Records';
-      config.spreadsheetUrl = input.spreadsheetUrl ?? null;
+      const extractedId = extractSpreadsheetId(input.spreadsheetIdOrUrl);
+      const status = await getIntegrationStatus(businessId);
+      if (status.connected || hasCustomModuleSheetsAdapter()) {
+        const validated = await validateModuleSpreadsheetAccess(
+          businessId,
+          extractedId,
+          config.sheetName,
+        );
+        config.spreadsheetId = validated.spreadsheetId;
+        config.spreadsheetTitle = sanitizeText(input.spreadsheetTitle || '') || validated.title;
+        config.spreadsheetUrl = validated.url ?? input.spreadsheetUrl ?? null;
+      } else {
+        config.spreadsheetId = extractedId;
+        config.spreadsheetTitle = input.spreadsheetTitle
+          ? sanitizeText(input.spreadsheetTitle)
+          : existing.spreadsheetTitle ?? 'Payment Records';
+        config.spreadsheetUrl =
+          input.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${extractedId}/edit`;
+      }
       config.headerSynced = false;
     }
-  }
-  if (input.sheetName !== undefined) {
-    config.sheetName = sanitizeText(input.sheetName) || 'Entry Payments';
-    config.headerSynced = false;
+  } else if (config.spreadsheetId && input.sheetName !== undefined) {
+    const status = await getIntegrationStatus(businessId);
+    if (status.connected || hasCustomModuleSheetsAdapter()) {
+      const validated = await validateModuleSpreadsheetAccess(
+        businessId,
+        config.spreadsheetId,
+        config.sheetName,
+      );
+      if (validated.url) config.spreadsheetUrl = validated.url;
+    }
   }
 
   await config.save();
@@ -577,4 +605,40 @@ export async function retryPaymentSync(businessId: string, submissionId: string)
   }
 
   return syncPaymentRecordToSheet(sub.id, config, business?.timezone || 'Asia/Kolkata');
+}
+
+export async function syncUnsyncedPaymentSubmissions(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const [config, business] = await Promise.all([
+    PaymentConfig.findOne({ businessId: bizObjId }),
+    Business.findById(bizObjId).select('timezone'),
+  ]);
+  if (!config || !config.spreadsheetId) {
+    throw Errors.badRequest('No Google Spreadsheet is configured for QR Payments');
+  }
+
+  const pending = await PaymentSubmission.find({
+    businessId: bizObjId,
+    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] },
+  })
+    .sort({ submittedAt: 1 })
+    .limit(100);
+
+  let synced = 0;
+  let failed = 0;
+  let lastError: string | null = null;
+  const tz = business?.timezone || 'Asia/Kolkata';
+
+  for (const sub of pending) {
+    const res = await syncPaymentRecordToSheet(sub.id, config, tz);
+    if (res.syncStatus === SyncStatus.SYNCED) {
+      synced++;
+      config.headerSynced = true;
+    } else {
+      failed++;
+      lastError = res.syncError ?? lastError;
+    }
+  }
+
+  return { totalChecked: pending.length, synced, failed, lastError };
 }

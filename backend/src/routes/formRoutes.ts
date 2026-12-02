@@ -22,8 +22,8 @@ const uploadLogo = multer({
 
 const syncSettingsSchema = z
   .object({
-    spreadsheetId: z.string().trim().min(5).max(200),
-    spreadsheetTitle: z.string().trim().min(1).max(200),
+    spreadsheetId: z.string().trim().min(5).max(500),
+    spreadsheetTitle: z.string().trim().min(1).max(200).optional(),
     spreadsheetUrl: z.string().url().nullable().optional(),
     sheetName: z.string().trim().min(1).max(100).default('Submissions'),
     isActive: z.boolean().optional(),

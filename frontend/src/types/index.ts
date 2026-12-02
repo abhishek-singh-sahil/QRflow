@@ -216,6 +216,8 @@ export interface PaymentStats {
   totalSubmissions: number;
   verifiedPaidCount: number;
   pendingVerificationCount: number;
+  syncedCount: number;
+  failedSyncCount: number;
   totalCollectedAmount: number;
   todayEntries: number;
 }
@@ -236,6 +238,7 @@ export interface WhatsAppConfigRecord {
   sheetName: string;
   publicUrl: string;
   waMeUrl: string;
+  qrTargetUrl?: string;
   svg: string;
   pngDataUrl: string;
   webhookUrl: string;

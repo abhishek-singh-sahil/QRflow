@@ -8,8 +8,6 @@ import {
   Copy,
   Check,
   ExternalLink,
-  CheckCircle2,
-  XCircle,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +18,6 @@ import { Button, Card, Input, Badge } from '../components/ui';
 import type {
   PaymentConfigRecord,
   PaymentStats,
-  PaymentStatus,
   PaymentSubmissionRecord,
 } from '../types';
 
@@ -39,7 +36,7 @@ export default function PaymentManagementPage() {
   const [sheetName, setSheetName] = useState('Entry Payments');
 
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [syncFilter, setSyncFilter] = useState('');
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,20 +52,22 @@ export default function PaymentManagementPage() {
     queryKey: ['payment-stats', activeBusiness?.id],
     queryFn: () => apiRequest<{ stats: PaymentStats }>('/payments/stats'),
     enabled: Boolean(activeBusiness?.id),
+    refetchInterval: 10000,
   });
 
   const qs = new URLSearchParams({ page: String(page), pageSize: '15' });
-  if (statusFilter) qs.set('paymentStatus', statusFilter);
+  if (syncFilter) qs.set('syncStatus', syncFilter);
   if (search) qs.set('search', search);
 
   const submissionsQuery = useQuery({
-    queryKey: ['payment-submissions', activeBusiness?.id, page, statusFilter, search],
+    queryKey: ['payment-submissions', activeBusiness?.id, page, syncFilter, search],
     queryFn: () =>
       apiRequest<{
         items: PaymentSubmissionRecord[];
         pagination: { page: number; pageSize: number; total: number; totalPages: number };
       }>(`/payments/submissions?${qs.toString()}`),
     enabled: Boolean(activeBusiness?.id),
+    refetchInterval: 10000,
   });
 
   useEffect(() => {
@@ -130,29 +129,6 @@ export default function PaymentManagementPage() {
     }
   };
 
-  const handleUpdateStatus = async (submissionId: string, paymentStatus: PaymentStatus) => {
-    setNotice(null);
-    try {
-      await apiRequest(`/payments/submissions/${submissionId}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ paymentStatus }),
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
-        queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),
-      ]);
-      setNotice({
-        type: 'success',
-        text: `Updated status to ${paymentStatus === 'PAID' ? 'Paid' : 'Not Paid'}.`,
-      });
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Unable to update status',
-      });
-    }
-  };
-
   const handleRetrySync = async (submissionId: string) => {
     setNotice(null);
     try {
@@ -160,7 +136,10 @@ export default function PaymentManagementPage() {
         `/payments/submissions/${submissionId}/retry-sync`,
         { method: 'POST' },
       );
-      await queryClient.invalidateQueries({ queryKey: ['payment-submissions'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),
+      ]);
       setNotice({
         type: res.syncStatus === 'SYNCED' ? 'success' : 'error',
         text:
@@ -187,10 +166,10 @@ export default function PaymentManagementPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D4C0A5] pb-4">
         <div>
           <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
-            QR Payment Management
+            QR Payment &amp; Data Collection
           </h1>
           <p className="text-sm text-[#958273] mt-0.5">
-            Collect entry fees via standard UPI apps and verify payments manually before entry.
+            Capture customer entry details before opening UPI apps and sync records in real time to Google Sheets.
           </p>
         </div>
         {cfg && (
@@ -213,7 +192,7 @@ export default function PaymentManagementPage() {
       )}
 
       {/* Statistics */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5">
           <p className="text-xs text-[#958273] uppercase tracking-wider">Total Submissions</p>
           <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
@@ -221,25 +200,18 @@ export default function PaymentManagementPage() {
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Verified Paid</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider">Synced to Sheets</p>
           <p className="text-3xl font-semibold text-[#47785B] mt-2 tabular-nums">
-            {stats?.verifiedPaidCount ?? '—'}
+            {stats?.syncedCount ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Pending Verification</p>
-          <p className="text-3xl font-semibold text-[#49352A] mt-2 tabular-nums">
-            {stats?.pendingVerificationCount ?? '—'}
+          <p className="text-xs text-[#958273] uppercase tracking-wider">Pending / Failed Sync</p>
+          <p className="text-3xl font-semibold text-[#B94A48] mt-2 tabular-nums">
+            {stats?.failedSyncCount ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Verified Collected</p>
-          <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-            ₹{stats?.totalCollectedAmount ?? 0}
-          </p>
-          <p className="text-[11px] text-[#958273] mt-1">Paid records only</p>
-        </Card>
-        <Card className="p-5 col-span-2 lg:col-span-1">
           <p className="text-xs text-[#958273] uppercase tracking-wider">Today&apos;s Entries</p>
           <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
             {stats?.todayEntries ?? '—'}
@@ -428,12 +400,17 @@ export default function PaymentManagementPage() {
         </Card>
       </div>
 
-      {/* Customer Payment Submissions Table */}
+      {/* Customer Entry Records Table */}
       <Card className="overflow-hidden">
         <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-            Submitted Entry Records
-          </h2>
+          <div>
+            <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+              Submitted Entry Records
+            </h2>
+            <p className="text-xs text-[#958273]">
+              Live customer records captured and synced to Google Sheets
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <div className="relative">
               <Search className="w-4 h-4 text-[#958273] absolute left-3 top-2.5" />
@@ -449,18 +426,30 @@ export default function PaymentManagementPage() {
               />
             </div>
             <select
-              value={statusFilter}
+              value={syncFilter}
               onChange={(e) => {
-                setStatusFilter(e.target.value);
+                setSyncFilter(e.target.value);
                 setPage(1);
               }}
               className="bg-white border border-[#D4C0A5] rounded px-3 py-1.5 text-sm"
             >
-              <option value="">All Statuses</option>
-              <option value="PENDING_MANUAL_VERIFICATION">Pending Manual Verification</option>
-              <option value="PAID">Paid</option>
-              <option value="NOT_PAID">Not Paid</option>
+              <option value="">All Sync States</option>
+              <option value="SYNCED">Synced</option>
+              <option value="PENDING">Pending</option>
+              <option value="FAILED">Failed</option>
+              <option value="NOT_CONFIGURED">Not Configured</option>
             </select>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ['payment-submissions'] });
+                void queryClient.invalidateQueries({ queryKey: ['payment-stats'] });
+              }}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </Button>
           </div>
         </div>
 
@@ -473,16 +462,14 @@ export default function PaymentManagementPage() {
                 <th className="px-4 py-3">Customer</th>
                 <th className="px-4 py-3">Mobile</th>
                 <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Payment Status</th>
                 <th className="px-4 py-3">Sheets Sync</th>
-                <th className="px-4 py-3 text-right">Manual Verification</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8DCC8]">
               {(submissions?.items ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-[#958273]">
-                    No entry payment submissions yet.
+                  <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
+                    No entry records yet.
                   </td>
                 </tr>
               ) : (
@@ -504,24 +491,7 @@ export default function PaymentManagementPage() {
                       ₹{item.entryAmount}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge
-                        tone={
-                          item.paymentStatus === 'PAID'
-                            ? 'success'
-                            : item.paymentStatus === 'NOT_PAID'
-                              ? 'error'
-                              : 'warning'
-                        }
-                      >
-                        {item.paymentStatus === 'PAID'
-                          ? 'Paid'
-                          : item.paymentStatus === 'NOT_PAID'
-                            ? 'Not Paid'
-                            : 'Pending Manual Verification'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <Badge
                           tone={
                             item.syncStatus === 'SYNCED'
@@ -538,30 +508,13 @@ export default function PaymentManagementPage() {
                             type="button"
                             onClick={() => void handleRetrySync(item.id)}
                             title={item.syncError || 'Retry Google Sheets sync'}
-                            className="p-1 text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
                           >
-                            <RefreshCw className="w-3.5 h-3.5" />
+                            <RefreshCw className="w-3 h-3" />
+                            Retry
                           </button>
                         )}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                      <Button
-                        size="sm"
-                        variant={item.paymentStatus === 'PAID' ? 'primary' : 'outline'}
-                        onClick={() => void handleUpdateStatus(item.id, 'PAID')}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Paid
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={item.paymentStatus === 'NOT_PAID' ? 'danger' : 'outline'}
-                        onClick={() => void handleUpdateStatus(item.id, 'NOT_PAID')}
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Not Paid
-                      </Button>
                     </td>
                   </tr>
                 ))

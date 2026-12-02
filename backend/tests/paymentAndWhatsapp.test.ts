@@ -233,6 +233,7 @@ describe('QR Payment & WhatsApp Lead Modules + Multi-Tenant Isolation', () => {
     });
     expect(waCfg.status).toBe(200);
     expect(waCfg.body.config.waMeUrl).toContain('https://wa.me/919876543210');
+    expect(waCfg.body.config.qrTargetUrl).toBe(waCfg.body.config.waMeUrl);
 
     // Webhook GET verification
     const badVerify = await request(app).get(

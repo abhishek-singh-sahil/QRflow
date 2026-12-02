@@ -467,31 +467,48 @@ export async function getPaymentStats(businessId: string) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  const [totalSubmissions, verifiedPaidCount, pendingVerificationCount, todayEntries, collectedAgg] =
-    await Promise.all([
-      PaymentSubmission.countDocuments({ businessId: bizObjId }),
-      PaymentSubmission.countDocuments({
-        businessId: bizObjId,
-        paymentStatus: PaymentStatus.PAID,
-      }),
-      PaymentSubmission.countDocuments({
-        businessId: bizObjId,
-        paymentStatus: PaymentStatus.PENDING_MANUAL_VERIFICATION,
-      }),
-      PaymentSubmission.countDocuments({
-        businessId: bizObjId,
-        submittedAt: { $gte: startOfToday },
-      }),
-      PaymentSubmission.aggregate<{ total: number }>([
-        { $match: { businessId: bizObjId, paymentStatus: PaymentStatus.PAID } },
-        { $group: { _id: null, total: { $sum: '$entryAmount' } } },
-      ]),
-    ]);
+  const [
+    totalSubmissions,
+    verifiedPaidCount,
+    pendingVerificationCount,
+    syncedCount,
+    failedSyncCount,
+    todayEntries,
+    collectedAgg,
+  ] = await Promise.all([
+    PaymentSubmission.countDocuments({ businessId: bizObjId }),
+    PaymentSubmission.countDocuments({
+      businessId: bizObjId,
+      paymentStatus: PaymentStatus.PAID,
+    }),
+    PaymentSubmission.countDocuments({
+      businessId: bizObjId,
+      paymentStatus: PaymentStatus.PENDING_MANUAL_VERIFICATION,
+    }),
+    PaymentSubmission.countDocuments({
+      businessId: bizObjId,
+      syncStatus: SyncStatus.SYNCED,
+    }),
+    PaymentSubmission.countDocuments({
+      businessId: bizObjId,
+      syncStatus: { $in: [SyncStatus.FAILED, SyncStatus.PENDING] },
+    }),
+    PaymentSubmission.countDocuments({
+      businessId: bizObjId,
+      submittedAt: { $gte: startOfToday },
+    }),
+    PaymentSubmission.aggregate<{ total: number }>([
+      { $match: { businessId: bizObjId, paymentStatus: PaymentStatus.PAID } },
+      { $group: { _id: null, total: { $sum: '$entryAmount' } } },
+    ]),
+  ]);
 
   return {
     totalSubmissions,
     verifiedPaidCount,
     pendingVerificationCount,
+    syncedCount,
+    failedSyncCount,
     totalCollectedAmount: collectedAgg[0]?.total ?? 0,
     todayEntries,
   };

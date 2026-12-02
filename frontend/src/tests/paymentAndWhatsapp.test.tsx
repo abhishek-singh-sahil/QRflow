@@ -71,7 +71,7 @@ describe('Public QR Payment & WhatsApp Pages', () => {
     await waitFor(() => {
       expect(screen.getByText('Complete UPI Payment')).toBeInTheDocument();
       expect(screen.getByText('ENT-20261202-A1B2C3')).toBeInTheDocument();
-      expect(screen.getByText(/Pending Manual Verification/i)).toBeInTheDocument();
+      expect(screen.getByText(/Details saved — opening your UPI app now/i)).toBeInTheDocument();
     });
 
     const upiLink = screen.getByRole('link', { name: /Open UPI App to Pay ₹150/i });

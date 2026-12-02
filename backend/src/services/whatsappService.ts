@@ -93,15 +93,16 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
 
   const publicUrl = buildWhatsAppPublicUrl(config.publicSlug, config.qrToken);
   const waMeUrl = buildWaMeUrl(config.whatsappNumber, config.defaultMessage);
+  const qrTargetUrl = waMeUrl || publicUrl;
 
   const [svg, pngDataUrl] = await Promise.all([
-    QRCodeLib.toString(publicUrl, {
+    QRCodeLib.toString(qrTargetUrl, {
       type: 'svg',
       margin: 2,
       width: 320,
       color: { dark: '#34251E', light: '#FFFFFF' },
     }),
-    QRCodeLib.toDataURL(publicUrl, {
+    QRCodeLib.toDataURL(qrTargetUrl, {
       margin: 2,
       width: 640,
       color: { dark: '#34251E', light: '#FFFFFF' },
@@ -112,6 +113,7 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     ...config.toJSON(),
     publicUrl,
     waMeUrl,
+    qrTargetUrl,
     svg,
     pngDataUrl,
     webhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
@@ -223,7 +225,7 @@ export async function getWhatsAppQrAsset(businessId: string, format: 'png' | 'sv
       filename: `${config.businessName}-whatsapp-qr.svg`,
     };
   }
-  const png = await QRCodeLib.toBuffer(config.publicUrl, {
+  const png = await QRCodeLib.toBuffer(config.qrTargetUrl || config.publicUrl, {
     margin: 2,
     width: 1024,
     color: { dark: '#34251E', light: '#FFFFFF' },

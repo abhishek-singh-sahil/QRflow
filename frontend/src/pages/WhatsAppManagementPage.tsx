@@ -54,6 +54,7 @@ export default function WhatsAppManagementPage() {
     queryKey: ['whatsapp-stats', activeBusiness?.id],
     queryFn: () => apiRequest<{ stats: WhatsAppStats }>('/whatsapp/stats'),
     enabled: Boolean(activeBusiness?.id),
+    refetchInterval: 10000,
   });
 
   const qs = new URLSearchParams({ page: String(page), pageSize: '15' });
@@ -67,6 +68,7 @@ export default function WhatsAppManagementPage() {
         pagination: { page: number; pageSize: number; total: number; totalPages: number };
       }>(`/whatsapp/leads?${qs.toString()}`),
     enabled: Boolean(activeBusiness?.id),
+    refetchInterval: 10000,
   });
 
   useEffect(() => {
@@ -366,15 +368,21 @@ export default function WhatsAppManagementPage() {
             </div>
           )}
 
-          <p className="text-xs text-[#958273] break-all">{cfg?.publicUrl}</p>
+          <p className="text-xs text-[#958273] break-all">
+            {cfg?.qrTargetUrl || cfg?.waMeUrl || cfg?.publicUrl}
+          </p>
+          <p className="text-[11px] text-[#47785B] font-medium">
+            Scanning this QR opens WhatsApp directly with your pre-filled message.
+          </p>
 
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             <Button
               size="sm"
               variant="outline"
               onClick={async () => {
-                if (!cfg?.publicUrl) return;
-                await navigator.clipboard.writeText(cfg.publicUrl);
+                const target = cfg?.qrTargetUrl || cfg?.waMeUrl || cfg?.publicUrl;
+                if (!target) return;
+                await navigator.clipboard.writeText(target);
                 setCopiedUrl(true);
                 setTimeout(() => setCopiedUrl(false), 1800);
               }}

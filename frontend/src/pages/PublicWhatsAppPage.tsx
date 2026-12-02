@@ -30,6 +30,13 @@ export default function PublicWhatsAppPage() {
           throw new Error(payload?.error?.message || 'WhatsApp link unavailable');
         }
         setData(payload.whatsapp);
+        if (payload?.whatsapp?.waMeUrl) {
+          try {
+            window.location.replace(payload.whatsapp.waMeUrl);
+          } catch {
+            // Fallback button remains visible if browser blocks automatic navigation
+          }
+        }
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Unable to open WhatsApp');

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { IndianRupee, ShieldCheck, ExternalLink, Clock } from 'lucide-react';
+import { IndianRupee, ShieldCheck, ExternalLink, CheckCircle2 } from 'lucide-react';
 import { getApiBaseUrl, resolveApiAssetUrl } from '../services/apiClient';
 
 interface PublicPaymentPayload {
@@ -137,8 +137,8 @@ export default function PublicPaymentPage() {
     return (
       <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center p-5">
         <div className="max-w-md w-full bg-white border border-[#D4C0A5] rounded-xl p-7 text-center space-y-5 shadow-sm">
-          <div className="w-12 h-12 rounded-full bg-[#E8DCC8] text-[#34251E] flex items-center justify-center mx-auto">
-            <Clock className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-full bg-[#47785B]/15 text-[#47785B] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" />
           </div>
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-[0.18em] text-[#958273] font-medium">
@@ -156,8 +156,8 @@ export default function PublicPaymentPage() {
             <p className="text-[#958273]">
               Reference ID: <strong className="font-mono text-[#34251E]">{submitted.referenceId}</strong>
             </p>
-            <p className="text-xs font-medium text-[#49352A] pt-1">
-              Status: {submitted.paymentStatus}
+            <p className="text-xs font-medium text-[#47785B] pt-1">
+              Details saved — opening your UPI app now
             </p>
           </div>
 
@@ -171,7 +171,7 @@ export default function PublicPaymentPage() {
           </a>
 
           <p className="text-xs text-[#958273] leading-relaxed">
-            After completing payment in Google Pay, PhonePe, Paytm, or another UPI app, please show your confirmation screen and Reference ID to our entry staff for manual verification.
+            If your UPI app did not open automatically, tap the button above to complete payment in Google Pay, PhonePe, Paytm, or another UPI app.
           </p>
         </div>
       </div>

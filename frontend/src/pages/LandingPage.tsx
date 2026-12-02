@@ -14,13 +14,15 @@ import {
   Store,
   CheckCircle2,
   Sparkles,
-  ChevronDown,
-  Smartphone,
+  Plus,
+  Minus,
   Zap,
-  Layers,
   Play,
+  RotateCcw,
+  Smartphone,
+  Clock,
+  Lock,
 } from 'lucide-react';
-import { Button } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 
 type FlowTab = 'forms' | 'payments' | 'whatsapp';
@@ -31,88 +33,108 @@ const FLOW_TABS: Record<
   {
     id: FlowTab;
     label: string;
-    badge: string;
-    accentBg: string;
-    accentText: string;
-    accentBorder: string;
-    pillColor: string;
-    qrTitle: string;
-    qrSub: string;
-    phoneTitle: string;
-    phoneLines: string[];
+    shortLabel: string;
+    tagline: string;
+    pillClass: string;
+    badgeClass: string;
+    phoneHeader: string;
+    phoneBg: string;
+    phoneSubtitle: string;
+    phoneFields: Array<{ label: string; value: string }>;
     phoneCta: string;
     sheetTab: string;
     headers: string[];
     baseRows: string[][];
-    simulatedRow: string[];
+    newRow: string[];
+    steps: string[];
   }
 > = {
   forms: {
     id: 'forms',
-    label: 'Smart Forms QR',
-    badge: 'Table & Room Tagged',
-    accentBg: 'bg-[#EEF5F0]',
-    accentText: 'text-[#1F7A4D]',
-    accentBorder: 'border-[#1F7A4D]/30',
-    pillColor: 'bg-[#1F7A4D] text-white',
-    qrTitle: 'Table 04 · Feedback',
-    qrSub: 'Auto-tags location in every row',
-    phoneTitle: 'Guest Experience Form',
-    phoneLines: ['Location: Table 04 (Patio)', 'Rating: ★★★★★ (5/5)', 'Comments: Loved the pasta!'],
+    label: 'QR Smart Forms',
+    shortLabel: 'Forms',
+    tagline: 'Location-tagged guest feedback & check-ins',
+    pillClass: 'bg-[#4F46E5] text-white shadow-sm',
+    badgeClass: 'bg-[#EEF2FF] text-[#4338CA]',
+    phoneHeader: 'Table 04 · Feedback',
+    phoneBg: 'from-[#4F46E5] to-[#6366F1]',
+    phoneSubtitle: 'Tell us how your experience was today',
+    phoneFields: [
+      { label: 'Guest Name', value: 'Priya Mehta' },
+      { label: 'Rating', value: '★★★★★ (5 / 5)' },
+      { label: 'Notes', value: 'Amazing service & pasta!' },
+    ],
     phoneCta: 'Submit Feedback',
     sheetTab: 'Submissions',
-    headers: ['Location', 'Guest Name', 'Rating', 'Feedback'],
+    headers: ['Location', 'Guest Name', 'Rating', 'Comments'],
     baseRows: [
       ['Table 02', 'Ananya R.', '5 / 5', 'Great ambience!'],
       ['Room 305', 'Vikram S.', '4 / 5', 'Fast check-in'],
     ],
-    simulatedRow: ['Table 04', 'Priya M.', '5 / 5', 'Loved the pasta!'],
+    newRow: ['Table 04', 'Priya Mehta', '5 / 5', 'Amazing service & pasta!'],
+    steps: [
+      'Print unique QR cards per table, room, or branch',
+      'Guest scans & fills mobile form (no app needed)',
+      'Row appends to Google Sheets with exact location tag',
+    ],
   },
   payments: {
     id: 'payments',
     label: 'UPI Entry Fee QR',
-    badge: 'Data First + Direct UPI',
-    accentBg: 'bg-[#FEF6E7]',
-    accentText: 'text-[#B45309]',
-    accentBorder: 'border-[#D97706]/35',
-    pillColor: 'bg-[#D97706] text-white',
-    qrTitle: 'Entry Gate · ₹150',
-    qrSub: 'Saves customer data, opens GPay/PhonePe',
-    phoneTitle: 'Entry Pass · ₹150',
-    phoneLines: ['Customer Name: Rohan Kapoor', 'Mobile: +91 98765 43210', 'Opens UPI App (0% Gateway Fee)'],
+    shortLabel: 'UPI Pay',
+    tagline: 'Capture customer data first, then open GPay/PhonePe',
+    pillClass: 'bg-[#D97706] text-white shadow-sm',
+    badgeClass: 'bg-[#FEF3C7] text-[#B45309]',
+    phoneHeader: 'Entry Pass · ₹150',
+    phoneBg: 'from-[#D97706] to-[#F59E0B]',
+    phoneSubtitle: 'Enter your details to pay via any UPI app',
+    phoneFields: [
+      { label: 'Customer Name', value: 'Rohan Kapoor' },
+      { label: 'Mobile Number', value: '+91 98765 43210' },
+      { label: 'Fixed Fee', value: '₹150 (0% Gateway Fee)' },
+    ],
     phoneCta: 'Pay Now via UPI',
     sheetTab: 'Entry Payments',
-    headers: ['Customer Name', 'Mobile', 'Amount', 'Ref ID'],
+    headers: ['Customer Name', 'Mobile', 'Amount', 'Reference ID'],
     baseRows: [
       ['Neha Verma', '9811223344', '₹150', 'ENT-2026-8F1A'],
       ['Arjun Mehta', '9822334455', '₹150', 'ENT-2026-9C2D'],
     ],
-    simulatedRow: ['Rohan Kapoor', '9876543210', '₹150', 'ENT-2026-4E7B'],
+    newRow: ['Rohan Kapoor', '9876543210', '₹150', 'ENT-2026-4E7B'],
+    steps: [
+      'Visitor scans gate QR and enters Name & Mobile',
+      'Customer data logs to Google Sheets immediately',
+      'Launches GPay, PhonePe, or Paytm with pre-filled ₹150',
+    ],
   },
   whatsapp: {
     id: 'whatsapp',
     label: 'WhatsApp Lead QR',
-    badge: 'Direct App Open',
-    accentBg: 'bg-[#EAFBF0]',
-    accentText: 'text-[#15803D]',
-    accentBorder: 'border-[#22C55E]/35',
-    pillColor: 'bg-[#16A34A] text-white',
-    qrTitle: 'Scan → Opens WhatsApp',
-    qrSub: 'No website stop — guest just hits Send',
-    phoneTitle: 'WhatsApp Chat (Pre-filled)',
-    phoneLines: [
-      'To: +91 98765 43210 (Your Business)',
-      '"Hello, I visited your business and would like to connect with you."',
-      'Webhook captures lead automatically',
+    shortLabel: 'WhatsApp',
+    tagline: 'Direct WhatsApp open + automatic webhook capture',
+    pillClass: 'bg-[#16A34A] text-white shadow-sm',
+    badgeClass: 'bg-[#DCFCE7] text-[#15803D]',
+    phoneHeader: 'WhatsApp Direct Chat',
+    phoneBg: 'from-[#16A34A] to-[#22C55E]',
+    phoneSubtitle: 'Opens WhatsApp directly with message pre-filled',
+    phoneFields: [
+      { label: 'Business No.', value: '+91 98765 43210' },
+      { label: 'Pre-filled Text', value: '"Hello, I visited your business..."' },
+      { label: 'Capture Mode', value: 'Meta Cloud Webhook → Sheet' },
     ],
-    phoneCta: 'Send on WhatsApp',
+    phoneCta: 'Send in WhatsApp',
     sheetTab: 'WhatsApp Leads',
     headers: ['Customer Name', 'WhatsApp No.', 'Message', 'Source'],
     baseRows: [
       ['Karan M.', '+919900112233', 'Hello, I visited...', 'WhatsApp QR'],
-      ['Sanya K.', '+919811009988', 'Need table booking', 'WhatsApp QR'],
+      ['Sanya K.', '+919811009988', 'Need VIP booking', 'WhatsApp QR'],
     ],
-    simulatedRow: ['Abhishek S.', '+919117261314', 'Hello, I visited...', 'WhatsApp QR'],
+    newRow: ['Abhishek S.', '+919117261314', 'Hello, I visited...', 'WhatsApp QR'],
+    steps: [
+      'Guest scans QR → WhatsApp opens directly (zero extra clicks)',
+      'Pre-filled message is ready — guest just taps Send',
+      'Meta Cloud API webhook logs Name, Number & Message to Sheets',
+    ],
   },
 };
 
@@ -122,133 +144,81 @@ const INDUSTRIES: Record<
     id: IndustryId;
     name: string;
     icon: React.ComponentType<{ className?: string }>;
-    color: string;
-    bgSoft: string;
-    borderSoft: string;
     headline: string;
-    problems: string[];
-    solutions: string[];
-    sheetColumns: string[];
+    problem: string;
+    solution: string;
+    outcome: string;
+    sheetCols: string[];
   }
 > = {
   restaurant: {
     id: 'restaurant',
     name: 'Restaurants & Cafés',
     icon: Utensils,
-    color: 'text-[#B45309]',
-    bgSoft: 'bg-[#FEF6E7]',
-    borderSoft: 'border-[#F59E0B]/30',
     headline: 'Know which table gave feedback & build your own repeat-customer WhatsApp list.',
-    problems: [
-      'Paper feedback slips get lost and never tell you which table had an issue.',
-      'Delivery apps own your customer phone numbers instead of your restaurant.',
-      'Staff waste hours copying daily entries into Excel.',
-    ],
-    solutions: [
-      'Place table-tagged QR cards so every rating logs with the exact table number in Google Sheets.',
-      'Put a WhatsApp Lead QR on bills & standees to collect verified guest numbers in 1 tap.',
-      'Use UPI Entry QR for weekend live-music cover charges with automatic guest phone capture.',
-    ],
-    sheetColumns: ['Location (Table 04)', 'Guest Name', 'Mobile Number', 'Rating / Message'],
+    problem: 'Paper feedback slips get lost, delivery apps hide customer phone numbers, and staff waste hours typing into Excel.',
+    solution: 'Table-tagged QR feedback forms + WhatsApp Lead QR on bills + UPI entry QR for weekend live events.',
+    outcome: 'Every table rating & guest contact syncs automatically into separate Google Sheet tabs in under 1 second.',
+    sheetCols: ['Location (Table 04)', 'Guest Name', 'Mobile / WhatsApp', 'Rating / Message'],
   },
   hotel: {
     id: 'hotel',
     name: 'Hotels & Resorts',
     icon: Hotel,
-    color: 'text-[#1F7A4D]',
-    bgSoft: 'bg-[#EEF5F0]',
-    borderSoft: 'border-[#1F7A4D]/30',
-    headline: 'Digitize room service, check-in feedback, spa entry & concierge WhatsApp leads.',
-    problems: [
-      'Guests hesitate to download a hotel app just to request housekeeping or give feedback.',
-      'Front desk struggles to track pool/spa day-pass guests in a centralized sheet.',
-      'Concierge WhatsApp inquiries get buried on personal phones.',
-    ],
-    solutions: [
-      'Room-specific QR cards open instant mobile forms tagged by Room Number & Floor.',
-      'Collect pool/activity entry fees via standard UPI apps while logging guest details to Sheets.',
-      'Route WhatsApp QR scans through Cloud API webhooks straight into a live concierge Sheet.',
-    ],
-    sheetColumns: ['Room / Suite', 'Guest Name', 'Contact Number', 'Request / Lead'],
+    headline: 'Digitize room requests, check-in feedback, spa entry & WhatsApp concierge leads.',
+    problem: 'Guests won’t download a hotel app, pool/spa day-pass logs stay on paper, and concierge WhatsApp leads get lost.',
+    solution: 'Room-tagged QR cards, fixed-fee UPI entry QR for amenities, and Cloud API WhatsApp lead capture.',
+    outcome: 'Front desk & management see live room requests, visitor contacts, and leads in real time.',
+    sheetCols: ['Room / Suite', 'Guest Name', 'Contact Number', 'Request / Lead'],
   },
   club: {
     id: 'club',
     name: 'Clubs, Lounges & Events',
     icon: Music,
-    color: 'text-[#6D28D9]',
-    bgSoft: 'bg-[#F3EEFE]',
-    borderSoft: 'border-[#7C3AED]/30',
     headline: 'Capture every entry-gate visitor’s name & phone before they pay cover charges via UPI.',
-    problems: [
-      'Direct UPI static QR codes give you money, but zero customer names or phone numbers.',
-      'Payment gateways take 2% fees on every entry ticket.',
-      'No searchable guest list for future VIP nights or event promotions.',
-    ],
-    solutions: [
-      'Guests scan the gate QR, enter Name + Mobile, and tap Pay Now to open GPay/PhonePe/Paytm with ₹0 gateway fees.',
-      'Every entry generates a unique Reference ID and logs immediately to Google Sheets.',
-      'VIP table WhatsApp QR captures high-intent booking leads in real time.',
-    ],
-    sheetColumns: ['Customer Name', 'Mobile Number', 'Entry Amount', 'Entry Reference ID'],
+    problem: 'Static UPI QR codes collect money with zero customer names or phone numbers, and payment gateways charge 2% fees.',
+    solution: 'Guests enter Name + Mobile, get a unique Entry Reference ID logged to Sheets, and pay via GPay/PhonePe/Paytm.',
+    outcome: '100% verified visitor phone database in Google Sheets + ₹0 gateway commissions.',
+    sheetCols: ['Customer Name', 'Mobile Number', 'Entry Amount', 'Entry Reference ID'],
   },
   clinic: {
     id: 'clinic',
     name: 'Clinics, Salons & Wellness',
     icon: Stethoscope,
-    color: 'text-[#0F766E]',
-    bgSoft: 'bg-[#ECFDF8]',
-    borderSoft: 'border-[#0D9488]/30',
-    headline: 'Eliminate clipboards at reception with instant intake forms & WhatsApp booking leads.',
-    problems: [
-      'Patients & salon clients spend 10 minutes filling paper intake forms at the desk.',
-      'Receptionists manually type phone numbers into spreadsheets for reminders.',
-      'Walk-in visitors leave without sharing contact details.',
-    ],
-    solutions: [
-      'Reception QR opens a mobile intake form that syncs directly to your clinic Google Sheet.',
-      'Consultation fee QR captures visitor info and launches any UPI app seamlessly.',
-      'WhatsApp QR lets clients book follow-ups in 1 tap while logging their WhatsApp number.',
-    ],
-    sheetColumns: ['Client Name', 'Phone / WhatsApp', 'Service / Note', 'Timestamp'],
+    headline: 'Replace reception clipboards with instant mobile intake forms & WhatsApp booking leads.',
+    problem: 'Clients wait at the desk filling paper forms and staff manually re-type phone numbers for follow-ups.',
+    solution: 'Reception QR intake forms, consultation fee UPI QR, and 1-scan WhatsApp appointment QR.',
+    outcome: 'Clean digital client records in Google Sheets from the moment a visitor walks in.',
+    sheetCols: ['Client Name', 'Phone / WhatsApp', 'Service / Note', 'Timestamp'],
   },
   retail: {
     id: 'retail',
-    name: 'Retail, Showrooms & Co-working',
+    name: 'Retail & Co-working',
     icon: Store,
-    color: 'text-[#1D4ED8]',
-    bgSoft: 'bg-[#EFF6FF]',
-    borderSoft: 'border-[#3B82F6]/30',
-    headline: 'Convert showroom walk-ins and day-pass visitors into an organized Google Sheets CRM.',
-    problems: [
-      'Showroom visitors browse products and leave without sales reps capturing their interest.',
-      'Co-working day-pass visitors pay at the desk without digital visitor logs.',
-      'Multiple branches have scattered spreadsheets instead of one unified workspace.',
-    ],
-    solutions: [
-      'Product standee WhatsApp QRs pre-fill the item name so leads log automatically to Sheets.',
-      'Co-working day-pass QR logs guest details and opens UPI in seconds.',
-      'Manage multiple branches under one SaaS account with separate Google Sheets per branch.',
-    ],
-    sheetColumns: ['Visitor Name', 'WhatsApp / Phone', 'Branch / Product', 'Lead Source'],
+    headline: 'Convert showroom walk-ins and day-pass visitors into a live Google Sheets CRM.',
+    problem: 'Walk-in shoppers leave without sharing contact details, and multi-branch visitor logs stay scattered.',
+    solution: 'Product standee WhatsApp QRs + Co-working day-pass UPI QR + multi-branch SaaS workspaces.',
+    outcome: 'Every branch logs leads and visitor passes into its own organized Google Sheet.',
+    sheetCols: ['Visitor Name', 'WhatsApp / Phone', 'Branch / Product', 'Lead Source'],
   },
 };
 
 const FAQS = [
   {
-    q: 'Do my customers need to download any app?',
-    a: 'No. Customers just point their phone camera at the QR code. Smart Forms and UPI Entry pages open in their mobile browser, and WhatsApp Lead QRs open WhatsApp directly with your message pre-filled.',
+    q: 'Do my customers need to install an app?',
+    a: 'No. Customers just scan the QR code with their phone camera. Smart Forms and UPI Entry pages open instantly in their browser, and WhatsApp Lead QRs open WhatsApp directly with your message pre-filled.',
   },
   {
     q: 'How fast does customer data appear in Google Sheets?',
-    a: 'In real time (typically under 1 second). QRFlow saves every submission in MongoDB first and pushes it to your connected Google Sheet immediately, with an automatic background retry worker if Google APIs are temporarily busy.',
+    a: 'In real time (typically under 1 second). QRFlow saves every record safely in MongoDB first and appends it to your Google Sheet immediately, with automatic background retries if Google is busy.',
   },
   {
     q: 'Can each business use its own Google Sheet and WhatsApp Cloud API?',
-    a: 'Yes! QRFlow is built as a multi-tenant SaaS platform. Each property connects its own Google account (OAuth 2.0) and configures its own Meta WhatsApp Cloud API credentials, webhook URL, and separate Google Sheets tabs.',
+    a: 'Yes! QRFlow is a multi-tenant SaaS platform. Every business connects its own Google account (OAuth 2.0) and enters its own Meta WhatsApp Cloud credentials encrypted inside its dashboard.',
   },
   {
-    q: 'Are there any payment gateway commissions on UPI Entry QR?',
-    a: 'Zero commissions from QRFlow. We capture the customer’s Name and Mobile Number first, log them to Google Sheets, and launch a standard upi://pay intent directly to your business UPI ID.',
+    q: 'Are there any payment gateway charges on UPI Entry QR?',
+    a: 'Zero commissions from QRFlow. We collect the customer’s Name and Mobile Number, log them to Google Sheets, and launch a direct upi://pay intent to your business UPI ID.',
   },
 ];
 
@@ -265,517 +235,503 @@ export default function LandingPage() {
 
   const flow = FLOW_TABS[activeTab];
   const industry = INDUSTRIES[activeIndustry];
-  const rowsToShow = simulated[activeTab]
-    ? [flow.simulatedRow, ...flow.baseRows]
-    : flow.baseRows;
+  const rows = simulated[activeTab] ? [flow.newRow, ...flow.baseRows] : flow.baseRows;
 
   return (
-    <div className="min-h-screen bg-[#F7F3EC] text-[#302720] flex flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-[#D4C0A5]/80 bg-white/95 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-gradient-to-br from-[#34251E] to-[#6B4A35] text-[#E8DCC8] rounded-lg flex items-center justify-center font-editorial font-bold shadow-sm">
-              Q
-            </div>
-            <div>
-              <span className="font-semibold text-lg text-[#34251E] block leading-none">
-                QRFlow
-              </span>
-              <span className="text-[10px] uppercase tracking-[0.14em] text-[#958273]">
-                QR → Real-Time Sheets
-              </span>
-            </div>
-          </Link>
+    <div className="min-h-screen w-full bg-white text-[#1E1B4B] flex flex-col overflow-x-hidden">
+      {/* FULL-WIDTH HERO + EMBEDDED NAVBAR (Royal Indigo + Lime Green CTA) */}
+      <section className="w-full relative bg-gradient-to-br from-[#5B4DF0] via-[#4F46E5] to-[#3730A3] text-white overflow-hidden">
+        {/* Decorative ambient glow */}
+        <div className="absolute -top-32 -right-32 w-[480px] h-[480px] rounded-full bg-[#C3F53B]/15 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-32 -left-32 w-[420px] h-[420px] rounded-full bg-[#38BDF8]/15 blur-3xl pointer-events-none" />
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#49352A]">
-            <a href="#solutions" className="hover:text-[#1F7A4D] transition-colors">
-              Solutions
-            </a>
-            <a href="#how-it-works" className="hover:text-[#1F7A4D] transition-colors">
-              How It Works
-            </a>
-            <a href="#industries" className="hover:text-[#1F7A4D] transition-colors">
-              Who It&apos;s For
-            </a>
-            <a href="#faq" className="hover:text-[#1F7A4D] transition-colors">
-              FAQ
-            </a>
-          </nav>
+        {/* Navbar */}
+        <header className="relative z-20 w-full border-b border-white/15">
+          <div className="max-w-7xl mx-auto px-6 sm:px-10 h-20 flex items-center justify-between gap-4">
+            <Link to="/" className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#C3F53B] text-[#1E1B4B] flex items-center justify-center font-bold text-xl shadow-md">
+                <QrCode className="w-6 h-6" />
+              </div>
+              <span className="font-bold text-xl tracking-tight text-white">QRFlow</span>
+            </Link>
 
-          <div className="flex items-center gap-2.5">
-            {user ? (
-              <Link to="/dashboard">
-                <Button>
+            <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-indigo-100">
+              <a href="#how-it-works" className="hover:text-[#C3F53B] transition-colors">
+                How It Works
+              </a>
+              <a href="#live-demo" className="hover:text-[#C3F53B] transition-colors">
+                Live Demo
+              </a>
+              <a href="#industries" className="hover:text-[#C3F53B] transition-colors">
+                Solutions
+              </a>
+              <a href="#faq" className="hover:text-[#C3F53B] transition-colors">
+                FAQs
+              </a>
+            </nav>
+
+            <div className="flex items-center gap-3">
+              {user ? (
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#C3F53B] text-[#1E1B4B] font-semibold text-sm hover:bg-[#d4ff59] transition-colors shadow-md"
+                >
                   Open Dashboard
                   <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link to="/login">
-                  <Button variant="ghost">Sign In</Button>
                 </Link>
-                <Link to="/register">
-                  <Button>Get Started Free</Button>
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Hero Section with Interactive Live Flow Simulator */}
-      <section className="relative overflow-hidden border-b border-[#D4C0A5]/70 bg-gradient-to-br from-[#FBF8F3] via-[#F7F3EC] to-[#EFE5D5]">
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-[#1F7A4D]/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-[#D97706]/10 blur-3xl pointer-events-none" />
-
-        <div className="relative max-w-6xl mx-auto px-6 py-14 sm:py-20 grid lg:grid-cols-12 gap-10 items-center">
-          {/* Left Hero Copy */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#D4C0A5] shadow-xs text-xs font-medium text-[#49352A]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-              All-in-One QR Data Collection → Google Sheets SaaS
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    className="px-4 py-2 text-sm font-medium text-white/90 hover:text-white transition-colors"
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#C3F53B] text-[#1E1B4B] font-semibold text-sm hover:bg-[#d4ff59] transition-colors shadow-md"
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
             </div>
+          </div>
+        </header>
 
-            <h1 className="font-editorial text-4xl sm:text-5xl text-[#34251E] leading-[1.12]">
-              Turn every QR scan into{' '}
-              <span className="text-[#1F7A4D]">live Google Sheets</span>,{' '}
-              <span className="text-[#B45309]">UPI entries</span> &amp;{' '}
-              <span className="text-[#15803D]">WhatsApp leads</span>.
+        {/* 3-Column Hero Content */}
+        <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 py-14 lg:py-20 grid lg:grid-cols-12 gap-10 items-center">
+          {/* Left Copy */}
+          <div className="lg:col-span-4 space-y-6">
+            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.1]">
+              Turn Every QR Scan into{' '}
+              <span className="text-[#C3F53B] inline-flex items-center gap-1.5">
+                Live Data!
+                <Sparkles className="w-7 h-7 text-[#C3F53B] inline" />
+              </span>
             </h1>
 
-            <p className="text-base sm:text-lg text-[#49352A]/85 leading-relaxed max-w-xl">
-              Stop losing customer contacts at tables, hotel rooms, and entry gates. Generate smart QR codes for forms, UPI payments, and WhatsApp chats — and watch verified customer records arrive in your Google Sheets in real time.
+            <p className="text-base sm:text-lg text-indigo-100/90 leading-relaxed">
+              Capture guest feedback, UPI entry details, and WhatsApp leads automatically into Google Sheets in real time.
             </p>
 
-            <div className="flex flex-wrap gap-3 pt-1">
-              <Link to={user ? '/dashboard' : '/register'}>
-                <Button size="lg">
-                  {user ? 'Go to Workspace' : 'Create Free Workspace'}
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
-              <a href="#solutions">
-                <Button variant="outline" size="lg">
-                  Explore 3 Modules
-                </Button>
-              </a>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#D4C0A5]/70">
-              <div className="bg-white/80 rounded-lg p-3 border border-[#E8DCC8]">
-                <p className="text-lg font-bold text-[#1F7A4D]">&lt; 1s</p>
-                <p className="text-[11px] text-[#958273]">Real-time Sheet sync</p>
-              </div>
-              <div className="bg-white/80 rounded-lg p-3 border border-[#E8DCC8]">
-                <p className="text-lg font-bold text-[#B45309]">₹0 Fee</p>
-                <p className="text-[11px] text-[#958273]">Direct UPI app launch</p>
-              </div>
-              <div className="bg-white/80 rounded-lg p-3 border border-[#E8DCC8]">
-                <p className="text-lg font-bold text-[#15803D]">1 Scan</p>
-                <p className="text-[11px] text-[#958273]">Direct WhatsApp chat</p>
-              </div>
+            <div className="pt-2 flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-indigo-200">
+              <span className="w-8 h-[2px] bg-[#C3F53B]" />
+              Scroll To Explore
             </div>
           </div>
 
-          {/* Right Interactive Live Flow Simulator */}
-          <div className="lg:col-span-6">
-            <div className="bg-white border border-[#D4C0A5] rounded-2xl shadow-[0_12px_36px_rgba(52,37,30,0.09)] overflow-hidden">
-              {/* Interactive Module Switcher */}
-              <div className="p-3 bg-[#F7F3EC] border-b border-[#E8DCC8] flex flex-wrap gap-2">
-                {(Object.keys(FLOW_TABS) as FlowTab[]).map((key) => {
-                  const item = FLOW_TABS[key];
-                  const active = activeTab === key;
-                  return (
+          {/* Center Interactive Phone Mockup */}
+          <div className="lg:col-span-4 flex justify-center">
+            <div className="w-[290px] sm:w-[310px] rounded-[38px] bg-[#111827] p-3 shadow-[0_24px_60px_rgba(15,23,42,0.55)] border-[3px] border-white/20">
+              {/* Notch */}
+              <div className="w-24 h-5 bg-[#111827] rounded-b-2xl mx-auto mb-1 flex items-center justify-center">
+                <div className="w-10 h-1 rounded-full bg-gray-700" />
+              </div>
+
+              {/* Screen */}
+              <div className="bg-[#F8FAFC] text-[#0F172A] rounded-[26px] overflow-hidden">
+                {/* Interactive Mode Switcher inside Phone */}
+                <div className="p-2 bg-white border-b border-slate-200 flex gap-1">
+                  {(Object.keys(FLOW_TABS) as FlowTab[]).map((key) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => setActiveTab(key)}
-                      className={`flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? `${item.pillColor} shadow-xs`
-                          : 'bg-white text-[#49352A] border border-[#D4C0A5]/70 hover:bg-[#EFE7DA]'
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        activeTab === key
+                          ? 'bg-[#4F46E5] text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      {item.label}
+                      {FLOW_TABS[key].shortLabel}
                     </button>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
 
-              <div className="p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${flow.accentBg} ${flow.accentText} border ${flow.accentBorder}`}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    {flow.badge}
-                  </span>
+                {/* Gradient Phone Banner */}
+                <div className={`p-4 bg-gradient-to-r ${flow.phoneBg} text-white`}>
+                  <p className="text-[10px] uppercase tracking-wider opacity-85 font-semibold">
+                    Live Customer View
+                  </p>
+                  <p className="text-base font-bold mt-0.5">{flow.phoneHeader}</p>
+                  <p className="text-[11px] opacity-90 mt-0.5">{flow.phoneSubtitle}</p>
+                </div>
+
+                {/* Fields */}
+                <div className="p-3.5 space-y-2">
+                  {flow.phoneFields.map((f) => (
+                    <div
+                      key={f.label}
+                      className="bg-white border border-slate-200 rounded-lg px-3 py-2"
+                    >
+                      <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        {f.label}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-800 mt-0.5">{f.value}</p>
+                    </div>
+                  ))}
+
                   <button
                     type="button"
                     onClick={() =>
                       setSimulated((prev) => ({ ...prev, [activeTab]: !prev[activeTab] }))
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                    className="w-full mt-2 py-2.5 rounded-xl bg-[#C3F53B] text-[#1E1B4B] font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-[#d4ff59] transition-colors cursor-pointer shadow-xs"
                   >
-                    <Play className="w-3 h-3" />
-                    {simulated[activeTab] ? 'Reset Demo Scan' : 'Simulate Customer Scan →'}
+                    {simulated[activeTab] ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                        Synced to Sheet! (Click to Reset)
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        {flow.phoneCta} (Try Demo)
+                      </>
+                    )}
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
 
-                {/* Visual QR Card -> Mobile Screen Preview */}
-                <div className="grid sm:grid-cols-12 gap-3 items-stretch">
-                  {/* Illustrated QR Card */}
-                  <div
-                    className={`sm:col-span-5 rounded-xl p-4 border ${flow.accentBorder} ${flow.accentBg} flex flex-col items-center justify-center text-center`}
+          {/* Right KPIs & Launch CTA */}
+          <div className="lg:col-span-4 space-y-6">
+            <div className="grid grid-cols-2 gap-6 border-b border-white/20 pb-5">
+              <div>
+                <p className="text-xs text-indigo-200 font-medium">Real-Time Sync</p>
+                <p className="text-3xl font-extrabold text-white mt-1">&lt; 1 sec</p>
+              </div>
+              <div>
+                <p className="text-xs text-indigo-200 font-medium">Gateway Fees</p>
+                <p className="text-3xl font-extrabold text-[#C3F53B] mt-1">₹0 / 0%</p>
+              </div>
+            </div>
+
+            <p className="text-sm text-indigo-100/90 leading-relaxed">
+              Manage QR Smart Forms, UPI Entry Data Collection, and Direct WhatsApp Lead QRs for multiple branches—all syncing into your own Google Sheets.
+            </p>
+
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to={user ? '/dashboard' : '/register'}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#C3F53B] text-[#1E1B4B] font-bold text-sm hover:bg-[#d4ff59] transition-colors shadow-lg"
+              >
+                {user ? 'Open Workspace' : 'Start Free Workspace'}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <a
+                href="#live-demo"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 border border-white/25 text-white font-semibold text-sm hover:bg-white/20 transition-colors"
+              >
+                Watch Sheet Sync
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH INTEGRATIONS TRUST STRIP */}
+      <section className="w-full bg-white border-b border-slate-200 py-8">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 text-center space-y-5">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+            Powered By &amp; Integrated With
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-14 text-slate-500 font-bold text-base sm:text-lg">
+            <span className="flex items-center gap-2 hover:text-[#1F7A4D] transition-colors">
+              <FileSpreadsheet className="w-5 h-5 text-[#1F7A4D]" />
+              Google Sheets
+            </span>
+            <span className="flex items-center gap-2 hover:text-[#16A34A] transition-colors">
+              <MessageSquare className="w-5 h-5 text-[#16A34A]" />
+              WhatsApp Cloud API
+            </span>
+            <span className="flex items-center gap-2 hover:text-[#D97706] transition-colors">
+              <IndianRupee className="w-5 h-5 text-[#D97706]" />
+              GPay · PhonePe · Paytm UPI
+            </span>
+            <span className="flex items-center gap-2 hover:text-[#4F46E5] transition-colors">
+              <ShieldCheck className="w-5 h-5 text-[#4F46E5]" />
+              Google OAuth 2.0
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH PASTEL GRADIENT: HOW QRFLOW WORKS (3 Illustrated Cards) */}
+      <section
+        id="how-it-works"
+        className="w-full bg-gradient-to-br from-[#EEF2FF] via-[#FDF4FF] to-[#ECFDF5] py-16 sm:py-24"
+      >
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 space-y-12">
+          <div className="text-center max-w-2xl mx-auto space-y-3">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1E1B4B]">
+              How QRFlow Works: 3 Simple Steps
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600">
+              Launch your contactless QR data collection in minutes—no coding, no app downloads for customers.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-7">
+            {/* Step 1 */}
+            <div className="bg-white rounded-2xl p-7 shadow-[0_10px_30px_rgba(79,70,229,0.08)] border border-indigo-100 text-center space-y-4 hover:-translate-y-1 transition-transform">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#EEF2FF] to-[#E0E7FF] flex items-center justify-center text-[#4F46E5]">
+                <QrCode className="w-9 h-9" />
+              </div>
+              <h3 className="text-xl font-bold text-[#1E1B4B]">1. Create &amp; Print Your QR</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Set up a smart feedback form, a ₹150 UPI entry page, or a direct WhatsApp QR. Download print-ready PNG &amp; SVG cards for tables, rooms, or entry gates.
+              </p>
+            </div>
+
+            {/* Step 2 */}
+            <div className="bg-white rounded-2xl p-7 shadow-[0_10px_30px_rgba(79,70,229,0.08)] border border-amber-100 text-center space-y-4 hover:-translate-y-1 transition-transform">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#FEF3C7] to-[#FDE68A] flex items-center justify-center text-[#B45309]">
+                <Smartphone className="w-9 h-9" />
+              </div>
+              <h3 className="text-xl font-bold text-[#1E1B4B]">2. Guest Scans in 1 Tap</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Customers scan using their phone camera. Forms &amp; UPI pages open in mobile browser, while WhatsApp QRs launch WhatsApp directly with your message pre-filled.
+              </p>
+            </div>
+
+            {/* Step 3 */}
+            <div className="bg-white rounded-2xl p-7 shadow-[0_10px_30px_rgba(79,70,229,0.08)] border border-emerald-100 text-center space-y-4 hover:-translate-y-1 transition-transform">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#DCFCE7] to-[#BBF7D0] flex items-center justify-center text-[#15803D]">
+                <FileSpreadsheet className="w-9 h-9" />
+              </div>
+              <h3 className="text-xl font-bold text-[#1E1B4B]">3. Auto-Logged to Sheets</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Every form submission, UPI visitor record, and WhatsApp Cloud API message appends straight into your Google Sheet in real time with zero duplicates.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH WHITE INTERACTIVE LIVE DEMO SECTION */}
+      <section id="live-demo" className="w-full bg-white py-16 sm:py-24">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 grid lg:grid-cols-12 gap-12 items-center">
+          {/* Left Interactive Controls */}
+          <div className="lg:col-span-5 space-y-6">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${flow.badgeClass}`}>
+              <Zap className="w-3.5 h-3.5" />
+              Interactive Live Flow
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1E1B4B] leading-tight">
+              Watch how all 3 modules sync into Google Sheets.
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600">
+              Pick a module below and click <strong>Simulate Customer Scan</strong> to test the exact data flow.
+            </p>
+
+            {/* Module Tabs */}
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(FLOW_TABS) as FlowTab[]).map((key) => {
+                const item = FLOW_TABS[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setActiveTab(key)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      activeTab === key
+                        ? item.pillClass
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
                   >
-                    <div className="bg-white p-2.5 rounded-lg border border-[#D4C0A5] shadow-xs">
-                      <svg
-                        viewBox="0 0 64 64"
-                        className="w-20 h-20 text-[#34251E]"
-                        aria-label="Sample QR Preview"
-                      >
-                        <rect x="4" y="4" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="4" />
-                        <rect x="10" y="10" width="6" height="6" fill="currentColor" />
-                        <rect x="42" y="4" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="4" />
-                        <rect x="48" y="10" width="6" height="6" fill="currentColor" />
-                        <rect x="4" y="42" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="4" />
-                        <rect x="10" y="48" width="6" height="6" fill="currentColor" />
-                        <rect x="28" y="8" width="6" height="6" fill="currentColor" />
-                        <rect x="28" y="20" width="8" height="8" fill="currentColor" />
-                        <rect x="10" y="28" width="10" height="6" fill="currentColor" />
-                        <rect x="28" y="34" width="6" height="10" fill="currentColor" />
-                        <rect x="40" y="28" width="10" height="6" fill="currentColor" />
-                        <rect x="42" y="42" width="8" height="8" fill="currentColor" />
-                        <rect x="52" y="52" width="8" height="8" fill="currentColor" />
-                        <rect x="28" y="50" width="8" height="8" fill="currentColor" />
-                      </svg>
-                    </div>
-                    <p className="text-xs font-semibold text-[#34251E] mt-2.5">{flow.qrTitle}</p>
-                    <p className="text-[11px] text-[#49352A]/80 mt-0.5">{flow.qrSub}</p>
-                  </div>
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
 
-                  {/* Mobile Experience Preview */}
-                  <div className="sm:col-span-7 rounded-xl border border-[#D4C0A5] bg-[#FBF9F5] p-4 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#958273]">
-                        <Smartphone className="w-3.5 h-3.5" />
-                        Customer Phone View
-                      </div>
-                      <p className="font-semibold text-sm text-[#34251E] mt-1">
-                        {flow.phoneTitle}
-                      </p>
-                      <ul className="mt-2 space-y-1.5 text-xs text-[#49352A]">
-                        {flow.phoneLines.map((line) => (
-                          <li
-                            key={line}
-                            className="bg-white border border-[#E8DCC8] rounded px-2.5 py-1.5"
-                          >
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div
-                      className={`mt-3 text-center py-1.5 rounded-md text-xs font-semibold ${flow.pillColor}`}
-                    >
-                      {flow.phoneCta}
-                    </div>
-                  </div>
+            <ul className="space-y-3 pt-2">
+              {flow.steps.map((step, i) => (
+                <li key={step} className="flex items-start gap-3 text-sm text-slate-700">
+                  <span className="w-6 h-6 rounded-full bg-[#4F46E5] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSimulated((prev) => ({ ...prev, [activeTab]: !prev[activeTab] }))
+                }
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#4F46E5] text-white font-semibold text-sm hover:bg-[#4338CA] transition-colors cursor-pointer shadow-md"
+              >
+                {simulated[activeTab] ? (
+                  <>
+                    <RotateCcw className="w-4 h-4" />
+                    Reset Demo Row
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" />
+                    Simulate Customer Scan
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Right Live Google Sheet Window */}
+          <div className="lg:col-span-7">
+            <div className="rounded-2xl border border-slate-200 shadow-[0_16px_45px_rgba(15,23,42,0.08)] overflow-hidden bg-white">
+              <div className="bg-[#16A34A] px-5 py-3.5 text-white flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 font-semibold text-sm">
+                  <FileSpreadsheet className="w-5 h-5" />
+                  <span>Google Sheets — Tab: {flow.sheetTab}</span>
                 </div>
+                <span className="px-3 py-1 rounded-full bg-white/20 text-xs font-semibold">
+                  {simulated[activeTab] ? '● New Row Appended!' : '● Connected & Syncing'}
+                </span>
+              </div>
 
-                {/* Live Google Sheet Preview */}
-                <div className="rounded-xl border border-[#1F7A4D]/30 overflow-hidden bg-white">
-                  <div className="px-3.5 py-2 bg-[#1F7A4D] text-white flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2 font-medium">
-                      <FileSpreadsheet className="w-4 h-4" />
-                      <span>Google Sheets · Tab: {flow.sheetTab}</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-semibold">
-                      {simulated[activeTab] ? '● New Row Synced!' : '● Live Sync Active'}
-                    </span>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-[11px] text-left">
-                      <thead className="bg-[#EEF5F0] text-[#1F7A4D] font-semibold">
-                        <tr>
-                          {flow.headers.map((h) => (
-                            <th key={h} className="px-3 py-2 whitespace-nowrap">
-                              {h}
-                            </th>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#F0FDF4] text-[#15803D] border-b border-emerald-100 text-xs uppercase font-bold">
+                    <tr>
+                      <th className="px-4 py-3 w-10 text-center">#</th>
+                      {flow.headers.map((h) => (
+                        <th key={h} className="px-4 py-3 whitespace-nowrap">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((row, rIdx) => {
+                      const isNew = simulated[activeTab] && rIdx === 0;
+                      return (
+                        <tr
+                          key={`${row[0]}-${rIdx}`}
+                          className={
+                            isNew
+                              ? 'bg-[#DCFCE7] text-[#14532D] font-semibold'
+                              : 'hover:bg-slate-50 text-slate-700'
+                          }
+                        >
+                          <td className="px-4 py-3 text-center text-xs text-slate-400">
+                            {rIdx + 2}
+                          </td>
+                          {row.map((cell, cIdx) => (
+                            <td key={cIdx} className="px-4 py-3 whitespace-nowrap">
+                              {cell}
+                            </td>
                           ))}
                         </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E8DCC8]">
-                        {rowsToShow.map((row, idx) => (
-                          <tr
-                            key={`${row[0]}-${idx}`}
-                            className={
-                              simulated[activeTab] && idx === 0
-                                ? 'bg-[#DCFCE7]/70 font-medium text-[#14532D]'
-                                : 'text-[#302720]'
-                            }
-                          >
-                            {row.map((cell, cIdx) => (
-                              <td key={cIdx} className="px-3 py-2 whitespace-nowrap">
-                                {cell}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                <span>Idempotent deduplication prevents duplicate rows</span>
+                <span className="font-semibold text-[#16A34A]">Real-Time Outbox Sync</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3 Core Solutions Section */}
-      <section id="solutions" className="max-w-6xl mx-auto px-6 py-16 sm:py-20 space-y-10">
-        <div className="max-w-2xl space-y-2">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#1F7A4D] font-semibold">
-            Three Integrated Modules
-          </p>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#34251E]">
-            Everything you need to capture &amp; organize real-world customer data.
-          </h2>
-          <p className="text-sm sm:text-base text-[#49352A]/80">
-            Built for hospitality and local businesses—every module connects directly to its own Google Sheet tab.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-6">
-          {/* Card 1: Smart Forms */}
-          <div className="bg-white rounded-2xl border border-[#D4C0A5] p-6 shadow-xs flex flex-col justify-between hover:border-[#1F7A4D] transition-colors">
-            <div className="space-y-4">
-              <div className="w-12 h-12 rounded-xl bg-[#EEF5F0] text-[#1F7A4D] flex items-center justify-center">
-                <QrCode className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#1F7A4D]">
-                  Module 01 · Feedback &amp; Check-In
-                </span>
-                <h3 className="font-editorial text-2xl text-[#34251E] mt-1">
-                  Location-Tagged QR Forms
-                </h3>
-                <p className="text-sm text-[#49352A]/80 mt-2 leading-relaxed">
-                  Build custom mobile forms with drag-and-drop fields. Print unique QR cards for every table, room, or branch so every row knows exactly where it came from.
-                </p>
-              </div>
-              <ul className="space-y-2 text-xs text-[#302720] pt-2 border-t border-[#E8DCC8]">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#1F7A4D] shrink-0" />
-                  Print-ready PNG &amp; SVG QR cards
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#1F7A4D] shrink-0" />
-                  Idempotent Google Sheets outbox sync
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#1F7A4D] shrink-0" />
-                  Spam protection &amp; duplicate guard
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Card 2: QR Payment */}
-          <div className="bg-white rounded-2xl border border-[#D4C0A5] p-6 shadow-xs flex flex-col justify-between hover:border-[#D97706] transition-colors">
-            <div className="space-y-4">
-              <div className="w-12 h-12 rounded-xl bg-[#FEF6E7] text-[#B45309] flex items-center justify-center">
-                <IndianRupee className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">
-                  Module 02 · UPI + Customer Capture
-                </span>
-                <h3 className="font-editorial text-2xl text-[#34251E] mt-1">
-                  UPI Entry Fee &amp; Data QR
-                </h3>
-                <p className="text-sm text-[#49352A]/80 mt-2 leading-relaxed">
-                  Collect customer Name &amp; Mobile Number before launching their installed UPI app (GPay, PhonePe, Paytm) for your fixed entry fee—with zero gateway fees.
-                </p>
-              </div>
-              <ul className="space-y-2 text-xs text-[#302720] pt-2 border-t border-[#E8DCC8]">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#B45309] shrink-0" />
-                  Records customer info in Sheets on click
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#B45309] shrink-0" />
-                  Unique Entry Reference ID per visitor
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#B45309] shrink-0" />
-                  Zero Razorpay/Stripe transaction cuts
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Card 3: WhatsApp Leads */}
-          <div className="bg-white rounded-2xl border border-[#D4C0A5] p-6 shadow-xs flex flex-col justify-between hover:border-[#16A34A] transition-colors">
-            <div className="space-y-4">
-              <div className="w-12 h-12 rounded-xl bg-[#EAFBF0] text-[#15803D] flex items-center justify-center">
-                <MessageSquare className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#15803D]">
-                  Module 03 · WhatsApp Cloud API
-                </span>
-                <h3 className="font-editorial text-2xl text-[#34251E] mt-1">
-                  Direct WhatsApp Lead QR
-                </h3>
-                <p className="text-sm text-[#49352A]/80 mt-2 leading-relaxed">
-                  Scanning the QR opens WhatsApp directly with your pre-filled message. When the guest presses Send, Meta Cloud webhooks automatically log their details to Sheets.
-                </p>
-              </div>
-              <ul className="space-y-2 text-xs text-[#302720] pt-2 border-t border-[#E8DCC8]">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
-                  Zero website stop — opens WhatsApp directly
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
-                  Captures profile name, phone &amp; message
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
-                  Per-business encrypted Meta webhook setup
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works Visual Flow Strip */}
-      <section id="how-it-works" className="bg-[#34251E] text-[#F7F3EC] py-16 px-6">
-        <div className="max-w-6xl mx-auto space-y-10">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-[#D4C0A5]">
-                End-to-End Architecture
-              </p>
-              <h2 className="font-editorial text-3xl sm:text-4xl text-white mt-1">
-                From physical QR card to Google Sheets in 4 steps.
+      {/* FULL-WIDTH MINT GREEN: WHY QRFLOW & INDUSTRY SOLUTIONS */}
+      <section
+        id="industries"
+        className="w-full bg-gradient-to-br from-[#DCFCE7] via-[#E6F9EC] to-[#ECFDF5] py-16 sm:py-24 border-y border-emerald-200/70"
+      >
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 space-y-10">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-[#14532D]">
+                Which Business Problems Does QRFlow Solve?
               </h2>
+              <p className="text-sm sm:text-base text-[#166534]">
+                Select your industry below to see exact pain points solved and Google Sheet columns captured.
+              </p>
             </div>
-            <Link to={user ? '/dashboard' : '/register'}>
-              <Button variant="secondary" size="md">
-                Start Building Now
-                <ArrowRight className="w-4 h-4" />
-              </Button>
+            <Link
+              to={user ? '/dashboard' : '/register'}
+              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] text-white font-semibold text-sm hover:bg-[#4338CA] transition-colors shadow-sm"
+            >
+              Get Started Free
             </Link>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[
-              {
-                step: '01',
-                title: 'Configure & Print QR',
-                desc: 'Create a form, UPI entry fee, or WhatsApp QR in minutes and download print-ready PNG/SVG cards.',
-                color: 'bg-[#D97706]',
-              },
-              {
-                step: '02',
-                title: 'Guest Scans Anywhere',
-                desc: 'No app install needed. Camera scan opens your branded mobile page or launches WhatsApp directly.',
-                color: 'bg-[#1F7A4D]',
-              },
-              {
-                step: '03',
-                title: 'Saved & Deduplicated',
-                desc: 'Backend validates, sanitizes, and stores every record safely in MongoDB with idempotency protection.',
-                color: 'bg-[#2563EB]',
-              },
-              {
-                step: '04',
-                title: 'Live Google Sheet Sync',
-                desc: 'Appends straight into your chosen Google Sheet tab in real time—with automatic background retries.',
-                color: 'bg-[#16A34A]',
-              },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="bg-white/5 border border-white/15 rounded-xl p-5 space-y-3"
-              >
-                <span
-                  className={`inline-block px-2.5 py-1 rounded text-xs font-bold text-white ${item.color}`}
+          {/* Interactive Industry Pills */}
+          <div className="flex flex-wrap gap-2.5">
+            {(Object.keys(INDUSTRIES) as IndustryId[]).map((id) => {
+              const item = INDUSTRIES[id];
+              const Icon = item.icon;
+              const selected = activeIndustry === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveIndustry(id)}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-[#14532D] text-white shadow-md'
+                      : 'bg-white text-[#14532D] border border-emerald-200 hover:bg-emerald-50'
+                  }`}
                 >
-                  STEP {item.step}
-                </span>
-                <h3 className="font-editorial text-xl text-white">{item.title}</h3>
-                <p className="text-xs text-[#E8DCC8]/85 leading-relaxed">{item.desc}</p>
-              </div>
-            ))}
+                  <Icon className="w-4 h-4" />
+                  {item.name}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      </section>
 
-      {/* Interactive Business Types & Problems Solved */}
-      <section id="industries" className="max-w-6xl mx-auto px-6 py-16 sm:py-20 space-y-8">
-        <div className="max-w-2xl space-y-2">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#958273] font-semibold">
-            Built For Every Customer-Facing Business
-          </p>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#34251E]">
-            See how QRFlow solves real daily problems in your industry.
-          </h2>
-        </div>
-
-        {/* Industry Selector Pills */}
-        <div className="flex flex-wrap gap-2.5">
-          {(Object.keys(INDUSTRIES) as IndustryId[]).map((id) => {
-            const item = INDUSTRIES[id];
-            const Icon = item.icon;
-            const isSelected = activeIndustry === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveIndustry(id)}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#34251E] text-white shadow-sm'
-                    : 'bg-white text-[#49352A] border border-[#D4C0A5] hover:bg-[#EFE7DA]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {item.name}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Dynamic Industry Details Card */}
-        <div
-          className={`rounded-2xl border ${industry.borderSoft} bg-white p-6 sm:p-8 shadow-xs grid lg:grid-cols-12 gap-8 items-start`}
-        >
-          <div className="lg:col-span-5 space-y-4">
-            <div
-              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold ${industry.bgSoft} ${industry.color}`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              {industry.name}
-            </div>
-            <h3 className="font-editorial text-2xl sm:text-3xl text-[#34251E] leading-snug">
-              {industry.headline}
-            </h3>
-
-            <div className="pt-2">
-              <p className="text-xs uppercase tracking-wider font-semibold text-[#958273] mb-2">
-                Columns Synced to Your Google Sheet
+          {/* 4 Benefit / Solution Cards */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="bg-white rounded-2xl p-6 shadow-xs border border-emerald-100 space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center font-bold">
+                ✕
+              </div>
+              <h3 className="font-bold text-base text-[#1E1B4B]">Problem Solved</h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {industry.problem}
               </p>
-              <div className="flex flex-wrap gap-2">
-                {industry.sheetColumns.map((col) => (
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 shadow-xs border border-emerald-100 space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-indigo-100 text-[#4F46E5] flex items-center justify-center">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-base text-[#1E1B4B]">QRFlow Solution</h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {industry.solution}
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 shadow-xs border border-emerald-100 space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#15803D] flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-base text-[#1E1B4B]">Real-Time Outcome</h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {industry.outcome}
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 shadow-xs border border-emerald-100 space-y-3">
+              <div className="w-11 h-11 rounded-xl bg-amber-100 text-[#B45309] flex items-center justify-center">
+                <FileSpreadsheet className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-base text-[#1E1B4B]">Sheet Columns</h3>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {industry.sheetCols.map((col) => (
                   <span
                     key={col}
-                    className="px-2.5 py-1 rounded bg-[#F7F3EC] border border-[#D4C0A5] text-xs font-medium text-[#34251E]"
+                    className="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#14532D]"
                   >
                     {col}
                   </span>
@@ -783,52 +739,91 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="lg:col-span-7 grid sm:grid-cols-2 gap-5">
-            <div className="rounded-xl bg-[#FDF2F2] border border-[#B94A48]/25 p-5 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#B94A48]">
-                Problems Without QRFlow
+      {/* FULL-WIDTH INDIGO: REAL BUSINESS WORKFLOWS */}
+      <section className="w-full bg-gradient-to-br from-[#4F46E5] via-[#4338CA] to-[#312E81] text-white py-16 sm:py-24">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 space-y-10">
+          <div className="text-center max-w-2xl mx-auto space-y-2">
+            <h2 className="text-3xl sm:text-4xl font-extrabold">
+              Built for Multi-Property SaaS Teams
+            </h2>
+            <p className="text-sm sm:text-base text-indigo-200">
+              Every restaurant, hotel, club, or clinic runs in its own isolated workspace with encrypted Google &amp; WhatsApp connections.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="bg-white/10 backdrop-blur border border-white/15 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-[#C3F53B] text-[#1E1B4B] flex items-center justify-center font-bold">
+                  <Utensils className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-bold text-white">Table &amp; Room Forms</p>
+                  <p className="text-xs text-indigo-200">Restaurants &amp; Hotels</p>
+                </div>
+              </div>
+              <p className="text-sm text-indigo-100/90 leading-relaxed">
+                “One reusable form generates separate QR codes per table and room—so every guest comment lands in Google Sheets tagged with its exact location.”
               </p>
-              <ul className="space-y-2.5 text-sm text-[#49352A]">
-                {industry.problems.map((p) => (
-                  <li key={p} className="flex gap-2">
-                    <span className="text-[#B94A48] font-bold">✕</span>
-                    <span>{p}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
 
-            <div className="rounded-xl bg-[#EEF5F0] border border-[#1F7A4D]/25 p-5 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#1F7A4D]">
-                How QRFlow Solves It
+            <div className="bg-white/10 backdrop-blur border border-white/15 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-[#FBBF24] text-[#1E1B4B] flex items-center justify-center font-bold">
+                  <IndianRupee className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-bold text-white">Gate Entry UPI + Data</p>
+                  <p className="text-xs text-indigo-200">Clubs, Lounges &amp; Events</p>
+                </div>
+              </div>
+              <p className="text-sm text-indigo-100/90 leading-relaxed">
+                “Visitors enter their Name &amp; Mobile, log into our Google Sheet with a unique Reference ID, and pay directly via GPay or PhonePe with zero gateway fees.”
               </p>
-              <ul className="space-y-2.5 text-sm text-[#302720]">
-                {industry.solutions.map((s) => (
-                  <li key={s} className="flex gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#1F7A4D] shrink-0 mt-0.5" />
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ul>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur border border-white/15 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full bg-[#4ADE80] text-[#1E1B4B] flex items-center justify-center font-bold">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-bold text-white">Direct WhatsApp Leads</p>
+                  <p className="text-xs text-indigo-200">Clinics, Retail &amp; Hospitality</p>
+                </div>
+              </div>
+              <p className="text-sm text-indigo-100/90 leading-relaxed">
+                “Guests scan the standee QR and WhatsApp opens directly with a pre-filled message. As soon as they tap Send, their lead saves to our Sheet.”
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Multi-Tenant SaaS Security + FAQ */}
-      <section id="faq" className="border-t border-[#D4C0A5] bg-white py-16 px-6">
-        <div className="max-w-5xl mx-auto grid lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-5 space-y-4">
-            <div className="w-11 h-11 rounded-xl bg-[#E8DCC8] text-[#34251E] flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <h2 className="font-editorial text-3xl text-[#34251E]">
-              Built as a secure multi-tenant SaaS.
+      {/* FULL-WIDTH SPLIT FAQ SECTION */}
+      <section id="faq" className="w-full bg-white py-16 sm:py-24">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 grid lg:grid-cols-12 gap-12 items-start">
+          <div className="lg:col-span-5 space-y-5">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1E1B4B]">
+              Have Questions?
             </h2>
-            <p className="text-sm text-[#49352A]/85 leading-relaxed">
-              Every hotel, restaurant, or business gets an isolated workspace with encrypted Google OAuth tokens, per-business Meta WhatsApp Cloud credentials, role-based staff access, and full audit logs.
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              We’ve got answers on how QRFlow connects your physical QR touchpoints to Google Sheets, UPI apps, and Meta WhatsApp Cloud API.
             </p>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#4F46E5]">
+              <Lock className="w-4 h-4" />
+              AES-256-GCM Encrypted Credentials &amp; Multi-Tenant Isolation
+            </div>
+            <Link
+              to={user ? '/dashboard' : '/register'}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#4F46E5] text-white font-semibold text-sm hover:bg-[#4338CA] transition-colors shadow-md"
+            >
+              {user ? 'Go to Dashboard' : 'Create Free Account'}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
 
           <div className="lg:col-span-7 space-y-3">
@@ -837,22 +832,22 @@ export default function LandingPage() {
               return (
                 <div
                   key={item.q}
-                  className="border border-[#D4C0A5] rounded-xl overflow-hidden bg-[#FBF9F5]"
+                  className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/70"
                 >
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-[#34251E] cursor-pointer"
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm text-[#1E1B4B] cursor-pointer hover:bg-slate-100/70 transition-colors"
                   >
                     <span>{item.q}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform ${
-                        isOpen ? 'rotate-180' : ''
-                      }`}
-                    />
+                    {isOpen ? (
+                      <Minus className="w-4 h-4 text-[#4F46E5] shrink-0" />
+                    ) : (
+                      <Plus className="w-4 h-4 text-slate-500 shrink-0" />
+                    )}
                   </button>
                   {isOpen && (
-                    <div className="px-5 pb-4 text-sm text-[#49352A]/85 leading-relaxed border-t border-[#E8DCC8] pt-3 bg-white">
+                    <div className="px-5 pb-4 pt-2 text-sm text-slate-600 leading-relaxed bg-white border-t border-slate-200">
                       {item.a}
                     </div>
                   )}
@@ -863,49 +858,65 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Bottom CTA Banner */}
-      <section className="bg-gradient-to-r from-[#34251E] via-[#49352A] to-[#1F7A4D] text-white py-14 px-6">
-        <div className="max-w-4xl mx-auto text-center space-y-5">
-          <h2 className="font-editorial text-3xl sm:text-4xl">
-            Ready to turn every QR scan into organized Google Sheets data?
-          </h2>
-          <p className="text-sm sm:text-base text-[#E8DCC8] max-w-2xl mx-auto">
-            Create your workspace, connect your Google Sheet in one click, and print your first QR code today.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <Link to={user ? '/dashboard' : '/register'}>
-              <Button size="lg" variant="secondary">
-                {user ? 'Open Dashboard' : 'Create Property Account'}
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-            </Link>
-            <Link to="/login">
-              <Button
-                size="lg"
-                variant="outline"
-                className="border-white/40 text-white hover:bg-white/10"
-              >
-                Sign In
-              </Button>
-            </Link>
+      {/* FULL-WIDTH DEEP INDIGO FOOTER */}
+      <footer className="w-full bg-[#312E81] text-indigo-100 py-12">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/15">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#C3F53B] text-[#1E1B4B] flex items-center justify-center font-bold">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <span className="font-bold text-lg text-white">QRFlow</span>
+            </div>
+            <p className="text-xs text-indigo-200 leading-relaxed">
+              Multi-tenant QR Forms, UPI Entry Data Collection &amp; Direct WhatsApp Lead Capture synced live to Google Sheets.
+            </p>
           </div>
-        </div>
-      </section>
 
-      {/* Footer */}
-      <footer className="border-t border-[#D4C0A5] bg-white py-6 px-6 text-xs text-[#958273]">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <span>
-            &copy; {new Date().getFullYear()} QRFlow — Smart QR Forms, UPI Data Capture &amp; WhatsApp Leads
-          </span>
-          <div className="flex items-center gap-5">
-            <Link to="/privacy" className="hover:text-[#34251E] hover:underline">
+          <div className="space-y-2 text-xs">
+            <p className="font-bold text-white uppercase tracking-wider mb-3">Quick Links</p>
+            <a href="#how-it-works" className="block hover:text-[#C3F53B]">
+              How It Works
+            </a>
+            <a href="#live-demo" className="block hover:text-[#C3F53B]">
+              Interactive Demo
+            </a>
+            <a href="#industries" className="block hover:text-[#C3F53B]">
+              Industries
+            </a>
+            <a href="#faq" className="block hover:text-[#C3F53B]">
+              FAQs
+            </a>
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <p className="font-bold text-white uppercase tracking-wider mb-3">Legal</p>
+            <Link to="/privacy" className="block hover:text-[#C3F53B]">
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-[#34251E] hover:underline">
+            <Link to="/terms" className="block hover:text-[#C3F53B]">
               Terms of Service
             </Link>
           </div>
+
+          <div className="space-y-3 text-xs">
+            <p className="font-bold text-white uppercase tracking-wider">Get Started</p>
+            <p className="text-indigo-200">
+              Launch your property workspace and start syncing Google Sheets today.
+            </p>
+            <Link
+              to={user ? '/dashboard' : '/register'}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C3F53B] text-[#1E1B4B] font-bold hover:bg-[#d4ff59]"
+            >
+              {user ? 'Open Dashboard' : 'Create Free Workspace'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-indigo-300">
+          <span>&copy; {new Date().getFullYear()} QRFlow. All rights reserved.</span>
+          <span>Real-Time Google Sheets &amp; WhatsApp Cloud SaaS</span>
         </div>
       </footer>
     </div>

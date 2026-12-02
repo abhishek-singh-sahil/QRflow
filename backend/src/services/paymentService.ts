@@ -607,7 +607,10 @@ export async function retryPaymentSync(businessId: string, submissionId: string)
   return syncPaymentRecordToSheet(sub.id, config, business?.timezone || 'Asia/Kolkata');
 }
 
-export async function syncUnsyncedPaymentSubmissions(businessId: string) {
+export async function syncUnsyncedPaymentSubmissions(
+  businessId: string,
+  options?: { includeSynced?: boolean },
+) {
   const bizObjId = parseObjectId(businessId, 'businessId');
   const [config, business] = await Promise.all([
     PaymentConfig.findOne({ businessId: bizObjId }),
@@ -617,10 +620,12 @@ export async function syncUnsyncedPaymentSubmissions(businessId: string) {
     throw Errors.badRequest('No Google Spreadsheet is configured for QR Payments');
   }
 
-  const pending = await PaymentSubmission.find({
-    businessId: bizObjId,
-    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] },
-  })
+  const filter: Record<string, unknown> = { businessId: bizObjId };
+  if (!options?.includeSynced) {
+    filter.syncStatus = { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] };
+  }
+
+  const pending = await PaymentSubmission.find(filter)
     .sort({ submittedAt: 1 })
     .limit(100);
 

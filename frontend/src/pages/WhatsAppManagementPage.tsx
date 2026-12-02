@@ -199,7 +199,10 @@ export default function WhatsAppManagementPage() {
         synced: number;
         failed: number;
         lastError: string | null;
-      }>('/whatsapp/sync-unsynced', { method: 'POST' });
+      }>('/whatsapp/sync-unsynced', {
+        method: 'POST',
+        body: JSON.stringify({ includeSynced: true }),
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['whatsapp-leads'] }),
         queryClient.invalidateQueries({ queryKey: ['whatsapp-stats'] }),

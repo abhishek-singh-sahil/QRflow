@@ -67,7 +67,10 @@ export async function retrySync(req: Request, res: Response) {
 }
 
 export async function syncUnsynced(req: Request, res: Response) {
-  const result = await paymentService.syncUnsyncedPaymentSubmissions(req.auth!.businessId);
+  const includeSynced = Boolean(req.body?.includeSynced);
+  const result = await paymentService.syncUnsyncedPaymentSubmissions(req.auth!.businessId, {
+    includeSynced,
+  });
   res.json(result);
 }
 

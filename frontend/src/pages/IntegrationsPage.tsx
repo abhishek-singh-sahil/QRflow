@@ -212,8 +212,10 @@ export default function IntegrationsPage() {
         method: 'POST',
         body: JSON.stringify({
           spreadsheetId: selectedSpreadsheetId,
-          spreadsheetTitle: selectedSpreadsheetTitle,
-          spreadsheetUrl: selectedSpreadsheetUrl,
+          ...(selectedSpreadsheetTitle.trim()
+            ? { spreadsheetTitle: selectedSpreadsheetTitle.trim() }
+            : {}),
+          ...(selectedSpreadsheetUrl ? { spreadsheetUrl: selectedSpreadsheetUrl } : {}),
           sheetName,
           isActive: true,
         }),

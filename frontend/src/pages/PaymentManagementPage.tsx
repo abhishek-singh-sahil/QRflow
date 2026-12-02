@@ -188,7 +188,10 @@ export default function PaymentManagementPage() {
         synced: number;
         failed: number;
         lastError: string | null;
-      }>('/payments/sync-unsynced', { method: 'POST' });
+      }>('/payments/sync-unsynced', {
+        method: 'POST',
+        body: JSON.stringify({ includeSynced: true }),
+      });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
         queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),

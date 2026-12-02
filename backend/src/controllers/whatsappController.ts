@@ -58,7 +58,10 @@ export async function retrySync(req: Request, res: Response) {
 }
 
 export async function syncUnsynced(req: Request, res: Response) {
-  const result = await whatsappService.syncUnsyncedWhatsAppLeads(req.auth!.businessId);
+  const includeSynced = Boolean(req.body?.includeSynced);
+  const result = await whatsappService.syncUnsyncedWhatsAppLeads(req.auth!.businessId, {
+    includeSynced,
+  });
   res.json(result);
 }
 

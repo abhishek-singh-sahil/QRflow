@@ -695,7 +695,10 @@ export async function retryWhatsAppLeadSync(businessId: string, leadId: string) 
   return syncWhatsAppLeadToSheet(lead.id, config, business?.timezone || 'Asia/Kolkata');
 }
 
-export async function syncUnsyncedWhatsAppLeads(businessId: string) {
+export async function syncUnsyncedWhatsAppLeads(
+  businessId: string,
+  options?: { includeSynced?: boolean },
+) {
   const bizObjId = parseObjectId(businessId, 'businessId');
   const [config, business] = await Promise.all([
     WhatsAppConfig.findOne({ businessId: bizObjId }),
@@ -705,10 +708,12 @@ export async function syncUnsyncedWhatsAppLeads(businessId: string) {
     throw Errors.badRequest('No Google Spreadsheet is configured for WhatsApp Leads');
   }
 
-  const pending = await WhatsAppLead.find({
-    businessId: bizObjId,
-    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] },
-  })
+  const filter: Record<string, unknown> = { businessId: bizObjId };
+  if (!options?.includeSynced) {
+    filter.syncStatus = { $in: [SyncStatus.PENDING, SyncStatus.FAILED, SyncStatus.NOT_CONFIGURED] };
+  }
+
+  const pending = await WhatsAppLead.find(filter)
     .sort({ messageTimestamp: 1 })
     .limit(100);
 

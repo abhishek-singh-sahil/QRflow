@@ -96,22 +96,33 @@ export function createApp() {
       pinoHttp({
         logger,
         autoLogging: {
-          ignore: (req) => req.url === '/api/health',
+          ignore: (req) =>
+            req.url === '/api/health' || req.url === '/health' || req.url === '/api/ping',
         },
       }),
     );
   }
 
-  app.use('/api', generalApiLimiter);
-  app.use(csrfOriginGuard);
+  // Lightweight unthrottled health & uptime endpoints for Render / UptimeRobot
+  app.get(['/api/ping', '/health'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      status: 'ok',
+      service: 'qrflow-api',
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
 
   app.get('/api/health', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const dbOk = await isDatabaseHealthy();
     if (dbOk) {
       return res.json({
         status: 'ok',
         service: 'qrflow-api',
         database: 'mongodb-connected',
+        uptimeSeconds: Math.floor(process.uptime()),
         timestamp: new Date().toISOString(),
       });
     }
@@ -121,6 +132,9 @@ export function createApp() {
       database: 'unavailable',
     });
   });
+
+  app.use('/api', generalApiLimiter);
+  app.use(csrfOriginGuard);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/forms', formRoutes);

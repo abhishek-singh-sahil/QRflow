@@ -38,6 +38,7 @@ export default function PaymentManagementPage() {
   const [page, setPage] = useState(1);
   const [syncFilter, setSyncFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [sheetTabs, setSheetTabs] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -46,6 +47,21 @@ export default function PaymentManagementPage() {
     queryKey: ['payment-config', activeBusiness?.id],
     queryFn: () => apiRequest<{ config: PaymentConfigRecord }>('/payments/config'),
     enabled: Boolean(activeBusiness?.id),
+  });
+
+  const googleStatusQuery = useQuery({
+    queryKey: ['google-status', activeBusiness?.id],
+    queryFn: () => apiRequest<{ connected: boolean }>('/integrations/google/status'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const spreadsheetsQuery = useQuery({
+    queryKey: ['google-spreadsheets', activeBusiness?.id],
+    queryFn: () =>
+      apiRequest<{ spreadsheets: Array<{ id: string; name: string; url: string | null }> }>(
+        '/integrations/google/spreadsheets',
+      ),
+    enabled: Boolean(googleStatusQuery.data?.connected),
   });
 
   const statsQuery = useQuery({
@@ -103,7 +119,14 @@ export default function PaymentManagementPage() {
           sheetName,
         }),
       });
-      await queryClient.invalidateQueries({ queryKey: ['payment-config'] });
+      if (spreadsheetIdOrUrl.trim()) {
+        await apiRequest('/payments/sync-unsynced', { method: 'POST' }).catch(() => undefined);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['payment-config'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),
+      ]);
       setNotice({ type: 'success', text: 'QR Payment settings saved.' });
     } catch (err) {
       setNotice({
@@ -386,6 +409,43 @@ export default function PaymentManagementPage() {
                   </Link>
                 </div>
               </div>
+              {googleStatusQuery.data?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                <select
+                  value={
+                    (spreadsheetsQuery.data?.spreadsheets ?? []).some(
+                      (s) => s.id === spreadsheetIdOrUrl,
+                    )
+                      ? spreadsheetIdOrUrl
+                      : ''
+                  }
+                  disabled={!isOwner}
+                  onChange={async (e) => {
+                    const id = e.target.value;
+                    setSpreadsheetIdOrUrl(id);
+                    if (!id) {
+                      setSheetTabs([]);
+                      return;
+                    }
+                    try {
+                      const info = await apiRequest<{ sheets: string[] }>(
+                        `/integrations/google/spreadsheets/${id}/tabs`,
+                      );
+                      setSheetTabs(info.sheets);
+                      if (info.sheets[0]) setSheetName(info.sheets[0]);
+                    } catch {
+                      setSheetTabs([]);
+                    }
+                  }}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                >
+                  <option value="">Pick from your Google Spreadsheets...</option>
+                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="grid sm:grid-cols-2 gap-3">
                 <Input
                   label="Spreadsheet ID or URL"
@@ -394,12 +454,32 @@ export default function PaymentManagementPage() {
                   value={spreadsheetIdOrUrl}
                   onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
                 />
-                <Input
-                  label="Worksheet / Tab Name"
-                  disabled={!isOwner}
-                  value={sheetName}
-                  onChange={(e) => setSheetName(e.target.value)}
-                />
+                {sheetTabs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-medium text-[#34251E]">
+                      Worksheet / Tab Name
+                    </label>
+                    <select
+                      disabled={!isOwner}
+                      value={sheetName}
+                      onChange={(e) => setSheetName(e.target.value)}
+                      className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                    >
+                      {sheetTabs.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <Input
+                    label="Worksheet / Tab Name"
+                    disabled={!isOwner}
+                    value={sheetName}
+                    onChange={(e) => setSheetName(e.target.value)}
+                  />
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -591,28 +671,35 @@ export default function PaymentManagementPage() {
                       ₹{item.entryAmount}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          tone={
-                            item.syncStatus === 'SYNCED'
-                              ? 'success'
-                              : item.syncStatus === 'FAILED'
-                                ? 'error'
-                                : 'neutral'
-                          }
-                        >
-                          {item.syncStatus}
-                        </Badge>
-                        {item.syncStatus !== 'SYNCED' && cfg?.spreadsheetId && (
-                          <button
-                            type="button"
-                            onClick={() => void handleRetrySync(item.id)}
-                            title={item.syncError || 'Sync record to Google Sheets'}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            tone={
+                              item.syncStatus === 'SYNCED'
+                                ? 'success'
+                                : item.syncStatus === 'FAILED'
+                                  ? 'error'
+                                  : 'neutral'
+                            }
                           >
-                            <RefreshCw className="w-3 h-3" />
-                            Sync
-                          </button>
+                            {item.syncStatus}
+                          </Badge>
+                          {item.syncStatus !== 'SYNCED' && cfg?.spreadsheetId && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetrySync(item.id)}
+                              title={item.syncError || 'Sync record to Google Sheets'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              Sync
+                            </button>
+                          )}
+                        </div>
+                        {item.syncStatus === 'FAILED' && item.syncError && (
+                          <p className="text-[11px] text-[#B94A48] max-w-[220px] break-words">
+                            {item.syncError}
+                          </p>
                         )}
                       </div>
                     </td>

@@ -42,6 +42,7 @@ export default function WhatsAppManagementPage() {
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
+  const [sheetTabs, setSheetTabs] = useState<string[]>([]);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
@@ -52,6 +53,21 @@ export default function WhatsAppManagementPage() {
     queryKey: ['whatsapp-config', activeBusiness?.id],
     queryFn: () => apiRequest<{ config: WhatsAppConfigRecord }>('/whatsapp/config'),
     enabled: Boolean(activeBusiness?.id),
+  });
+
+  const googleStatusQuery = useQuery({
+    queryKey: ['google-status', activeBusiness?.id],
+    queryFn: () => apiRequest<{ connected: boolean }>('/integrations/google/status'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const spreadsheetsQuery = useQuery({
+    queryKey: ['google-spreadsheets', activeBusiness?.id],
+    queryFn: () =>
+      apiRequest<{ spreadsheets: Array<{ id: string; name: string; url: string | null }> }>(
+        '/integrations/google/spreadsheets',
+      ),
+    enabled: Boolean(googleStatusQuery.data?.connected),
   });
 
   const statsQuery = useQuery({
@@ -114,7 +130,14 @@ export default function WhatsAppManagementPage() {
       });
       setAppSecret('');
       setAccessToken('');
-      await queryClient.invalidateQueries({ queryKey: ['whatsapp-config'] });
+      if (spreadsheetIdOrUrl.trim()) {
+        await apiRequest('/whatsapp/sync-unsynced', { method: 'POST' }).catch(() => undefined);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-config'] }),
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-stats'] }),
+      ]);
       setNotice({ type: 'success', text: 'WhatsApp QR settings saved.' });
     } catch (err) {
       setNotice({
@@ -507,6 +530,43 @@ export default function WhatsAppManagementPage() {
                   </Link>
                 </div>
               </div>
+              {googleStatusQuery.data?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                <select
+                  value={
+                    (spreadsheetsQuery.data?.spreadsheets ?? []).some(
+                      (s) => s.id === spreadsheetIdOrUrl,
+                    )
+                      ? spreadsheetIdOrUrl
+                      : ''
+                  }
+                  disabled={!isOwner}
+                  onChange={async (e) => {
+                    const id = e.target.value;
+                    setSpreadsheetIdOrUrl(id);
+                    if (!id) {
+                      setSheetTabs([]);
+                      return;
+                    }
+                    try {
+                      const info = await apiRequest<{ sheets: string[] }>(
+                        `/integrations/google/spreadsheets/${id}/tabs`,
+                      );
+                      setSheetTabs(info.sheets);
+                      if (info.sheets[0]) setSheetName(info.sheets[0]);
+                    } catch {
+                      setSheetTabs([]);
+                    }
+                  }}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                >
+                  <option value="">Pick from your Google Spreadsheets...</option>
+                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="grid sm:grid-cols-2 gap-3">
                 <Input
                   label="Spreadsheet ID or URL"
@@ -515,12 +575,32 @@ export default function WhatsAppManagementPage() {
                   value={spreadsheetIdOrUrl}
                   onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
                 />
-                <Input
-                  label="Worksheet / Tab Name"
-                  disabled={!isOwner}
-                  value={sheetName}
-                  onChange={(e) => setSheetName(e.target.value)}
-                />
+                {sheetTabs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <label className="block text-sm font-medium text-[#34251E]">
+                      Worksheet / Tab Name
+                    </label>
+                    <select
+                      disabled={!isOwner}
+                      value={sheetName}
+                      onChange={(e) => setSheetName(e.target.value)}
+                      className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                    >
+                      {sheetTabs.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <Input
+                    label="Worksheet / Tab Name"
+                    disabled={!isOwner}
+                    value={sheetName}
+                    onChange={(e) => setSheetName(e.target.value)}
+                  />
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -699,28 +779,35 @@ export default function WhatsAppManagementPage() {
                       {lead.messageId}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <Badge
-                          tone={
-                            lead.syncStatus === 'SYNCED'
-                              ? 'success'
-                              : lead.syncStatus === 'FAILED'
-                                ? 'error'
-                                : 'neutral'
-                          }
-                        >
-                          {lead.syncStatus}
-                        </Badge>
-                        {lead.syncStatus !== 'SYNCED' && cfg?.spreadsheetId && (
-                          <button
-                            type="button"
-                            onClick={() => void handleRetrySync(lead.id)}
-                            title={lead.syncError || 'Sync lead to Google Sheets'}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <Badge
+                            tone={
+                              lead.syncStatus === 'SYNCED'
+                                ? 'success'
+                                : lead.syncStatus === 'FAILED'
+                                  ? 'error'
+                                  : 'neutral'
+                            }
                           >
-                            <RefreshCw className="w-3 h-3" />
-                            Sync
-                          </button>
+                            {lead.syncStatus}
+                          </Badge>
+                          {lead.syncStatus !== 'SYNCED' && cfg?.spreadsheetId && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetrySync(lead.id)}
+                              title={lead.syncError || 'Sync lead to Google Sheets'}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs text-[#B94A48] hover:bg-[#B94A48]/10 rounded cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              Sync
+                            </button>
+                          )}
+                        </div>
+                        {lead.syncStatus === 'FAILED' && lead.syncError && (
+                          <p className="text-[11px] text-[#B94A48] max-w-[220px] break-words">
+                            {lead.syncError}
+                          </p>
                         )}
                       </div>
                     </td>

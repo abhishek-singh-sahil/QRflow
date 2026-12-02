@@ -128,11 +128,11 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     webhookVerifyToken: config.webhookVerifyToken,
     cloudIntegration: {
       webhookVerifyTokenConfigured: Boolean(config.webhookVerifyToken || env.whatsappWebhookConfigured),
-      appSecretConfigured: Boolean(config.encryptedAppSecret || env.WHATSAPP_APP_SECRET),
+      appSecretConfigured: Boolean(config.encryptedAppSecret),
       appSecretHint: config.appSecretHint ?? null,
-      accessTokenConfigured: Boolean(config.encryptedAccessToken || env.WHATSAPP_ACCESS_TOKEN),
+      accessTokenConfigured: Boolean(config.encryptedAccessToken),
       accessTokenHint: config.accessTokenHint ?? null,
-      phoneNumberIdConfigured: Boolean(config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID),
+      phoneNumberIdConfigured: Boolean(config.phoneNumberId),
       defaultPhoneNumberIdConfigured: Boolean(config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID),
     },
   };
@@ -479,7 +479,7 @@ export async function resolveWebhookSignatureSecret(
   }
 
   return {
-    secret: decryptedTenantSecret || env.WHATSAPP_APP_SECRET || null,
+    secret: slug ? decryptedTenantSecret : decryptedTenantSecret || env.WHATSAPP_APP_SECRET || null,
     scopedConfig: slug ? config : null,
   };
 }
@@ -527,7 +527,7 @@ export async function processWhatsAppWebhookPayload(
       let config: any = null;
       if (options?.scopedConfig) {
         const sc = options.scopedConfig;
-        if (sc.enabled && (!sc.phoneNumberId || !phoneNumberId || sc.phoneNumberId === phoneNumberId)) {
+        if (sc.enabled) {
           config = sc;
         }
       } else {
@@ -729,4 +729,26 @@ export async function syncUnsyncedWhatsAppLeads(businessId: string) {
   }
 
   return { totalChecked: pending.length, synced, failed, lastError };
+}
+
+export async function processPendingWhatsAppSyncs(limit = 20): Promise<number> {
+  const pending = await WhatsAppLead.find({
+    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED] },
+  })
+    .sort({ messageTimestamp: 1 })
+    .limit(limit);
+
+  if (pending.length === 0) return 0;
+
+  let synced = 0;
+  for (const lead of pending) {
+    const [config, business] = await Promise.all([
+      WhatsAppConfig.findById(lead.whatsAppConfigId),
+      Business.findById(lead.businessId).select('timezone'),
+    ]);
+    if (!config?.spreadsheetId) continue;
+    const res = await syncWhatsAppLeadToSheet(lead.id, config, business?.timezone || 'Asia/Kolkata');
+    if (res.syncStatus === SyncStatus.SYNCED) synced++;
+  }
+  return synced;
 }

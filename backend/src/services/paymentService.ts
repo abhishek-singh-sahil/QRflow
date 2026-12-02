@@ -642,3 +642,25 @@ export async function syncUnsyncedPaymentSubmissions(businessId: string) {
 
   return { totalChecked: pending.length, synced, failed, lastError };
 }
+
+export async function processPendingPaymentSyncs(limit = 20): Promise<number> {
+  const pending = await PaymentSubmission.find({
+    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED] },
+  })
+    .sort({ submittedAt: 1 })
+    .limit(limit);
+
+  if (pending.length === 0) return 0;
+
+  let synced = 0;
+  for (const sub of pending) {
+    const [config, business] = await Promise.all([
+      PaymentConfig.findById(sub.paymentConfigId),
+      Business.findById(sub.businessId).select('timezone'),
+    ]);
+    if (!config?.spreadsheetId) continue;
+    const res = await syncPaymentRecordToSheet(sub.id, config, business?.timezone || 'Asia/Kolkata');
+    if (res.syncStatus === SyncStatus.SYNCED) synced++;
+  }
+  return synced;
+}

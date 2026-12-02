@@ -51,6 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const p = window.location.pathname;
       if (
         p.startsWith('/f/') ||
+        p.startsWith('/pay/') ||
+        p.startsWith('/wa/') ||
         p === '/privacy' ||
         p === '/privacy-policy' ||
         p === '/terms' ||

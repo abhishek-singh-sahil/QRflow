@@ -13,6 +13,13 @@ const createSpreadsheetSchema = z
   })
   .strict();
 
+const validateSpreadsheetSchema = z
+  .object({
+    spreadsheetIdOrUrl: z.string().trim().min(10).max(500),
+    sheetName: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict();
+
 const router = Router();
 
 router.get('/google/callback', asyncHandler(googleController.googleCallback));
@@ -23,5 +30,6 @@ router.post('/google/disconnect', requireAuth, requireRole(MembershipRole.OWNER)
 router.get('/google/spreadsheets', requireAuth, asyncHandler(googleController.listSpreadsheets));
 router.get('/google/spreadsheets/:spreadsheetId/tabs', requireAuth, asyncHandler(googleController.getSpreadsheetTabs));
 router.post('/google/spreadsheets', requireAuth, validate({ body: createSpreadsheetSchema }), asyncHandler(googleController.createSpreadsheet));
+router.post('/google/validate-spreadsheet', requireAuth, validate({ body: validateSpreadsheetSchema }), asyncHandler(googleController.validateSpreadsheet));
 
 export default router;

@@ -176,3 +176,92 @@ export interface SubmissionRecord {
     syncedAt?: string | null;
   } | null;
 }
+
+export type PaymentStatus = 'PENDING_MANUAL_VERIFICATION' | 'PAID' | 'NOT_PAID';
+
+export interface PaymentConfigRecord {
+  id: string;
+  publicSlug: string;
+  enabled: boolean;
+  businessName: string;
+  upiId: string;
+  upiPayeeName: string;
+  entryFeeAmount: number;
+  pageHeading: string;
+  pageDescription: string;
+  qrToken: string;
+  spreadsheetId?: string | null;
+  spreadsheetTitle?: string | null;
+  spreadsheetUrl?: string | null;
+  sheetName: string;
+  publicUrl: string;
+  svg: string;
+  pngDataUrl: string;
+}
+
+export interface PaymentSubmissionRecord {
+  id: string;
+  referenceId: string;
+  customerName: string;
+  mobileNumber: string;
+  entryAmount: number;
+  paymentStatus: PaymentStatus;
+  syncStatus: SyncStatus;
+  syncError?: string | null;
+  submittedAt: string;
+  verifiedAt?: string | null;
+}
+
+export interface PaymentStats {
+  totalSubmissions: number;
+  verifiedPaidCount: number;
+  pendingVerificationCount: number;
+  totalCollectedAmount: number;
+  todayEntries: number;
+}
+
+export interface WhatsAppConfigRecord {
+  id: string;
+  publicSlug: string;
+  enabled: boolean;
+  businessName: string;
+  whatsappNumber: string;
+  defaultMessage: string;
+  qrToken: string;
+  phoneNumberId?: string | null;
+  wabaId?: string | null;
+  spreadsheetId?: string | null;
+  spreadsheetTitle?: string | null;
+  spreadsheetUrl?: string | null;
+  sheetName: string;
+  publicUrl: string;
+  waMeUrl: string;
+  svg: string;
+  pngDataUrl: string;
+  webhookUrl: string;
+  cloudIntegration: {
+    webhookVerifyTokenConfigured: boolean;
+    appSecretConfigured: boolean;
+    accessTokenConfigured: boolean;
+    defaultPhoneNumberIdConfigured: boolean;
+  };
+}
+
+export interface WhatsAppLeadRecord {
+  id: string;
+  messageId: string;
+  customerName: string;
+  whatsappId: string;
+  phoneNumber?: string | null;
+  incomingMessage: string;
+  leadSource: string;
+  messageTimestamp: string;
+  syncStatus: SyncStatus;
+  syncError?: string | null;
+}
+
+export interface WhatsAppStats {
+  totalLeads: number;
+  todayLeads: number;
+  recentMessages: WhatsAppLeadRecord[];
+}

@@ -200,6 +200,14 @@ export async function getAuthorizedGoogleClient(businessId: string) {
   const integration = await GoogleIntegration.findOne({ businessId: bizObjId });
 
   if (!integration || integration.status === GoogleIntegrationStatus.DISCONNECTED) {
+    if (env.googleServiceAccountConfigured) {
+      const jwtClient = new google.auth.JWT({
+        email: env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+        key: env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, '\n'),
+        scopes: ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.readonly'],
+      });
+      return { oauth2Client: jwtClient as any, integration: null };
+    }
     throw Errors.badRequest(
       'No Google account connected for this business',
       undefined,
@@ -259,8 +267,12 @@ export async function getIntegrationStatus(businessId: string) {
   );
 
   return {
-    configured: env.googleConfigured,
-    connected: integration?.status === GoogleIntegrationStatus.CONNECTED,
+    configured: env.googleConfigured || env.googleServiceAccountConfigured,
+    oauthConfigured: env.googleConfigured,
+    serviceAccountConfigured: env.googleServiceAccountConfigured,
+    connected:
+      integration?.status === GoogleIntegrationStatus.CONNECTED ||
+      env.googleServiceAccountConfigured,
     integration: integration ? integration.toJSON() : null,
   };
 }
@@ -470,4 +482,195 @@ export async function appendRowToGoogleSheet(input: SheetAppendInput): Promise<{
   });
 
   return { alreadyPresent: false };
+}
+
+export interface ModuleSheetAppendInput {
+  businessId: string;
+  spreadsheetId: string;
+  sheetName: string;
+  headers: string[];
+  rowValues: Array<string | number | boolean>;
+  uniqueColumnLetter: string;
+  uniqueId: string;
+  headerSynced: boolean;
+}
+
+export interface ModuleSheetUpdateCellInput {
+  businessId: string;
+  spreadsheetId: string;
+  sheetName: string;
+  uniqueColumnLetter: string;
+  uniqueId: string;
+  targetColumnLetter: string;
+  newValue: string;
+}
+
+export interface ModuleSheetsAdapter {
+  appendRow: (input: ModuleSheetAppendInput) => Promise<{ alreadyPresent: boolean }>;
+  updateCellByUniqueId: (input: ModuleSheetUpdateCellInput) => Promise<boolean>;
+  validateSpreadsheet: (
+    businessId: string,
+    spreadsheetId: string,
+    sheetName?: string,
+  ) => Promise<{
+    spreadsheetId: string;
+    title: string;
+    url: string | null;
+    sheets: string[];
+    sheetReady: boolean;
+  }>;
+}
+
+let customModuleSheetsAdapter: ModuleSheetsAdapter | null = null;
+
+export function setModuleSheetsAdapter(adapter: ModuleSheetsAdapter | null) {
+  customModuleSheetsAdapter = adapter;
+}
+
+export function extractSpreadsheetId(input: string): string {
+  const trimmed = input.trim();
+  const urlMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (urlMatch?.[1]) return urlMatch[1];
+  if (/^[a-zA-Z0-9-_]{10,120}$/.test(trimmed)) return trimmed;
+  throw Errors.badRequest('Invalid Google Spreadsheet ID or URL');
+}
+
+async function ensureWorksheetTabExists(
+  sheets: ReturnType<typeof google.sheets>,
+  spreadsheetId: string,
+  sheetName: string,
+) {
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
+  });
+  const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
+  if (!existingTabs.includes(sheetName)) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [{ addSheet: { properties: { title: sheetName } } }],
+      },
+    });
+    existingTabs.push(sheetName);
+  }
+  return {
+    title: meta.data.properties?.title ?? 'Spreadsheet',
+    url: meta.data.spreadsheetUrl ?? null,
+    sheets: existingTabs,
+  };
+}
+
+export async function validateModuleSpreadsheetAccess(
+  businessId: string,
+  spreadsheetIdOrUrl: string,
+  sheetName?: string,
+) {
+  const spreadsheetId = extractSpreadsheetId(spreadsheetIdOrUrl);
+  if (customModuleSheetsAdapter) {
+    return customModuleSheetsAdapter.validateSpreadsheet(businessId, spreadsheetId, sheetName);
+  }
+
+  const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
+  });
+
+  const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
+  const cleanTab = sheetName ? sanitizeText(sheetName) : '';
+  const sheetReady = !cleanTab || existingTabs.includes(cleanTab);
+
+  return {
+    spreadsheetId,
+    title: meta.data.properties?.title ?? 'Spreadsheet',
+    url: meta.data.spreadsheetUrl ?? null,
+    sheets: existingTabs,
+    sheetReady,
+  };
+}
+
+export async function appendIdempotentModuleRow(
+  input: ModuleSheetAppendInput,
+): Promise<{ alreadyPresent: boolean }> {
+  if (customModuleSheetsAdapter) {
+    return customModuleSheetsAdapter.appendRow(input);
+  }
+
+  const { oauth2Client } = await getAuthorizedGoogleClient(input.businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+  await ensureWorksheetTabExists(sheets, input.spreadsheetId, input.sheetName);
+
+  const escapedTab = `'${input.sheetName.replace(/'/g, "''")}'`;
+  const [headerRes, uniqueColRes] = await Promise.all([
+    sheets.spreadsheets.values.get({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!A1:Z1`,
+    }),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!${input.uniqueColumnLetter}:${input.uniqueColumnLetter}`,
+    }),
+  ]);
+
+  const existingIds = (uniqueColRes.data.values ?? []).map((r) => String(r[0] ?? ''));
+  if (existingIds.includes(input.uniqueId)) {
+    return { alreadyPresent: true };
+  }
+
+  const firstRow = headerRes.data.values?.[0] ?? [];
+  if (!input.headerSynced || firstRow.length === 0 || String(firstRow[0] ?? '') !== input.headers[0]) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: input.spreadsheetId,
+      range: `${escapedTab}!A1`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [input.headers] },
+    });
+  }
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: input.spreadsheetId,
+    range: `${escapedTab}!A:A`,
+    valueInputOption: 'RAW',
+    insertDataOption: 'INSERT_ROWS',
+    requestBody: {
+      values: [input.rowValues.map((v) => String(v ?? ''))],
+    },
+  });
+
+  return { alreadyPresent: false };
+}
+
+export async function updateModuleSheetCellByUniqueId(
+  input: ModuleSheetUpdateCellInput,
+): Promise<boolean> {
+  if (customModuleSheetsAdapter) {
+    return customModuleSheetsAdapter.updateCellByUniqueId(input);
+  }
+
+  const { oauth2Client } = await getAuthorizedGoogleClient(input.businessId);
+  const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+  const escapedTab = `'${input.sheetName.replace(/'/g, "''")}'`;
+
+  const uniqueColRes = await sheets.spreadsheets.values.get({
+    spreadsheetId: input.spreadsheetId,
+    range: `${escapedTab}!${input.uniqueColumnLetter}:${input.uniqueColumnLetter}`,
+  });
+
+  const rows = uniqueColRes.data.values ?? [];
+  const rowIndex = rows.findIndex((r) => String(r[0] ?? '') === input.uniqueId);
+  if (rowIndex === -1) return false;
+
+  const oneBasedRow = rowIndex + 1;
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: input.spreadsheetId,
+    range: `${escapedTab}!${input.targetColumnLetter}${oneBasedRow}`,
+    valueInputOption: 'RAW',
+    requestBody: { values: [[input.newValue]] },
+  });
+
+  return true;
 }

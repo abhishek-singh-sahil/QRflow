@@ -65,4 +65,20 @@ All authenticated routes require valid `qrflow_access` HttpOnly cookie (or `Auth
 - `GET /api/integrations/google/spreadsheets` — List Drive spreadsheets
 - `GET /api/integrations/google/spreadsheets/:spreadsheetId/tabs` — List worksheet tabs
 - `POST /api/integrations/google/spreadsheets` — Create new spreadsheet
+- `POST /api/integrations/google/validate-spreadsheet` — Validate spreadsheet access & list tabs
 - `GET /api/health` — API and MongoDB readiness probe
+
+## QR Payment Module
+- `GET /api/payments/config` / `PUT /api/payments/config` — Configure UPI ID, payee name, entry fee, and target spreadsheet
+- `POST /api/payments/qr/regenerate` / `GET /api/payments/qr/download` — Regenerate or download PNG/SVG payment QR
+- `GET /api/payments/stats` / `GET /api/payments/submissions` — Verified revenue & entry submissions
+- `PATCH /api/payments/submissions/:id/status` — Manually verify (`PAID` / `NOT_PAID`) and update Google Sheet
+- `POST /api/payments/submissions/:id/retry-sync` — Retry syncing failed payment record
+- `GET /api/public/payments/:slug` / `POST /api/public/payments/:slug/submit` — Public mobile payment page & UPI intent creation
+
+## WhatsApp QR Lead Collection & Webhook
+- `GET /api/whatsapp/config` / `PUT /api/whatsapp/config` — Configure WhatsApp number, default message, Phone Number ID, and target spreadsheet
+- `POST /api/whatsapp/qr/regenerate` / `GET /api/whatsapp/qr/download` — Regenerate or download PNG/SVG WhatsApp QR
+- `GET /api/whatsapp/stats` / `GET /api/whatsapp/leads` / `POST /api/whatsapp/leads/:id/retry-sync` — View leads & retry sync
+- `GET /api/public/whatsapp/:slug` — Public WhatsApp QR redirect payload
+- `GET /api/webhooks/whatsapp` / `POST /api/webhooks/whatsapp` — Meta WhatsApp Cloud API verification & HMAC-signed incoming message webhook

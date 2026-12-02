@@ -38,6 +38,14 @@ const envSchema = z.object({
   GOOGLE_REDIRECT_URI: z
     .string()
     .default('http://localhost:4000/api/integrations/google/callback'),
+  GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional().default(''),
+  GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: z.string().optional().default(''),
+
+  WHATSAPP_APP_SECRET: z.string().optional().default(''),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(''),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
+  WHATSAPP_WABA_ID: z.string().optional().default(''),
 
   SMTP_HOST: z.string().optional().default(''),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
@@ -100,6 +108,13 @@ export function loadEnv() {
     isProduction: data.NODE_ENV === 'production',
     isTest: data.NODE_ENV === 'test',
     googleConfigured: Boolean(data.GOOGLE_CLIENT_ID && data.GOOGLE_CLIENT_SECRET),
+    googleServiceAccountConfigured: Boolean(
+      data.GOOGLE_SERVICE_ACCOUNT_EMAIL && data.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY,
+    ),
+    whatsappWebhookConfigured: Boolean(data.WHATSAPP_WEBHOOK_VERIFY_TOKEN),
+    whatsappCloudConfigured: Boolean(
+      data.WHATSAPP_ACCESS_TOKEN && data.WHATSAPP_PHONE_NUMBER_ID,
+    ),
   };
 }
 

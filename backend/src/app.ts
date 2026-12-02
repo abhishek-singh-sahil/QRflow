@@ -19,6 +19,9 @@ import submissionRoutes from './routes/submissionRoutes.js';
 import publicRoutes from './routes/publicRoutes.js';
 import googleRoutes from './routes/googleRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
+import whatsappRoutes from './routes/whatsappRoutes.js';
+import webhookRoutes from './routes/webhookRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -74,7 +77,16 @@ export function createApp() {
   );
 
   app.use(compression());
-  app.use(express.json({ limit: '512kb' }));
+  app.use(
+    express.json({
+      limit: '512kb',
+      verify: (req, _res, buf) => {
+        if ((req as express.Request).originalUrl?.startsWith('/api/webhooks/')) {
+          (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+        }
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: false, limit: '256kb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
   app.use(hpp());
@@ -117,6 +129,9 @@ export function createApp() {
   app.use('/api/public', publicRoutes);
   app.use('/api/integrations', googleRoutes);
   app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/payments', paymentRoutes);
+  app.use('/api/whatsapp', whatsappRoutes);
+  app.use('/api/webhooks', webhookRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

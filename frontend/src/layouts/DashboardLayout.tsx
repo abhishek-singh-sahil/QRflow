@@ -10,7 +10,8 @@ import {
   Menu,
   X,
   Building2,
-  Plus,
+  IndianRupee,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
@@ -19,6 +20,8 @@ const navItems = [
   { to: '/forms', label: 'Forms & QR', icon: FileSpreadsheet },
   { to: '/submissions', label: 'Submissions', icon: Inbox },
   { to: '/locations', label: 'Tables & Rooms', icon: MapPin },
+  { to: '/payments', label: 'QR Payments', icon: IndianRupee },
+  { to: '/whatsapp', label: 'WhatsApp QR', icon: MessageSquare },
   { to: '/integrations', label: 'Sheets & Settings', icon: Settings },
 ];
 

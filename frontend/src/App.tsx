@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import PublicFormPage from './pages/PublicFormPage';
+import PublicPaymentPage from './pages/PublicPaymentPage';
+import PublicWhatsAppPage from './pages/PublicWhatsAppPage';
 
 // Lazy-load admin & auth bundles so PublicFormPage stays lightweight on mobile networks
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -21,6 +23,8 @@ const QrStudioPage = lazy(() => import('./pages/QrStudioPage'));
 const LocationsPage = lazy(() => import('./pages/LocationsPage'));
 const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
+const PaymentManagementPage = lazy(() => import('./pages/PaymentManagementPage'));
+const WhatsAppManagementPage = lazy(() => import('./pages/WhatsAppManagementPage'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,8 +65,10 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<PageFallback />}>
             <Routes>
-              {/* Customer-Facing Public Route */}
+              {/* Customer-Facing Public Routes */}
               <Route path="/f/:publicId" element={<PublicFormPage />} />
+              <Route path="/pay/:slug" element={<PublicPaymentPage />} />
+              <Route path="/wa/:slug" element={<PublicWhatsAppPage />} />
 
               {/* Public Marketing, Legal & Auth Routes */}
               <Route path="/" element={<LandingPage />} />
@@ -90,6 +96,8 @@ export default function App() {
                 <Route path="/forms/:id/qr" element={<QrStudioPage />} />
                 <Route path="/locations" element={<LocationsPage />} />
                 <Route path="/submissions" element={<SubmissionsPage />} />
+                <Route path="/payments" element={<PaymentManagementPage />} />
+                <Route path="/whatsapp" element={<WhatsAppManagementPage />} />
                 <Route path="/integrations" element={<IntegrationsPage />} />
               </Route>
 

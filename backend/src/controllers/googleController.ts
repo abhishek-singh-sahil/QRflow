@@ -104,3 +104,12 @@ export async function createSpreadsheet(req: Request, res: Response) {
   );
   res.status(201).json({ spreadsheet });
 }
+
+export async function validateSpreadsheet(req: Request, res: Response) {
+  const result = await googleService.validateModuleSpreadsheetAccess(
+    req.auth!.businessId,
+    req.body.spreadsheetIdOrUrl,
+    req.body.sheetName,
+  );
+  res.json(result);
+}

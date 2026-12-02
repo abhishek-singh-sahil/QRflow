@@ -15,9 +15,8 @@ export function csrfOriginGuard(req: Request, _res: Response, next: NextFunction
     return next();
   }
 
-  // Public form submissions can come from any QR scan origin; they use honeypot,
-  // idempotency keys, and rate limiting instead of session cookies.
-  if (req.path.startsWith('/api/public/')) {
+  // Public form/payment submissions and Meta WhatsApp webhooks do not use session cookies.
+  if (req.path.startsWith('/api/public/') || req.path.startsWith('/api/webhooks/')) {
     return next();
   }
 

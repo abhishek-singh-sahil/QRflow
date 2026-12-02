@@ -35,6 +35,10 @@ export async function startTestDatabase(): Promise<string> {
     models.SyncJob.init(),
     models.AuditLog.init(),
     models.OAuthState.init(),
+    models.PaymentConfig.init(),
+    models.PaymentSubmission.init(),
+    models.WhatsAppConfig.init(),
+    models.WhatsAppLead.init(),
   ]);
 
   return uri;

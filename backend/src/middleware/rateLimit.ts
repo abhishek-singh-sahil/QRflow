@@ -40,7 +40,7 @@ export const publicSubmissionLimiter = rateLimit({
   max: env.isTest ? 100 : 12,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  keyGenerator: (req) => `pub:${clientIpKey(req)}:${req.params.publicId ?? 'none'}`,
+  keyGenerator: (req) => `pub:${clientIpKey(req)}:${req.params.publicId ?? req.params.slug ?? 'none'}`,
   message: {
     error: {
       code: 'RATE_LIMITED',

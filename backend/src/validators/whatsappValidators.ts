@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { SyncStatus } from '../types/enums.js';
+import { containsUnsafeMarkup } from '../utils/sanitize.js';
+
+const safeText = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .min(min)
+    .max(max)
+    .refine((v) => !containsUnsafeMarkup(v), 'Invalid characters detected');
+
+export const updateWhatsAppConfigSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    businessName: safeText(2, 120).optional(),
+    whatsappNumber: z
+      .string()
+      .trim()
+      .max(24)
+      .refine(
+        (v) => v === '' || /^[+\d][\d\s-]{6,22}$/.test(v),
+        'Enter a valid WhatsApp number with country code (e.g. +919876543210)',
+      )
+      .optional(),
+    defaultMessage: safeText(1, 1000).optional(),
+    phoneNumberId: z.string().trim().max(80).nullable().optional(),
+    wabaId: z.string().trim().max(80).nullable().optional(),
+    spreadsheetIdOrUrl: z.string().trim().max(500).nullable().optional(),
+    spreadsheetTitle: safeText(0, 200).nullable().optional(),
+    spreadsheetUrl: z.string().url().nullable().optional(),
+    sheetName: safeText(1, 100).optional(),
+  })
+  .strict();
+
+export const listWhatsAppLeadsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    syncStatus: z.nativeEnum(SyncStatus).optional(),
+    search: z.string().trim().max(100).optional(),
+  })
+  .strict();

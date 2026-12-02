@@ -12,4 +12,8 @@ export { SpreadsheetConnection } from './SpreadsheetConnection.js';
 export { SyncJob } from './SyncJob.js';
 export { AuditLog } from './AuditLog.js';
 export { OAuthState } from './OAuthState.js';
+export { PaymentConfig } from './PaymentConfig.js';
+export { PaymentSubmission } from './PaymentSubmission.js';
+export { WhatsAppConfig } from './WhatsAppConfig.js';
+export { WhatsAppLead } from './WhatsAppLead.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

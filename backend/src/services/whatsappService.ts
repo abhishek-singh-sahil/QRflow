@@ -1,0 +1,539 @@
+import crypto from 'node:crypto';
+import QRCodeLib from 'qrcode';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { Errors } from '../utils/errors.js';
+import { generatePublicId, generateRandomToken } from '../utils/crypto.js';
+import { sanitizeText } from '../utils/sanitize.js';
+import { SyncStatus } from '../types/enums.js';
+import {
+  Business,
+  WhatsAppConfig,
+  WhatsAppLead,
+  parseObjectId,
+} from '../models/index.js';
+import {
+  appendIdempotentModuleRow,
+  extractSpreadsheetId,
+} from '../integrations/googleSheets.js';
+import { recordAudit } from './auditService.js';
+
+export const WHATSAPP_SHEET_HEADERS = [
+  'Customer Name',
+  'WhatsApp Number / WhatsApp ID',
+  'Incoming Message',
+  'Message Date',
+  'Message Time',
+  'Message ID',
+  'Lead Source',
+];
+
+export function normalizeDigitsForWaMe(phone: string): string {
+  return phone.replace(/[^\d]/g, '');
+}
+
+export function buildWaMeUrl(whatsappNumber: string, defaultMessage: string): string {
+  const digits = normalizeDigitsForWaMe(whatsappNumber);
+  if (!digits) return '';
+  const url = new URL(`https://wa.me/${digits}`);
+  if (defaultMessage.trim()) {
+    url.searchParams.set('text', defaultMessage.trim());
+  }
+  return url.toString();
+}
+
+export function buildWhatsAppPublicUrl(publicSlug: string, qrToken?: string): string {
+  const url = new URL(`/wa/${publicSlug}`, env.APP_URL);
+  if (qrToken) url.searchParams.set('t', qrToken);
+  return url.toString();
+}
+
+function formatDateAndTime(date: Date, timezone = 'Asia/Kolkata'): { dateStr: string; timeStr: string } {
+  try {
+    const dateStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+    const timeStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(date);
+    return { dateStr, timeStr };
+  } catch {
+    return {
+      dateStr: date.toISOString().slice(0, 10),
+      timeStr: date.toISOString().slice(11, 19),
+    };
+  }
+}
+
+export async function getOrCreateWhatsAppConfig(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  let config = await WhatsAppConfig.findOne({ businessId: bizObjId });
+  if (!config) {
+    const business = await Business.findById(bizObjId).select('name');
+    if (!business) throw Errors.notFound('Business not found');
+
+    config = await WhatsAppConfig.create({
+      businessId: bizObjId,
+      publicSlug: generatePublicId(),
+      enabled: false,
+      businessName: business.name,
+      qrToken: generateRandomToken(12),
+      phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || null,
+      wabaId: env.WHATSAPP_WABA_ID || null,
+      sheetName: 'WhatsApp Leads',
+    });
+  }
+
+  const publicUrl = buildWhatsAppPublicUrl(config.publicSlug, config.qrToken);
+  const waMeUrl = buildWaMeUrl(config.whatsappNumber, config.defaultMessage);
+
+  const [svg, pngDataUrl] = await Promise.all([
+    QRCodeLib.toString(publicUrl, {
+      type: 'svg',
+      margin: 2,
+      width: 320,
+      color: { dark: '#34251E', light: '#FFFFFF' },
+    }),
+    QRCodeLib.toDataURL(publicUrl, {
+      margin: 2,
+      width: 640,
+      color: { dark: '#34251E', light: '#FFFFFF' },
+    }),
+  ]);
+
+  return {
+    ...config.toJSON(),
+    publicUrl,
+    waMeUrl,
+    svg,
+    pngDataUrl,
+    webhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
+    cloudIntegration: {
+      webhookVerifyTokenConfigured: env.whatsappWebhookConfigured,
+      appSecretConfigured: Boolean(env.WHATSAPP_APP_SECRET),
+      accessTokenConfigured: Boolean(env.WHATSAPP_ACCESS_TOKEN),
+      defaultPhoneNumberIdConfigured: Boolean(env.WHATSAPP_PHONE_NUMBER_ID),
+    },
+  };
+}
+
+export async function updateWhatsAppConfig(
+  businessId: string,
+  userId: string,
+  input: {
+    enabled?: boolean;
+    businessName?: string;
+    whatsappNumber?: string;
+    defaultMessage?: string;
+    phoneNumberId?: string | null;
+    wabaId?: string | null;
+    spreadsheetIdOrUrl?: string | null;
+    spreadsheetTitle?: string | null;
+    spreadsheetUrl?: string | null;
+    sheetName?: string;
+  },
+) {
+  const existing = await getOrCreateWhatsAppConfig(businessId);
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const config = await WhatsAppConfig.findOne({ businessId: bizObjId });
+  if (!config) throw Errors.notFound('WhatsApp configuration not found');
+
+  const nextEnabled = input.enabled ?? config.enabled;
+  const nextNumber =
+    input.whatsappNumber !== undefined ? input.whatsappNumber.trim() : config.whatsappNumber;
+  if (nextEnabled && !normalizeDigitsForWaMe(nextNumber)) {
+    throw Errors.badRequest('Configure a valid WhatsApp business number before enabling');
+  }
+
+  if (input.enabled !== undefined) config.enabled = input.enabled;
+  if (input.businessName !== undefined) config.businessName = sanitizeText(input.businessName);
+  if (input.whatsappNumber !== undefined) config.whatsappNumber = input.whatsappNumber.trim();
+  if (input.defaultMessage !== undefined) config.defaultMessage = sanitizeText(input.defaultMessage);
+  if (input.phoneNumberId !== undefined) {
+    config.phoneNumberId = input.phoneNumberId ? input.phoneNumberId.trim() : null;
+  }
+  if (input.wabaId !== undefined) {
+    config.wabaId = input.wabaId ? input.wabaId.trim() : null;
+  }
+
+  if (input.spreadsheetIdOrUrl !== undefined) {
+    if (!input.spreadsheetIdOrUrl) {
+      config.spreadsheetId = null;
+      config.spreadsheetTitle = null;
+      config.spreadsheetUrl = null;
+      config.headerSynced = false;
+    } else {
+      config.spreadsheetId = extractSpreadsheetId(input.spreadsheetIdOrUrl);
+      config.spreadsheetTitle = input.spreadsheetTitle
+        ? sanitizeText(input.spreadsheetTitle)
+        : existing.spreadsheetTitle ?? 'WhatsApp Leads';
+      config.spreadsheetUrl = input.spreadsheetUrl ?? null;
+      config.headerSynced = false;
+    }
+  }
+  if (input.sheetName !== undefined) {
+    config.sheetName = sanitizeText(input.sheetName) || 'WhatsApp Leads';
+    config.headerSynced = false;
+  }
+
+  await config.save();
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'WHATSAPP_CONFIG_UPDATED',
+    resourceType: 'WhatsAppConfig',
+    resourceId: config.id,
+  });
+
+  return getOrCreateWhatsAppConfig(businessId);
+}
+
+export async function regenerateWhatsAppQr(businessId: string, userId: string) {
+  await getOrCreateWhatsAppConfig(businessId);
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  await WhatsAppConfig.updateOne(
+    { businessId: bizObjId },
+    { $set: { qrToken: generateRandomToken(12) } },
+  );
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'WHATSAPP_QR_REGENERATED',
+    resourceType: 'WhatsAppConfig',
+  });
+
+  return getOrCreateWhatsAppConfig(businessId);
+}
+
+export async function getWhatsAppQrAsset(businessId: string, format: 'png' | 'svg') {
+  const config = await getOrCreateWhatsAppConfig(businessId);
+  if (format === 'svg') {
+    return {
+      contentType: 'image/svg+xml',
+      data: Buffer.from(config.svg, 'utf8'),
+      filename: `${config.businessName}-whatsapp-qr.svg`,
+    };
+  }
+  const png = await QRCodeLib.toBuffer(config.publicUrl, {
+    margin: 2,
+    width: 1024,
+    color: { dark: '#34251E', light: '#FFFFFF' },
+  });
+  return {
+    contentType: 'image/png',
+    data: png,
+    filename: `${config.businessName}-whatsapp-qr.png`,
+  };
+}
+
+export async function getPublicWhatsAppRedirect(slug: string, token?: string) {
+  const config = await WhatsAppConfig.findOne({ publicSlug: slug });
+  if (!config || !config.enabled || !normalizeDigitsForWaMe(config.whatsappNumber)) {
+    throw Errors.notFound('This WhatsApp QR link is currently unavailable', 'WHATSAPP_UNAVAILABLE');
+  }
+  if (token && token !== config.qrToken) {
+    throw Errors.badRequest('This WhatsApp QR code is no longer active', undefined, 'QR_DISABLED');
+  }
+
+  const business = await Business.findOne({ _id: config.businessId, archivedAt: null }).select(
+    'logoUrl brandColor',
+  );
+  if (!business) {
+    throw Errors.notFound('This WhatsApp QR link is currently unavailable', 'WHATSAPP_UNAVAILABLE');
+  }
+
+  return {
+    publicSlug: config.publicSlug,
+    businessName: config.businessName,
+    defaultMessage: config.defaultMessage,
+    waMeUrl: buildWaMeUrl(config.whatsappNumber, config.defaultMessage),
+    logoUrl: business.logoUrl,
+    brandColor: business.brandColor,
+  };
+}
+
+async function syncWhatsAppLeadToSheet(
+  leadId: string,
+  config: {
+    _id: any;
+    businessId: any;
+    spreadsheetId: string | null;
+    sheetName: string;
+    headerSynced: boolean;
+  },
+  timezone: string,
+) {
+  if (!config.spreadsheetId) {
+    return { syncStatus: SyncStatus.NOT_CONFIGURED, syncError: null as string | null };
+  }
+
+  const lead = await WhatsAppLead.findById(leadId);
+  if (!lead) return { syncStatus: SyncStatus.FAILED, syncError: 'Lead not found' };
+
+  const { dateStr, timeStr } = formatDateAndTime(lead.messageTimestamp, timezone);
+
+  try {
+    await appendIdempotentModuleRow({
+      businessId: config.businessId.toString(),
+      spreadsheetId: config.spreadsheetId,
+      sheetName: config.sheetName,
+      headers: WHATSAPP_SHEET_HEADERS,
+      rowValues: [
+        lead.customerName || 'Unknown',
+        lead.phoneNumber || lead.whatsappId,
+        lead.incomingMessage,
+        dateStr,
+        timeStr,
+        lead.messageId,
+        lead.leadSource,
+      ],
+      uniqueColumnLetter: 'F',
+      uniqueId: lead.messageId,
+      headerSynced: config.headerSynced,
+    });
+
+    await WhatsAppLead.updateOne(
+      { _id: lead._id },
+      { $set: { syncStatus: SyncStatus.SYNCED, syncError: null, lastSyncedAt: new Date() } },
+    );
+    if (!config.headerSynced) {
+      await WhatsAppConfig.updateOne({ _id: config._id }, { $set: { headerSynced: true } });
+    }
+    return { syncStatus: SyncStatus.SYNCED, syncError: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Google Sheets synchronization failed';
+    await WhatsAppLead.updateOne(
+      { _id: lead._id },
+      { $set: { syncStatus: SyncStatus.FAILED, syncError: msg } },
+    );
+    return { syncStatus: SyncStatus.FAILED, syncError: msg };
+  }
+}
+
+export function verifyWhatsAppSignature(rawBody: Buffer, signatureHeader?: string): boolean {
+  if (!env.WHATSAPP_APP_SECRET) {
+    return true;
+  }
+  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) {
+    return false;
+  }
+  const receivedHex = signatureHeader.slice(7).trim();
+  const expectedHex = crypto
+    .createHmac('sha256', env.WHATSAPP_APP_SECRET)
+    .update(rawBody)
+    .digest('hex');
+
+  const a = Buffer.from(receivedHex, 'hex');
+  const b = Buffer.from(expectedHex, 'hex');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractIncomingText(msg: Record<string, any>): string {
+  if (msg.text?.body) return sanitizeText(String(msg.text.body));
+  if (msg.button?.text) return sanitizeText(String(msg.button.text));
+  if (msg.interactive?.button_reply?.title) {
+    return sanitizeText(String(msg.interactive.button_reply.title));
+  }
+  if (msg.interactive?.list_reply?.title) {
+    return sanitizeText(String(msg.interactive.list_reply.title));
+  }
+  const mediaCaption =
+    msg.image?.caption || msg.document?.caption || msg.video?.caption || '';
+  if (mediaCaption) return sanitizeText(String(mediaCaption));
+  return `[${String(msg.type || 'message')} received]`;
+}
+
+export async function processWhatsAppWebhookPayload(payload: Record<string, any>) {
+  if (payload?.object !== 'whatsapp_business_account' || !Array.isArray(payload.entry)) {
+    return { processed: 0, duplicates: 0, ignored: 0 };
+  }
+
+  let processed = 0;
+  let duplicates = 0;
+  let ignored = 0;
+
+  for (const entry of payload.entry) {
+    const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+    for (const change of changes) {
+      if (change?.field !== 'messages' || !change?.value) continue;
+      const value = change.value;
+      const messages = Array.isArray(value.messages) ? value.messages : [];
+      if (messages.length === 0) continue;
+
+      const phoneNumberId = value.metadata?.phone_number_id
+        ? String(value.metadata.phone_number_id)
+        : '';
+
+      // Resolve tenant WhatsAppConfig cleanly
+      let config = phoneNumberId
+        ? await WhatsAppConfig.findOne({ phoneNumberId, enabled: true })
+        : null;
+
+      if (!config && env.WHATSAPP_PHONE_NUMBER_ID && phoneNumberId === env.WHATSAPP_PHONE_NUMBER_ID) {
+        config = await WhatsAppConfig.findOne({ enabled: true }).sort({ updatedAt: -1 });
+      }
+
+      if (!config) {
+        logger.warn({ phoneNumberId }, 'No active WhatsAppConfig matched incoming webhook');
+        ignored += messages.length;
+        continue;
+      }
+
+      const business = await Business.findOne({ _id: config.businessId, archivedAt: null }).select(
+        'timezone',
+      );
+      const timezone = business?.timezone || 'Asia/Kolkata';
+
+      const contacts = Array.isArray(value.contacts) ? value.contacts : [];
+      const contactByWaId = new Map<string, string>();
+      for (const c of contacts) {
+        if (c?.wa_id && c?.profile?.name) {
+          contactByWaId.set(String(c.wa_id), sanitizeText(String(c.profile.name)));
+        }
+      }
+
+      for (const msg of messages) {
+        const messageId = msg?.id ? String(msg.id).trim() : '';
+        const fromId = msg?.from ? String(msg.from).trim() : '';
+        if (!messageId || !fromId) {
+          ignored++;
+          continue;
+        }
+
+        const existing = await WhatsAppLead.findOne({ messageId }).select('_id');
+        if (existing) {
+          duplicates++;
+          continue;
+        }
+
+        const customerName = contactByWaId.get(fromId) || 'Unknown';
+        const formattedPhone = /^\d+$/.test(fromId) ? `+${fromId}` : fromId;
+        const incomingMessage = extractIncomingText(msg);
+        const tsSeconds = Number(msg.timestamp);
+        const messageTimestamp = Number.isFinite(tsSeconds) && tsSeconds > 0
+          ? new Date(tsSeconds * 1000)
+          : new Date();
+
+        try {
+          const lead = await WhatsAppLead.create({
+            businessId: config.businessId,
+            whatsAppConfigId: config._id,
+            messageId,
+            customerName,
+            whatsappId: fromId,
+            phoneNumber: formattedPhone,
+            incomingMessage,
+            leadSource: 'WhatsApp QR',
+            messageTimestamp,
+            syncStatus: config.spreadsheetId ? SyncStatus.PENDING : SyncStatus.NOT_CONFIGURED,
+            receivedAt: new Date(),
+          });
+
+          await syncWhatsAppLeadToSheet(lead.id, config, timezone);
+          processed++;
+        } catch (err: any) {
+          if (err?.code === 11000) {
+            duplicates++;
+          } else {
+            throw err;
+          }
+        }
+      }
+    }
+  }
+
+  return { processed, duplicates, ignored };
+}
+
+export async function listWhatsAppLeads(
+  businessId: string,
+  query: {
+    page: number;
+    pageSize: number;
+    syncStatus?: SyncStatus;
+    search?: string;
+  },
+) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const filter: Record<string, unknown> = { businessId: bizObjId };
+  if (query.syncStatus) filter.syncStatus = query.syncStatus;
+  if (query.search) {
+    const rx = new RegExp(query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [
+      { customerName: rx },
+      { phoneNumber: rx },
+      { whatsappId: rx },
+      { incomingMessage: rx },
+    ];
+  }
+
+  const skip = (query.page - 1) * query.pageSize;
+  const [total, items] = await Promise.all([
+    WhatsAppLead.countDocuments(filter),
+    WhatsAppLead.find(filter)
+      .sort({ messageTimestamp: -1 })
+      .skip(skip)
+      .limit(query.pageSize),
+  ]);
+
+  return {
+    items: items.map((i) => i.toJSON()),
+    pagination: {
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
+    },
+  };
+}
+
+export async function getWhatsAppStats(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [totalLeads, todayLeads, recentMessages] = await Promise.all([
+    WhatsAppLead.countDocuments({ businessId: bizObjId }),
+    WhatsAppLead.countDocuments({
+      businessId: bizObjId,
+      messageTimestamp: { $gte: startOfToday },
+    }),
+    WhatsAppLead.find({ businessId: bizObjId })
+      .sort({ messageTimestamp: -1 })
+      .limit(5),
+  ]);
+
+  return {
+    totalLeads,
+    todayLeads,
+    recentMessages: recentMessages.map((m) => m.toJSON()),
+  };
+}
+
+export async function retryWhatsAppLeadSync(businessId: string, leadId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const leadObjId = parseObjectId(leadId, 'leadId');
+
+  const lead = await WhatsAppLead.findOne({ _id: leadObjId, businessId: bizObjId });
+  if (!lead) throw Errors.notFound('WhatsApp lead not found');
+
+  const [config, business] = await Promise.all([
+    WhatsAppConfig.findOne({ businessId: bizObjId }),
+    Business.findById(bizObjId).select('timezone'),
+  ]);
+  if (!config || !config.spreadsheetId) {
+    throw Errors.badRequest('No Google Spreadsheet is configured for WhatsApp Leads');
+  }
+
+  return syncWhatsAppLeadToSheet(lead.id, config, business?.timezone || 'Asia/Kolkata');
+}

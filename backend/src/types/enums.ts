@@ -70,3 +70,9 @@ export enum GoogleIntegrationStatus {
   ERROR = 'ERROR',
   DISCONNECTED = 'DISCONNECTED',
 }
+
+export enum PaymentStatus {
+  PENDING_MANUAL_VERIFICATION = 'PENDING_MANUAL_VERIFICATION',
+  PAID = 'PAID',
+  NOT_PAID = 'NOT_PAID',
+}

@@ -78,6 +78,7 @@ npm --prefix frontend run test:e2e
 
 - [Database Setup Guide (MongoDB Atlas & Mongoose)](docs/DATABASE_SETUP.md)
 - [Google Cloud OAuth & Sheets Setup](docs/GOOGLE_OAUTH_SETUP.md)
+- [WhatsApp Cloud API Setup](docs/WHATSAPP_CLOUD_SETUP.md)
 - [API Reference](docs/API_REFERENCE.md)
 - [Security Architecture](docs/SECURITY.md)
 - [Deployment Guide (Vercel & Render)](docs/DEPLOYMENT.md)

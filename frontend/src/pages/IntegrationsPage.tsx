@@ -15,10 +15,12 @@ import {
 import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Card, Input, Badge } from '../components/ui';
-import type { FormRecord } from '../types';
+import type { FormRecord, PaymentConfigRecord, WhatsAppConfigRecord } from '../types';
 
 interface GoogleStatusResponse {
   configured: boolean;
+  oauthConfigured?: boolean;
+  serviceAccountConfigured?: boolean;
   connected: boolean;
   integration: {
     id: string;
@@ -50,6 +52,11 @@ export default function IntegrationsPage() {
   const [staffPassword, setStaffPassword] = useState('');
 
   const [newPropName, setNewPropName] = useState('');
+
+  const [paySheetInput, setPaySheetInput] = useState('');
+  const [payTabInput, setPayTabInput] = useState('Entry Payments');
+  const [waSheetInput, setWaSheetInput] = useState('');
+  const [waTabInput, setWaTabInput] = useState('WhatsApp Leads');
 
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -83,6 +90,32 @@ export default function IntegrationsPage() {
     queryFn: () => apiRequest<{ forms: FormRecord[] }>('/forms'),
     enabled: Boolean(activeBusiness?.id),
   });
+
+  const paymentConfigQuery = useQuery({
+    queryKey: ['payment-config', activeBusiness?.id],
+    queryFn: () => apiRequest<{ config: PaymentConfigRecord }>('/payments/config'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const whatsAppConfigQuery = useQuery({
+    queryKey: ['whatsapp-config', activeBusiness?.id],
+    queryFn: () => apiRequest<{ config: WhatsAppConfigRecord }>('/whatsapp/config'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  useEffect(() => {
+    if (paymentConfigQuery.data?.config) {
+      setPaySheetInput(paymentConfigQuery.data.config.spreadsheetId ?? '');
+      setPayTabInput(paymentConfigQuery.data.config.sheetName || 'Entry Payments');
+    }
+  }, [paymentConfigQuery.data]);
+
+  useEffect(() => {
+    if (whatsAppConfigQuery.data?.config) {
+      setWaSheetInput(whatsAppConfigQuery.data.config.spreadsheetId ?? '');
+      setWaTabInput(whatsAppConfigQuery.data.config.sheetName || 'WhatsApp Leads');
+    }
+  }, [whatsAppConfigQuery.data]);
 
   const spreadsheetsQuery = useQuery({
     queryKey: ['google-spreadsheets', activeBusiness?.id],
@@ -265,6 +298,61 @@ export default function IntegrationsPage() {
     }
   };
 
+  const handleValidateSpreadsheet = async (spreadsheetIdOrUrl: string, tabName: string) => {
+    if (!spreadsheetIdOrUrl.trim()) {
+      setNotice({ type: 'error', text: 'Enter a Google Spreadsheet ID or URL first.' });
+      return;
+    }
+    try {
+      const res = await apiRequest<{
+        spreadsheetId: string;
+        title: string;
+        sheets: string[];
+        sheetReady: boolean;
+      }>('/integrations/google/validate-spreadsheet', {
+        method: 'POST',
+        body: JSON.stringify({ spreadsheetIdOrUrl, sheetName: tabName }),
+      });
+      setNotice({
+        type: 'success',
+        text: `Connected to "${res.title}" (${res.spreadsheetId}). Tabs found: ${res.sheets.join(', ')}.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Spreadsheet access check failed',
+      });
+    }
+  };
+
+  const handleSaveModuleSheet = async (
+    module: 'payments' | 'whatsapp',
+    spreadsheetIdOrUrl: string,
+    tabName: string,
+  ) => {
+    try {
+      await apiRequest(`/${module}/config`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          spreadsheetIdOrUrl: spreadsheetIdOrUrl.trim() || null,
+          sheetName: tabName,
+        }),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: [module === 'payments' ? 'payment-config' : 'whatsapp-config'],
+      });
+      setNotice({
+        type: 'success',
+        text: `${module === 'payments' ? 'QR Payment' : 'WhatsApp Leads'} spreadsheet mapping saved.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to save spreadsheet mapping',
+      });
+    }
+  };
+
   const gStatus = googleStatusQuery.data;
   const forms = formsQuery.data?.forms ?? [];
 
@@ -422,6 +510,126 @@ export default function IntegrationsPage() {
             </form>
           </div>
         )}
+
+        {/* Module Spreadsheets (QR Payment & WhatsApp Leads) */}
+        <div className="pt-4 border-t border-[#E8DCC8] space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-[#34251E]">
+              Module Spreadsheets (QR Payments &amp; WhatsApp Leads)
+            </h3>
+            <p className="text-xs text-[#958273]">
+              Configure separate Google Sheets spreadsheets for entry fee payments and WhatsApp lead capture, and validate access.
+            </p>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-6">
+            <div className="p-4 rounded border border-[#E8DCC8] space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-[#34251E]">QR Payment Records Sheet</p>
+                <Badge tone={paySheetInput ? 'success' : 'neutral'}>
+                  {paySheetInput ? 'Configured' : 'Not Linked'}
+                </Badge>
+              </div>
+              {gStatus?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setPaySheetInput(e.target.value);
+                  }}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-xs"
+                >
+                  <option value="">Pick from your Google Spreadsheets...</option>
+                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Input
+                label="Spreadsheet ID or URL"
+                placeholder="Paste Google Sheets URL or ID"
+                value={paySheetInput}
+                onChange={(e) => setPaySheetInput(e.target.value)}
+              />
+              <Input
+                label="Worksheet / Tab Name"
+                value={payTabInput}
+                onChange={(e) => setPayTabInput(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleValidateSpreadsheet(paySheetInput, payTabInput)}
+                >
+                  Test Access
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleSaveModuleSheet('payments', paySheetInput, payTabInput)}
+                >
+                  Save Payment Sheet
+                </Button>
+              </div>
+            </div>
+
+            <div className="p-4 rounded border border-[#E8DCC8] space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-[#34251E]">WhatsApp Leads Sheet</p>
+                <Badge tone={waSheetInput ? 'success' : 'neutral'}>
+                  {waSheetInput ? 'Configured' : 'Not Linked'}
+                </Badge>
+              </div>
+              {gStatus?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setWaSheetInput(e.target.value);
+                  }}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-xs"
+                >
+                  <option value="">Pick from your Google Spreadsheets...</option>
+                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Input
+                label="Spreadsheet ID or URL"
+                placeholder="Paste Google Sheets URL or ID"
+                value={waSheetInput}
+                onChange={(e) => setWaSheetInput(e.target.value)}
+              />
+              <Input
+                label="Worksheet / Tab Name"
+                value={waTabInput}
+                onChange={(e) => setWaTabInput(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleValidateSpreadsheet(waSheetInput, waTabInput)}
+                >
+                  Test Access
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleSaveModuleSheet('whatsapp', waSheetInput, waTabInput)}
+                >
+                  Save WhatsApp Sheet
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
       </Card>
 
       {/* Property Profile & Data Retention */}

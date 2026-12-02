@@ -16,6 +16,7 @@ export interface IPaymentSubmission extends Document {
   syncStatus: SyncStatus;
   syncError: string | null;
   lastSyncedAt: Date | null;
+  syncLockedUntil: Date | null;
   submittedIpHash: string | null;
   verifiedAt: Date | null;
   verifiedByUserId: Types.ObjectId | null;
@@ -45,6 +46,7 @@ const PaymentSubmissionSchema = new Schema<IPaymentSubmission>(
     },
     syncError: { type: String, default: null },
     lastSyncedAt: { type: Date, default: null },
+    syncLockedUntil: { type: Date, default: null },
     submittedIpHash: { type: String, default: null },
     verifiedAt: { type: Date, default: null },
     verifiedByUserId: { type: Schema.Types.ObjectId, ref: 'User', default: null },

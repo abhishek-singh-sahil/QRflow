@@ -311,8 +311,20 @@ async function syncPaymentRecordToSheet(
     return { syncStatus: SyncStatus.NOT_CONFIGURED, syncError: null as string | null };
   }
 
-  const sub = await PaymentSubmission.findById(submissionId);
-  if (!sub) return { syncStatus: SyncStatus.FAILED, syncError: 'Record not found' };
+  const now = new Date();
+  const sub = await PaymentSubmission.findOneAndUpdate(
+    {
+      _id: submissionId,
+      $or: [{ syncLockedUntil: null }, { syncLockedUntil: { $lte: now } }],
+    },
+    { $set: { syncLockedUntil: new Date(now.getTime() + 30_000) } },
+    { new: true },
+  );
+  if (!sub) {
+    const exists = await PaymentSubmission.findById(submissionId).select('syncStatus');
+    if (!exists) return { syncStatus: SyncStatus.FAILED, syncError: 'Record not found' };
+    return { syncStatus: exists.syncStatus, syncError: null };
+  }
 
   const { dateStr, timeStr } = formatDateAndTime(sub.submittedAt, timezone);
 
@@ -338,7 +350,14 @@ async function syncPaymentRecordToSheet(
 
     await PaymentSubmission.updateOne(
       { _id: sub._id },
-      { $set: { syncStatus: SyncStatus.SYNCED, syncError: null, lastSyncedAt: new Date() } },
+      {
+        $set: {
+          syncStatus: SyncStatus.SYNCED,
+          syncError: null,
+          lastSyncedAt: new Date(),
+          syncLockedUntil: null,
+        },
+      },
     );
     if (!config.headerSynced) {
       await PaymentConfig.updateOne({ _id: config._id }, { $set: { headerSynced: true } });
@@ -348,7 +367,7 @@ async function syncPaymentRecordToSheet(
     const msg = err instanceof Error ? err.message : 'Google Sheets synchronization failed';
     await PaymentSubmission.updateOne(
       { _id: sub._id },
-      { $set: { syncStatus: SyncStatus.FAILED, syncError: msg } },
+      { $set: { syncStatus: SyncStatus.FAILED, syncError: msg, syncLockedUntil: null } },
     );
     return { syncStatus: SyncStatus.FAILED, syncError: msg };
   }
@@ -649,8 +668,14 @@ export async function syncUnsyncedPaymentSubmissions(
 }
 
 export async function processPendingPaymentSyncs(limit = 20): Promise<number> {
+  const now = new Date();
+  const graceCutoff = new Date(now.getTime() - 15_000);
   const pending = await PaymentSubmission.find({
-    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED] },
+    $or: [
+      { syncStatus: SyncStatus.FAILED },
+      { syncStatus: SyncStatus.PENDING, submittedAt: { $lte: graceCutoff } },
+    ],
+    $and: [{ $or: [{ syncLockedUntil: null }, { syncLockedUntil: { $lte: now } }] }],
   })
     .sort({ submittedAt: 1 })
     .limit(limit);

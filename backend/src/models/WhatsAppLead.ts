@@ -17,6 +17,7 @@ export interface IWhatsAppLead extends Document {
   syncStatus: SyncStatus;
   syncError: string | null;
   lastSyncedAt: Date | null;
+  syncLockedUntil: Date | null;
   receivedAt: Date;
 }
 
@@ -39,6 +40,7 @@ const WhatsAppLeadSchema = new Schema<IWhatsAppLead>(
     },
     syncError: { type: String, default: null },
     lastSyncedAt: { type: Date, default: null },
+    syncLockedUntil: { type: Date, default: null },
     receivedAt: { type: Date, default: () => new Date(), required: true },
   },
   { timestamps: false },

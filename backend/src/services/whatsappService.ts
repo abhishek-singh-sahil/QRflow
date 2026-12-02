@@ -339,8 +339,20 @@ async function syncWhatsAppLeadToSheet(
     return { syncStatus: SyncStatus.NOT_CONFIGURED, syncError: null as string | null };
   }
 
-  const lead = await WhatsAppLead.findById(leadId);
-  if (!lead) return { syncStatus: SyncStatus.FAILED, syncError: 'Lead not found' };
+  const now = new Date();
+  const lead = await WhatsAppLead.findOneAndUpdate(
+    {
+      _id: leadId,
+      $or: [{ syncLockedUntil: null }, { syncLockedUntil: { $lte: now } }],
+    },
+    { $set: { syncLockedUntil: new Date(now.getTime() + 30_000) } },
+    { new: true },
+  );
+  if (!lead) {
+    const exists = await WhatsAppLead.findById(leadId).select('syncStatus');
+    if (!exists) return { syncStatus: SyncStatus.FAILED, syncError: 'Lead not found' };
+    return { syncStatus: exists.syncStatus, syncError: null };
+  }
 
   const { dateStr, timeStr } = formatDateAndTime(lead.messageTimestamp, timezone);
 
@@ -366,7 +378,14 @@ async function syncWhatsAppLeadToSheet(
 
     await WhatsAppLead.updateOne(
       { _id: lead._id },
-      { $set: { syncStatus: SyncStatus.SYNCED, syncError: null, lastSyncedAt: new Date() } },
+      {
+        $set: {
+          syncStatus: SyncStatus.SYNCED,
+          syncError: null,
+          lastSyncedAt: new Date(),
+          syncLockedUntil: null,
+        },
+      },
     );
     if (!config.headerSynced) {
       await WhatsAppConfig.updateOne({ _id: config._id }, { $set: { headerSynced: true } });
@@ -376,7 +395,7 @@ async function syncWhatsAppLeadToSheet(
     const msg = err instanceof Error ? err.message : 'Google Sheets synchronization failed';
     await WhatsAppLead.updateOne(
       { _id: lead._id },
-      { $set: { syncStatus: SyncStatus.FAILED, syncError: msg } },
+      { $set: { syncStatus: SyncStatus.FAILED, syncError: msg, syncLockedUntil: null } },
     );
     return { syncStatus: SyncStatus.FAILED, syncError: msg };
   }
@@ -737,8 +756,14 @@ export async function syncUnsyncedWhatsAppLeads(
 }
 
 export async function processPendingWhatsAppSyncs(limit = 20): Promise<number> {
+  const now = new Date();
+  const graceCutoff = new Date(now.getTime() - 15_000);
   const pending = await WhatsAppLead.find({
-    syncStatus: { $in: [SyncStatus.PENDING, SyncStatus.FAILED] },
+    $or: [
+      { syncStatus: SyncStatus.FAILED },
+      { syncStatus: SyncStatus.PENDING, receivedAt: { $lte: graceCutoff } },
+    ],
+    $and: [{ $or: [{ syncLockedUntil: null }, { syncLockedUntil: { $lte: now } }] }],
   })
     .sort({ messageTimestamp: 1 })
     .limit(limit);

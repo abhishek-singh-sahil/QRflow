@@ -38,10 +38,15 @@ function createOAuthClient() {
       'GOOGLE_NOT_CONFIGURED',
     );
   }
+  const redirectUri =
+    env.isProduction && env.GOOGLE_REDIRECT_URI.includes('localhost')
+      ? `${env.API_URL}/api/integrations/google/callback`
+      : env.GOOGLE_REDIRECT_URI;
+
   return new google.auth.OAuth2(
     env.GOOGLE_CLIENT_ID,
     env.GOOGLE_CLIENT_SECRET,
-    env.GOOGLE_REDIRECT_URI,
+    redirectUri,
   );
 }
 

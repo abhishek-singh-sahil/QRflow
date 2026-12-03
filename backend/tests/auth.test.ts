@@ -173,7 +173,17 @@ describe('Authentication, Sessions & Account Security (MongoDB)', () => {
         `/api/auth/google/callback?code=mock-auth-code&state=${encodeURIComponent(state)}`,
       );
       expect(cbRes.status).toBe(302);
-      expect(cbRes.headers.location).toContain('/dashboard');
+      expect(cbRes.headers.location).toContain('/login?googleCode=');
+
+      const cbUrl = new URL(cbRes.headers.location);
+      const exchangeCode = cbUrl.searchParams.get('googleCode')!;
+      expect(exchangeCode).toBeTruthy();
+
+      const exchangeRes = await agent
+        .post('/api/auth/google/exchange')
+        .send({ code: exchangeCode });
+      expect(exchangeRes.status).toBe(200);
+      expect(exchangeRes.body.user.email).toBe('google.owner@resort.com');
 
       const meRes = await agent.get('/api/auth/me');
       expect(meRes.status).toBe(200);

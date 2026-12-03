@@ -1101,3 +1101,97 @@ export async function handleGoogleLoginCallback(params: {
     } as TokenPair,
   };
 }
+
+export async function createGoogleAuthExchangeCode(
+  userId: string,
+  businessId: string,
+): Promise<string> {
+  const rawCode = generateRandomToken(32);
+  await OAuthState.create({
+    nonceHash: sha256(rawCode),
+    userId: parseObjectId(userId, 'userId'),
+    businessId: parseObjectId(businessId, 'businessId'),
+    expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+  });
+  return rawCode;
+}
+
+export async function exchangeGoogleAuthCode(params: {
+  code: string;
+  ipAddress?: string;
+  userAgent?: string;
+}) {
+  const consumed = await OAuthState.findOneAndDelete({
+    nonceHash: sha256(params.code),
+    userId: { $ne: null },
+    businessId: { $ne: null },
+    expiresAt: { $gt: new Date() },
+  });
+  if (!consumed || !consumed.userId || !consumed.businessId) {
+    throw Errors.unauthorized('Google Sign-In session expired. Please try again.');
+  }
+
+  const [user, business, memberships] = await Promise.all([
+    User.findById(consumed.userId),
+    Business.findOne({ _id: consumed.businessId, archivedAt: null }),
+    BusinessMembership.find({ userId: consumed.userId }).populate('businessId'),
+  ]);
+
+  if (!user || !business) {
+    throw Errors.unauthorized('Account or workspace not found');
+  }
+
+  const businesses = memberships
+    .filter((m) => {
+      const b = m.businessId as any;
+      return b && !b.archivedAt;
+    })
+    .map((m) => {
+      const b = m.businessId as any;
+      return {
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        category: b.category,
+        role: m.role,
+      };
+    });
+
+  const activeEntry =
+    businesses.find((b) => b.id === business.id) ?? {
+      id: business.id,
+      name: business.name,
+      slug: business.slug,
+      category: business.category,
+      role: MembershipRole.OWNER,
+    };
+
+  const refreshRaw = generateRandomToken(48);
+  const refreshHash = sha256(refreshRaw);
+  const sessionDoc = await Session.create({
+    userId: user._id,
+    activeBusinessId: business._id,
+    refreshTokenHash: refreshHash,
+    ipAddress: params.ipAddress ?? null,
+    userAgent: params.userAgent?.slice(0, 255) ?? null,
+    expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
+  });
+
+  const accessToken = signAccessToken(user.id, sessionDoc.id, business.id);
+
+  return {
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      emailVerified: Boolean(user.emailVerifiedAt),
+    },
+    activeBusiness: activeEntry,
+    businesses,
+    tokens: {
+      accessToken,
+      refreshToken: refreshRaw,
+      expiresInSeconds: ACCESS_TTL_SECONDS,
+    } as TokenPair,
+  };
+}

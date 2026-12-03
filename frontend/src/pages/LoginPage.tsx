@@ -18,7 +18,36 @@ export default function LoginPage() {
   useEffect(() => {
     const authErr = searchParams.get('authError');
     if (authErr) setError(authErr);
-  }, [searchParams]);
+
+    const googleCode = searchParams.get('googleCode');
+    if (!googleCode) return;
+
+    let cancelled = false;
+    setSubmitting(true);
+    setError('');
+    apiRequest<{
+      user: UserProfile;
+      activeBusiness: BusinessSummary;
+      businesses: BusinessSummary[];
+    }>('/auth/google/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code: googleCode }),
+    })
+      .then((data) => {
+        if (cancelled) return;
+        setSessionData(data);
+        navigate('/dashboard', { replace: true });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? err.message : 'Unable to complete Google sign-in');
+        setSubmitting(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSessionData, navigate]);
 
   const handleGoogleLogin = () => {
     window.location.href = `${getApiBaseUrl()}/auth/google`;

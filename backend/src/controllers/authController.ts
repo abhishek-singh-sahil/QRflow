@@ -260,8 +260,11 @@ export async function googleLoginCallback(req: Request, res: Response) {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });
-    setAuthCookies(res, result.tokens);
-    return res.redirect(`${env.APP_URL}/dashboard`);
+    const exchangeCode = await authService.createGoogleAuthExchangeCode(
+      result.user.id,
+      result.activeBusiness.id,
+    );
+    return res.redirect(`${env.APP_URL}/login?googleCode=${encodeURIComponent(exchangeCode)}`);
   } catch (err: any) {
     const oauthErr = err?.response?.data?.error;
     const oauthDesc = err?.response?.data?.error_description;
@@ -269,4 +272,22 @@ export async function googleLoginCallback(req: Request, res: Response) {
       oauthDesc || oauthErr || (err instanceof Error ? err.message : 'Google Sign-In failed');
     return res.redirect(`${env.APP_URL}/login?authError=${encodeURIComponent(String(message))}`);
   }
+}
+
+export async function googleLoginExchange(req: Request, res: Response) {
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  if (!code) {
+    throw Errors.badRequest('Missing Google sign-in exchange code');
+  }
+  const result = await authService.exchangeGoogleAuthCode({
+    code,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+  });
+  setAuthCookies(res, result.tokens);
+  res.json({
+    user: result.user,
+    activeBusiness: result.activeBusiness,
+    businesses: result.businesses,
+  });
 }

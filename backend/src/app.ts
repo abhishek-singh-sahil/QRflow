@@ -103,6 +103,12 @@ export function createApp() {
     );
   }
 
+  // Google Search Console ownership verification for backend domain
+  app.get('/googled5563c82563058b6.html', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).type('text/html; charset=utf-8').send('google-site-verification: googled5563c82563058b6.html');
+  });
+
   // Lightweight unthrottled health & uptime endpoints for Render / UptimeRobot
   app.get(['/api/ping', '/health'], (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');

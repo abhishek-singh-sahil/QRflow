@@ -4,8 +4,8 @@ import { applySchemaTransforms, getOrCreateModel } from './schemaHelpers.js';
 export interface IOAuthState extends Document {
   _id: Types.ObjectId;
   nonceHash: string;
-  userId: Types.ObjectId;
-  businessId: Types.ObjectId;
+  userId: Types.ObjectId | null;
+  businessId: Types.ObjectId | null;
   expiresAt: Date;
   createdAt: Date;
 }
@@ -13,8 +13,8 @@ export interface IOAuthState extends Document {
 const OAuthStateSchema = new Schema<IOAuthState>(
   {
     nonceHash: { type: String, required: true, unique: true },
-    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    businessId: { type: Schema.Types.ObjectId, ref: 'Business', default: null },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

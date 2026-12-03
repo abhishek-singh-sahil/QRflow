@@ -1,15 +1,23 @@
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
+import { google } from 'googleapis';
 import { env } from '../config/env.js';
 import { runInTransaction } from '../config/database.js';
 import { Errors } from '../utils/errors.js';
-import { generateRandomToken, sha256 } from '../utils/crypto.js';
+import {
+  createPkcePair,
+  generateRandomToken,
+  sha256,
+  signHmac,
+  verifyHmac,
+} from '../utils/crypto.js';
 import { sanitizeText, slugify } from '../utils/sanitize.js';
 import { BusinessCategory, MembershipRole } from '../types/enums.js';
 import {
   Business,
   BusinessMembership,
   EmailVerificationToken,
+  OAuthState,
   PasswordResetToken,
   Session,
   User,
@@ -213,6 +221,10 @@ export async function loginUser(input: {
       'Account temporarily locked due to repeated failed login attempts. Try again later.',
       'ACCOUNT_LOCKED',
     );
+  }
+
+  if (!user.passwordHash) {
+    throw Errors.unauthorized('This account uses Google Sign-In. Please continue with Google.');
   }
 
   const valid = await verifyPassword(user.passwordHash, input.password);
@@ -766,5 +778,326 @@ export async function addBusinessStaffMember(
     email: targetUser!.email,
     fullName: targetUser!.fullName,
     role: membership.role,
+  };
+}
+
+export const GOOGLE_AUTH_STATE_COOKIE = 'qrflow_auth_oauth_state';
+
+interface GoogleAuthStatePayload {
+  nonce: string;
+  codeVerifier: string;
+  exp: number;
+}
+
+export type GoogleCodeExchanger = (params: {
+  code: string;
+  codeVerifier: string;
+}) => Promise<{
+  googleId: string;
+  email: string;
+  emailVerified: boolean;
+  fullName: string;
+}>;
+
+let customGoogleCodeExchanger: GoogleCodeExchanger | null = null;
+
+export function setGoogleAuthCodeExchanger(fn: GoogleCodeExchanger | null) {
+  customGoogleCodeExchanger = fn;
+}
+
+function getGoogleLoginRedirectUri(): string {
+  return `${env.API_URL}/api/auth/google/callback`;
+}
+
+function createGoogleAuthOAuthClient() {
+  if (!env.googleConfigured) {
+    throw Errors.badRequest(
+      'Google Sign-In is not configured on this server.',
+      undefined,
+      'GOOGLE_NOT_CONFIGURED',
+    );
+  }
+  return new google.auth.OAuth2(
+    env.GOOGLE_CLIENT_ID,
+    env.GOOGLE_CLIENT_SECRET,
+    getGoogleLoginRedirectUri(),
+  );
+}
+
+export async function createGoogleLoginUrl() {
+  const oauth2Client = createGoogleAuthOAuthClient();
+  const { codeVerifier, codeChallenge } = createPkcePair();
+  const nonce = generateRandomToken(16);
+  const exp = Date.now() + 10 * 60 * 1000;
+
+  await OAuthState.create({
+    nonceHash: sha256(nonce),
+    userId: null,
+    businessId: null,
+    expiresAt: new Date(exp),
+  });
+
+  const payload: GoogleAuthStatePayload = { nonce, codeVerifier, exp };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = signHmac(encoded, env.COOKIE_SECRET);
+  const state = `${encoded}.${sig}`;
+
+  const authUrl = oauth2Client.generateAuthUrl({
+    access_type: 'online',
+    prompt: 'select_account',
+    scope: ['openid', 'email', 'profile'],
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256' as any,
+  });
+
+  return { authUrl, nonce };
+}
+
+export async function handleGoogleLoginCallback(params: {
+  code: string;
+  state: string;
+  cookieNonce?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}) {
+  const parts = params.state.split('.');
+  if (parts.length !== 2) {
+    throw Errors.badRequest('Invalid Google OAuth state format');
+  }
+  const [encoded, sig] = parts as [string, string];
+  if (!verifyHmac(encoded, sig, env.COOKIE_SECRET)) {
+    throw Errors.forbidden('Google OAuth state signature failed');
+  }
+
+  let payload: GoogleAuthStatePayload;
+  try {
+    payload = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8'),
+    ) as GoogleAuthStatePayload;
+  } catch {
+    throw Errors.badRequest('Malformed Google OAuth state payload');
+  }
+
+  if (payload.exp < Date.now()) {
+    throw Errors.badRequest('Google Sign-In session expired. Please try again.');
+  }
+
+  if (params.cookieNonce && params.cookieNonce !== payload.nonce) {
+    throw Errors.forbidden('Google OAuth CSRF check failed');
+  }
+
+  const consumed = await OAuthState.findOneAndDelete({
+    nonceHash: sha256(payload.nonce),
+    expiresAt: { $gt: new Date() },
+  });
+  if (!consumed) {
+    throw Errors.forbidden('Google Sign-In session expired or already used. Please try again.');
+  }
+
+  let profile: {
+    googleId: string;
+    email: string;
+    emailVerified: boolean;
+    fullName: string;
+  };
+
+  if (customGoogleCodeExchanger) {
+    profile = await customGoogleCodeExchanger({
+      code: params.code,
+      codeVerifier: payload.codeVerifier,
+    });
+  } else {
+    const oauth2Client = createGoogleAuthOAuthClient();
+    const { tokens } = await oauth2Client.getToken({
+      code: params.code,
+      codeVerifier: payload.codeVerifier,
+    });
+    if (!tokens.id_token) {
+      throw Errors.badRequest('Google did not return an identity token');
+    }
+    const ticket = await oauth2Client.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: env.GOOGLE_CLIENT_ID,
+    });
+    const idPayload = ticket.getPayload();
+    if (!idPayload?.sub || !idPayload.email) {
+      throw Errors.badRequest('Unable to read Google account profile');
+    }
+    profile = {
+      googleId: idPayload.sub,
+      email: idPayload.email.toLowerCase().trim(),
+      emailVerified: Boolean(idPayload.email_verified),
+      fullName: sanitizeText(idPayload.name || idPayload.email.split('@')[0] || 'QRFlow User'),
+    };
+  }
+
+  if (!profile.emailVerified) {
+    throw Errors.forbidden('Your Google email address must be verified before signing in.');
+  }
+
+  const cleanEmail = profile.email.toLowerCase().trim();
+  const cleanName = sanitizeText(profile.fullName) || 'QRFlow User';
+
+  let existingUser = await User.findOne({
+    $or: [{ googleId: profile.googleId }, { email: cleanEmail }],
+  });
+
+  let isNewUser = false;
+  let activeBusinessDoc: any = null;
+  let activeRole: MembershipRole = MembershipRole.OWNER;
+  const refreshRaw = generateRandomToken(48);
+  const refreshHash = sha256(refreshRaw);
+  let sessionId = '';
+
+  if (existingUser) {
+    await User.updateOne(
+      { _id: existingUser._id },
+      {
+        $set: {
+          googleId: profile.googleId,
+          emailVerifiedAt: existingUser.emailVerifiedAt ?? new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(),
+        },
+      },
+    );
+
+    const memberships = await BusinessMembership.find({ userId: existingUser._id })
+      .sort({ createdAt: 1 })
+      .populate('businessId');
+
+    const activeMembership = memberships.find((m) => {
+      const b = m.businessId as any;
+      return b && !b.archivedAt;
+    });
+
+    if (activeMembership) {
+      activeBusinessDoc = activeMembership.businessId as any;
+      activeRole = activeMembership.role;
+    } else {
+      const firstName = cleanName.split(/\s+/)[0] || 'My';
+      const bizName = `${firstName}'s Workspace`;
+      const slug = await createUniqueSlug(bizName);
+      activeBusinessDoc = await Business.create({
+        name: bizName,
+        slug,
+        category: BusinessCategory.HOSPITALITY,
+        timezone: 'Asia/Kolkata',
+      });
+      await BusinessMembership.create({
+        userId: existingUser._id,
+        businessId: activeBusinessDoc._id,
+        role: MembershipRole.OWNER,
+      });
+    }
+
+    const sessionDoc = await Session.create({
+      userId: existingUser._id,
+      activeBusinessId: activeBusinessDoc._id,
+      refreshTokenHash: refreshHash,
+      ipAddress: params.ipAddress ?? null,
+      userAgent: params.userAgent?.slice(0, 255) ?? null,
+      expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
+    });
+    sessionId = sessionDoc.id;
+  } else {
+    isNewUser = true;
+    const firstName = cleanName.split(/\s+/)[0] || 'My';
+    const bizName = `${firstName}'s Workspace`;
+    const slug = await createUniqueSlug(bizName);
+
+    const created = await runInTransaction(async (tx) => {
+      const [u] = await User.create(
+        [
+          {
+            email: cleanEmail,
+            googleId: profile.googleId,
+            passwordHash: null,
+            fullName: cleanName,
+            emailVerifiedAt: new Date(),
+            lastLoginAt: new Date(),
+          },
+        ],
+        { session: tx },
+      );
+
+      const [biz] = await Business.create(
+        [
+          {
+            name: bizName,
+            slug,
+            category: BusinessCategory.HOSPITALITY,
+            timezone: 'Asia/Kolkata',
+          },
+        ],
+        { session: tx },
+      );
+
+      await BusinessMembership.create(
+        [
+          {
+            userId: u!._id,
+            businessId: biz!._id,
+            role: MembershipRole.OWNER,
+          },
+        ],
+        { session: tx },
+      );
+
+      const [sess] = await Session.create(
+        [
+          {
+            userId: u!._id,
+            activeBusinessId: biz!._id,
+            refreshTokenHash: refreshHash,
+            ipAddress: params.ipAddress ?? null,
+            userAgent: params.userAgent?.slice(0, 255) ?? null,
+            expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000),
+          },
+        ],
+        { session: tx },
+      );
+
+      return { user: u!, business: biz!, session: sess! };
+    });
+
+    existingUser = created.user;
+    activeBusinessDoc = created.business;
+    sessionId = created.session.id;
+  }
+
+  await recordAudit({
+    businessId: activeBusinessDoc.id,
+    userId: existingUser.id,
+    action: isNewUser ? 'AUTH_GOOGLE_REGISTER' : 'AUTH_GOOGLE_LOGIN',
+    resourceType: 'User',
+    resourceId: existingUser.id,
+    ipAddress: params.ipAddress,
+  });
+
+  const accessToken = signAccessToken(existingUser.id, sessionId, activeBusinessDoc.id);
+
+  return {
+    isNewUser,
+    user: {
+      id: existingUser.id,
+      email: existingUser.email,
+      fullName: existingUser.fullName,
+      emailVerified: true,
+    },
+    activeBusiness: {
+      id: activeBusinessDoc.id,
+      name: activeBusinessDoc.name,
+      slug: activeBusinessDoc.slug,
+      category: activeBusinessDoc.category,
+      role: activeRole,
+    },
+    tokens: {
+      accessToken,
+      refreshToken: refreshRaw,
+      expiresInSeconds: ACCESS_TTL_SECONDS,
+    } as TokenPair,
   };
 }

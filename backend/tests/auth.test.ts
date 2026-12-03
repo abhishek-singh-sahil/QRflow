@@ -141,4 +141,50 @@ describe('Authentication, Sessions & Account Security (MongoDB)', () => {
     });
     expect(loginNew.status).toBe(200);
   });
+
+  it('supports Google OAuth sign-up and sign-in with workspace provisioning', async () => {
+    const authService = await import('../src/services/authService.js');
+    const envMod = await import('../src/config/env.js');
+    const prevGoogleClientId = envMod.env.GOOGLE_CLIENT_ID;
+    const prevGoogleSecret = envMod.env.GOOGLE_CLIENT_SECRET;
+    const prevGoogleCfg = envMod.env.googleConfigured;
+    envMod.env.GOOGLE_CLIENT_ID = 'test-google-client-id';
+    envMod.env.GOOGLE_CLIENT_SECRET = 'test-google-client-secret';
+    envMod.env.googleConfigured = true;
+
+    authService.setGoogleAuthCodeExchanger(async () => ({
+      googleId: 'google-sub-123456',
+      email: 'google.owner@resort.com',
+      emailVerified: true,
+      fullName: 'Meera Nair',
+    }));
+
+    try {
+      const agent = request.agent(app);
+      const startRes = await agent.get('/api/auth/google?mode=json');
+      expect(startRes.status).toBe(200);
+      expect(startRes.body.authUrl).toContain('accounts.google.com');
+
+      const authUrl = new URL(startRes.body.authUrl);
+      const state = authUrl.searchParams.get('state')!;
+      expect(state).toBeTruthy();
+
+      const cbRes = await agent.get(
+        `/api/auth/google/callback?code=mock-auth-code&state=${encodeURIComponent(state)}`,
+      );
+      expect(cbRes.status).toBe(302);
+      expect(cbRes.headers.location).toContain('/dashboard');
+
+      const meRes = await agent.get('/api/auth/me');
+      expect(meRes.status).toBe(200);
+      expect(meRes.body.user.email).toBe('google.owner@resort.com');
+      expect(meRes.body.user.emailVerified).toBe(true);
+      expect(meRes.body.activeBusiness.name).toBe("Meera's Workspace");
+    } finally {
+      authService.setGoogleAuthCodeExchanger(null);
+      envMod.env.GOOGLE_CLIENT_ID = prevGoogleClientId;
+      envMod.env.GOOGLE_CLIENT_SECRET = prevGoogleSecret;
+      envMod.env.googleConfigured = prevGoogleCfg;
+    }
+  });
 });

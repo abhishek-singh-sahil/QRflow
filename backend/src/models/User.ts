@@ -5,7 +5,8 @@ export interface IUser extends Document {
   _id: Types.ObjectId;
   id: string;
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
+  googleId: string | null;
   fullName: string;
   emailVerifiedAt: Date | null;
   failedLoginAttempts: number;
@@ -27,7 +28,12 @@ const UserSchema = new Schema<IUser>(
     },
     passwordHash: {
       type: String,
-      required: true,
+      default: null,
+    },
+    googleId: {
+      type: String,
+      default: null,
+      trim: true,
     },
     fullName: {
       type: String,
@@ -43,6 +49,13 @@ const UserSchema = new Schema<IUser>(
   { timestamps: true },
 );
 
+UserSchema.index(
+  { googleId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { googleId: { $type: 'string' } },
+  },
+);
 applySchemaTransforms(UserSchema);
 
 export interface IAuthTokenDoc extends Document {

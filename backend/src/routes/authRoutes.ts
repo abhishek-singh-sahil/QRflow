@@ -21,6 +21,9 @@ const router = Router();
 
 router.post('/register', strictAuthLimiter, validate({ body: registerSchema }), asyncHandler(authController.register));
 router.post('/login', strictAuthLimiter, validate({ body: loginSchema }), asyncHandler(authController.login));
+router.get('/google/status', asyncHandler(authController.googleLoginStatus));
+router.get('/google', strictAuthLimiter, asyncHandler(authController.googleLoginStart));
+router.get('/google/callback', asyncHandler(authController.googleLoginCallback));
 router.post('/refresh', asyncHandler(authController.refresh));
 router.post('/logout', requireAuth, asyncHandler(authController.logout));
 router.post('/revoke-all', requireAuth, asyncHandler(authController.revokeAllSessions));

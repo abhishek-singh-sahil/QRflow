@@ -209,3 +209,64 @@ export async function addTeamMember(req: Request, res: Response) {
   );
   res.status(201).json({ member });
 }
+
+export async function googleLoginStatus(_req: Request, res: Response) {
+  res.json({ enabled: env.googleConfigured });
+}
+
+export async function googleLoginStart(req: Request, res: Response) {
+  const { authUrl, nonce } = await authService.createGoogleLoginUrl();
+  res.cookie(authService.GOOGLE_AUTH_STATE_COOKIE, nonce, {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'none' : 'lax',
+    path: '/api/auth/google/callback',
+    maxAge: 10 * 60 * 1000,
+  });
+
+  if (req.query.mode === 'json') {
+    return res.json({ authUrl });
+  }
+  res.redirect(authUrl);
+}
+
+export async function googleLoginCallback(req: Request, res: Response) {
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const error = typeof req.query.error === 'string' ? req.query.error : '';
+
+  if (error) {
+    return res.redirect(`${env.APP_URL}/login?authError=${encodeURIComponent(error)}`);
+  }
+  if (!code || !state) {
+    return res.redirect(
+      `${env.APP_URL}/login?authError=${encodeURIComponent('Missing Google Sign-In callback parameters')}`,
+    );
+  }
+
+  const cookieNonce = req.cookies?.[authService.GOOGLE_AUTH_STATE_COOKIE] as string | undefined;
+  res.clearCookie(authService.GOOGLE_AUTH_STATE_COOKIE, {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'none' : 'lax',
+    path: '/api/auth/google/callback',
+  });
+
+  try {
+    const result = await authService.handleGoogleLoginCallback({
+      code,
+      state,
+      cookieNonce,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+    setAuthCookies(res, result.tokens);
+    return res.redirect(`${env.APP_URL}/dashboard`);
+  } catch (err: any) {
+    const oauthErr = err?.response?.data?.error;
+    const oauthDesc = err?.response?.data?.error_description;
+    const message =
+      oauthDesc || oauthErr || (err instanceof Error ? err.message : 'Google Sign-In failed');
+    return res.redirect(`${env.APP_URL}/login?authError=${encodeURIComponent(String(message))}`);
+  }
+}

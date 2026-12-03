@@ -11,6 +11,10 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
+  FileSpreadsheet,
+  Plus,
+  ChevronDown,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -34,6 +38,7 @@ export default function PaymentManagementPage() {
   const [pageDescription, setPageDescription] = useState('');
   const [spreadsheetIdOrUrl, setSpreadsheetIdOrUrl] = useState('');
   const [sheetName, setSheetName] = useState('Entry Payments');
+  const [showAdvancedSheet, setShowAdvancedSheet] = useState(false);
 
   const [page, setPage] = useState(1);
   const [syncFilter, setSyncFilter] = useState('');
@@ -41,6 +46,7 @@ export default function PaymentManagementPage() {
   const [sheetTabs, setSheetTabs] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [creatingSheet, setCreatingSheet] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const configQuery = useQuery({
@@ -120,7 +126,10 @@ export default function PaymentManagementPage() {
         }),
       });
       if (spreadsheetIdOrUrl.trim()) {
-        await apiRequest('/payments/sync-unsynced', { method: 'POST' }).catch(() => undefined);
+        await apiRequest('/payments/sync-unsynced', {
+          method: 'POST',
+          body: JSON.stringify({ includeSynced: false }),
+        }).catch(() => undefined);
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['payment-config'] }),
@@ -138,6 +147,40 @@ export default function PaymentManagementPage() {
     }
   };
 
+  const handleCreateGoogleSheet = async () => {
+    setCreatingSheet(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        config: PaymentConfigRecord;
+        created: { title: string; sheetName: string };
+      }>('/payments/create-sheet', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['payment-config'] }),
+        queryClient.invalidateQueries({ queryKey: ['google-spreadsheets'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-submissions'] }),
+        queryClient.invalidateQueries({ queryKey: ['payment-stats'] }),
+      ]);
+      setNotice({
+        type: 'success',
+        text: `Created and linked "${res.created.title}" (tab: ${res.created.sheetName}).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text:
+          err instanceof ApiError
+            ? err.message
+            : 'Could not create Google Sheet. Make sure your Google account is connected.',
+      });
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
   const handleRegenerateQr = async () => {
     setNotice(null);
     try {
@@ -148,34 +191,6 @@ export default function PaymentManagementPage() {
       setNotice({
         type: 'error',
         text: err instanceof ApiError ? err.message : 'Unable to regenerate QR',
-      });
-    }
-  };
-
-  const handleTestSheet = async () => {
-    if (!spreadsheetIdOrUrl.trim()) {
-      setNotice({ type: 'error', text: 'Enter a Google Spreadsheet ID or URL first.' });
-      return;
-    }
-    setNotice(null);
-    try {
-      const res = await apiRequest<{
-        spreadsheetId: string;
-        title: string;
-        url?: string | null;
-        sheets: string[];
-      }>('/integrations/google/validate-spreadsheet', {
-        method: 'POST',
-        body: JSON.stringify({ spreadsheetIdOrUrl, sheetName }),
-      });
-      setNotice({
-        type: 'success',
-        text: `Connected to "${res.title}" — tab "${sheetName || res.sheets[0]}" is ready.`,
-      });
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Unable to access spreadsheet',
       });
     }
   };
@@ -207,7 +222,7 @@ export default function PaymentManagementPage() {
           text:
             res.totalChecked === 0
               ? 'All records are already synced to Google Sheets.'
-              : `Synced ${res.synced} pending record(s) to Google Sheets.`,
+              : `Synced ${res.synced} record(s) to Google Sheets.`,
         });
       }
     } catch (err) {
@@ -247,18 +262,19 @@ export default function PaymentManagementPage() {
   const cfg = configQuery.data?.config;
   const stats = statsQuery.data?.stats;
   const submissions = submissionsQuery.data;
-
   const isOwner = activeBusiness?.role === 'OWNER';
+  const googleConnected = Boolean(googleStatusQuery.data?.connected);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D4C0A5] pb-4">
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D4C0A5] pb-5">
         <div>
           <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
             QR Payment &amp; Data Collection
           </h1>
-          <p className="text-sm text-[#958273] mt-0.5">
-            Capture customer entry details before opening UPI apps and sync records in real time to Google Sheets.
+          <p className="text-sm text-[#958273] mt-1">
+            Collect customer Name &amp; Mobile before launching their UPI app, and log every entry to Google Sheets.
           </p>
         </div>
         {cfg && (
@@ -270,7 +286,7 @@ export default function PaymentManagementPage() {
 
       {notice && (
         <div
-          className={`p-3.5 rounded border text-sm ${
+          className={`p-4 rounded-lg border text-sm font-medium ${
             notice.type === 'success'
               ? 'border-[#47785B]/40 bg-[#47785B]/10 text-[#47785B]'
               : 'border-[#B94A48]/40 bg-[#B94A48]/10 text-[#B94A48]'
@@ -280,257 +296,355 @@ export default function PaymentManagementPage() {
         </div>
       )}
 
-      {/* Statistics */}
+      {/* 4 Clean Data Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Total Submissions</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Total Submissions
+          </p>
           <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
             {stats?.totalSubmissions ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Synced to Sheets</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Synced to Sheets
+          </p>
           <p className="text-3xl font-semibold text-[#47785B] mt-2 tabular-nums">
             {stats?.syncedCount ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Pending / Failed Sync</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Pending / Failed Sync
+          </p>
           <p className="text-3xl font-semibold text-[#B94A48] mt-2 tabular-nums">
             {stats?.failedSyncCount ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Today&apos;s Entries</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Today&apos;s Entries
+          </p>
           <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
             {stats?.todayEntries ?? '—'}
           </p>
         </Card>
       </div>
 
-      {/* Config + QR Preview */}
+      {/* Main 2-Column Setup + QR Code */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-7 p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-[#E8DCC8] pb-3">
-            <div className="flex items-center gap-2">
-              <IndianRupee className="w-5 h-5 text-[#49352A]" />
-              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                UPI &amp; Entry Fee Settings
-              </h2>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium text-[#34251E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={enabled}
-                disabled={!isOwner}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="accent-[#49352A]"
-              />
-              Enable Payment QR
-            </label>
-          </div>
-
-          <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input
-                label="Business Name"
-                required
-                disabled={!isOwner}
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-              />
-              <Input
-                label="Entry Fee Amount (INR ₹)"
-                type="number"
-                min={1}
-                required
-                disabled={!isOwner}
-                value={entryFeeAmount}
-                onChange={(e) => setEntryFeeAmount(Number(e.target.value))}
-              />
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input
-                label="Receiving UPI ID"
-                placeholder="yourbusiness@okaxis"
-                disabled={!isOwner}
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-              />
-              <Input
-                label="UPI Payee Name"
-                placeholder="Merchant Legal / Display Name"
-                disabled={!isOwner}
-                value={upiPayeeName}
-                onChange={(e) => setUpiPayeeName(e.target.value)}
-              />
-            </div>
-
-            <Input
-              label="Payment Page Heading"
-              disabled={!isOwner}
-              value={pageHeading}
-              onChange={(e) => setPageHeading(e.target.value)}
-            />
-
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-[#34251E]">
-                Payment Page Description
-              </label>
-              <textarea
-                rows={2}
-                disabled={!isOwner}
-                value={pageDescription}
-                onChange={(e) => setPageDescription(e.target.value)}
-                className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-[#E8DCC8] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
-                  Google Sheets Destination
-                </p>
-                <div className="flex items-center gap-3">
-                  {cfg?.spreadsheetId && (
-                    <a
-                      href={
-                        cfg.spreadsheetUrl ||
-                        `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#47785B] underline"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Open Sheet{cfg.spreadsheetTitle ? ` (${cfg.spreadsheetTitle})` : ''}
-                    </a>
-                  )}
-                  <Link to="/integrations" className="text-xs text-[#49352A] underline">
-                    Manage &amp; Test Sheets
-                  </Link>
+        <div className="lg:col-span-7 space-y-6">
+          {/* Step 1: Payment Page & UPI */}
+          <Card className="p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DCC8] pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#E8DCC8] text-[#34251E] flex items-center justify-center">
+                  <IndianRupee className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                    Step 1 · Payment Page &amp; UPI Details
+                  </h2>
+                  <p className="text-xs text-[#958273]">
+                    Shown to guests when they scan your QR code
+                  </p>
                 </div>
               </div>
-              {googleStatusQuery.data?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
-                <select
-                  value={
-                    (spreadsheetsQuery.data?.spreadsheets ?? []).some(
-                      (s) => s.id === spreadsheetIdOrUrl,
-                    )
-                      ? spreadsheetIdOrUrl
-                      : ''
-                  }
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F7F3EC] border border-[#D4C0A5] text-xs font-semibold text-[#34251E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enabled}
                   disabled={!isOwner}
-                  onChange={async (e) => {
-                    const id = e.target.value;
-                    setSpreadsheetIdOrUrl(id);
-                    if (!id) {
-                      setSheetTabs([]);
-                      return;
-                    }
-                    try {
-                      const info = await apiRequest<{ sheets: string[] }>(
-                        `/integrations/google/spreadsheets/${id}/tabs`,
-                      );
-                      setSheetTabs(info.sheets);
-                      if (info.sheets[0]) setSheetName(info.sheets[0]);
-                    } catch {
-                      setSheetTabs([]);
-                    }
-                  }}
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-                >
-                  <option value="">Pick from your Google Spreadsheets...</option>
-                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <div className="grid sm:grid-cols-2 gap-3">
-                <Input
-                  label="Spreadsheet ID or URL"
-                  placeholder="Paste Spreadsheet ID or URL"
-                  disabled={!isOwner}
-                  value={spreadsheetIdOrUrl}
-                  onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  className="accent-[#49352A]"
                 />
-                {sheetTabs.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-[#34251E]">
-                      Worksheet / Tab Name
-                    </label>
-                    <select
-                      disabled={!isOwner}
-                      value={sheetName}
-                      onChange={(e) => setSheetName(e.target.value)}
-                      className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-                    >
-                      {sheetTabs.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <Input
-                    label="Worksheet / Tab Name"
-                    disabled={!isOwner}
-                    value={sheetName}
-                    onChange={(e) => setSheetName(e.target.value)}
-                  />
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleTestSheet()}
-                >
-                  Test Connection
-                </Button>
-                {cfg?.spreadsheetId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void handleSyncAllUnsynced()}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Sync Pending Rows
-                  </Button>
-                )}
-              </div>
+                Enable Payment QR
+              </label>
             </div>
 
-            {isOwner && (
-              <div className="flex justify-end">
-                <Button type="submit" disabled={saving}>
-                  {saving ? 'Saving...' : 'Save Payment Settings'}
-                </Button>
+            <form onSubmit={handleSave} className="space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Input
+                  label="Business Display Name"
+                  required
+                  disabled={!isOwner}
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                />
+                <Input
+                  label="Fixed Entry Fee (₹ INR)"
+                  type="number"
+                  min={1}
+                  required
+                  disabled={!isOwner}
+                  value={entryFeeAmount}
+                  onChange={(e) => setEntryFeeAmount(Number(e.target.value))}
+                />
               </div>
-            )}
-          </form>
-        </Card>
 
-        {/* QR Preview Card */}
-        <Card className="lg:col-span-5 p-6 space-y-4 text-center">
-          <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-            Payment Page QR Code
-          </h2>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Input
+                  label="Receiving UPI ID"
+                  placeholder="yourbusiness@okaxis"
+                  disabled={!isOwner}
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                />
+                <Input
+                  label="UPI Payee Name"
+                  placeholder="Name shown in GPay / PhonePe"
+                  disabled={!isOwner}
+                  value={upiPayeeName}
+                  onChange={(e) => setUpiPayeeName(e.target.value)}
+                />
+              </div>
+
+              <Input
+                label="Page Heading"
+                disabled={!isOwner}
+                value={pageHeading}
+                onChange={(e) => setPageHeading(e.target.value)}
+              />
+
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-[#34251E]">
+                  Short Instructions for Guests
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!isOwner}
+                  value={pageDescription}
+                  onChange={(e) => setPageDescription(e.target.value)}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                />
+              </div>
+
+              {/* Step 2: Google Sheets Sync (1-click) */}
+              <div className="pt-4 border-t border-[#E8DCC8] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-[#47785B]" />
+                    <h3 className="text-sm font-semibold text-[#34251E]">
+                      Step 2 · Google Sheets Auto-Sync
+                    </h3>
+                  </div>
+                  <Link to="/integrations" className="text-xs text-[#49352A] underline">
+                    Google Account Settings
+                  </Link>
+                </div>
+
+                {!googleConnected ? (
+                  <div className="p-3.5 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <span className="text-[#49352A]">
+                      Connect your Google account first to create and sync a Google Sheet.
+                    </span>
+                    <Link
+                      to="/integrations"
+                      className="px-3 py-1.5 rounded bg-[#34251E] text-white font-medium"
+                    >
+                      Connect Google →
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {cfg?.spreadsheetId ? (
+                      <div className="p-3.5 rounded-lg border border-[#47785B]/30 bg-[#47785B]/5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-[#47785B] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#34251E] truncate">
+                              Connected: {cfg.spreadsheetTitle || cfg.spreadsheetId}
+                            </p>
+                            <p className="text-[11px] text-[#958273]">
+                              Tab: <span className="font-medium text-[#34251E]">{cfg.sheetName}</span>
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={
+                              cfg.spreadsheetUrl ||
+                              `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#47785B]/40 bg-white text-xs font-medium text-[#47785B] hover:bg-[#47785B]/10"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Open Sheet
+                          </a>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleSyncAllUnsynced()}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Sync Now
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#958273]">
+                        Click below to automatically create a ready-to-use Google Sheet in your Drive.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      {isOwner && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={creatingSheet}
+                          onClick={() => void handleCreateGoogleSheet()}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {creatingSheet ? 'Creating Sheet...' : 'Create New Google Sheet'}
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedSheet((s) => !s)}
+                        className="inline-flex items-center gap-1 text-xs text-[#958273] hover:text-[#34251E] cursor-pointer"
+                      >
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            showAdvancedSheet ? 'rotate-180' : ''
+                          }`}
+                        />
+                        {showAdvancedSheet ? 'Hide existing sheet options' : 'Choose existing QRFlow sheet'}
+                      </button>
+                    </div>
+
+                    {showAdvancedSheet && (
+                      <div className="p-3.5 rounded-lg border border-[#E8DCC8] bg-[#FBF9F5] space-y-3">
+                        {(spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                          <select
+                            value={
+                              (spreadsheetsQuery.data?.spreadsheets ?? []).some(
+                                (s) => s.id === spreadsheetIdOrUrl,
+                              )
+                                ? spreadsheetIdOrUrl
+                                : ''
+                            }
+                            disabled={!isOwner}
+                            onChange={async (e) => {
+                              const id = e.target.value;
+                              setSpreadsheetIdOrUrl(id);
+                              if (!id) {
+                                setSheetTabs([]);
+                                return;
+                              }
+                              try {
+                                const info = await apiRequest<{ sheets: string[] }>(
+                                  `/integrations/google/spreadsheets/${id}/tabs`,
+                                );
+                                setSheetTabs(info.sheets);
+                                if (info.sheets[0]) setSheetName(info.sheets[0]);
+                              } catch {
+                                setSheetTabs([]);
+                              }
+                            }}
+                            className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                          >
+                            <option value="">Pick a QRFlow-created Google Sheet...</option>
+                            {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <Input
+                            label="Spreadsheet ID"
+                            placeholder="Created sheet ID"
+                            disabled={!isOwner}
+                            value={spreadsheetIdOrUrl}
+                            onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
+                          />
+                          {sheetTabs.length > 0 ? (
+                            <div className="space-y-1.5">
+                              <label className="block text-sm font-medium text-[#34251E]">
+                                Tab Name
+                              </label>
+                              <select
+                                disabled={!isOwner}
+                                value={sheetName}
+                                onChange={(e) => setSheetName(e.target.value)}
+                                className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                              >
+                                {sheetTabs.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : (
+                            <Input
+                              label="Tab Name"
+                              disabled={!isOwner}
+                              value={sheetName}
+                              onChange={(e) => setSheetName(e.target.value)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {isOwner && (
+                <div className="pt-2 flex justify-end">
+                  <Button type="submit" disabled={saving}>
+                    {saving ? 'Saving...' : 'Save Payment Settings'}
+                  </Button>
+                </div>
+              )}
+            </form>
+          </Card>
+        </div>
+
+        {/* Step 3: QR Preview Card */}
+        <Card className="lg:col-span-5 p-6 space-y-5 text-center sticky top-6">
+          <div>
+            <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+              Step 3 · Your Payment QR Code
+            </h2>
+            <p className="text-xs text-[#958273] mt-0.5">
+              Print or display this QR at your counter or entry gate
+            </p>
+          </div>
+
           {cfg?.pngDataUrl && (
-            <div className="bg-[#F7F3EC] p-4 rounded-lg border border-[#D4C0A5] inline-block">
+            <div className="bg-[#F7F3EC] p-5 rounded-xl border border-[#D4C0A5] inline-block">
               <img src={cfg.pngDataUrl} alt="Payment QR" className="w-48 h-48 mx-auto" />
             </div>
           )}
 
-          <p className="text-xs text-[#958273] break-all">{cfg?.publicUrl}</p>
+          <p className="text-xs text-[#958273] break-all px-2">{cfg?.publicUrl}</p>
 
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <a
+              href={`${getApiBaseUrl()}/payments/qr/download?format=png`}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download PNG
+            </a>
+
+            <a
+              href={`${getApiBaseUrl()}/payments/qr/download?format=svg`}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download SVG
+            </a>
+
             <Button
               size="sm"
               variant="outline"
@@ -542,59 +656,49 @@ export default function PaymentManagementPage() {
               }}
             >
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copied' : 'Copy URL'}
+              {copied ? 'Copied' : 'Copy Link'}
             </Button>
 
-            <a
-              href={`${getApiBaseUrl()}/payments/qr/download?format=png`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download PNG
-            </a>
-
-            <a
-              href={`${getApiBaseUrl()}/payments/qr/download?format=svg`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              SVG
-            </a>
-
-            {isOwner && (
-              <Button size="sm" variant="secondary" onClick={() => void handleRegenerateQr()}>
-                <RefreshCw className="w-3.5 h-3.5" />
-                Regenerate
-              </Button>
-            )}
-
-            {cfg?.enabled && (
+            {cfg?.enabled ? (
               <a
                 href={`/pay/${cfg.publicSlug}?t=${encodeURIComponent(cfg.qrToken)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-[#49352A] text-white hover:bg-[#34251E]"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md bg-[#49352A] text-white hover:bg-[#34251E]"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Preview Page
               </a>
+            ) : (
+              <Button size="sm" variant="secondary" disabled>
+                Enable to Preview
+              </Button>
             )}
           </div>
+
+          {isOwner && (
+            <div className="pt-2 border-t border-[#E8DCC8]">
+              <Button size="sm" variant="ghost" onClick={() => void handleRegenerateQr()}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Regenerate QR Link
+              </Button>
+            </div>
+          )}
         </Card>
       </div>
 
       {/* Customer Entry Records Table */}
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-5 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-              Submitted Entry Records
+              Submitted Customer Records
             </h2>
             <p className="text-xs text-[#958273]">
-              Live customer records captured and synced to Google Sheets
+              Real-time entries captured before launching customer UPI apps
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-4 h-4 text-[#958273] absolute left-3 top-2.5" />
               <input
@@ -640,40 +744,40 @@ export default function PaymentManagementPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
               <tr>
-                <th className="px-4 py-3">Date / Time</th>
-                <th className="px-4 py-3">Reference ID</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Mobile</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Sheets Sync</th>
+                <th className="px-5 py-3.5">Date / Time</th>
+                <th className="px-5 py-3.5">Reference ID</th>
+                <th className="px-5 py-3.5">Customer</th>
+                <th className="px-5 py-3.5">Mobile</th>
+                <th className="px-5 py-3.5">Amount</th>
+                <th className="px-5 py-3.5">Sheets Sync</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8DCC8]">
               {(submissions?.items ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
-                    No entry records yet.
+                  <td colSpan={6} className="px-5 py-10 text-center text-[#958273]">
+                    No entry records yet. Share or scan your Payment QR code to capture your first customer entry.
                   </td>
                 </tr>
               ) : (
                 submissions?.items.map((item) => (
                   <tr key={item.id} className="hover:bg-[#F7F3EC]/50">
-                    <td className="px-4 py-3 text-xs text-[#49352A] whitespace-nowrap">
+                    <td className="px-5 py-3.5 text-xs text-[#49352A] whitespace-nowrap">
                       {new Date(item.submittedAt).toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono text-[#34251E]">
+                    <td className="px-5 py-3.5 text-xs font-mono text-[#34251E]">
                       {item.referenceId}
                     </td>
-                    <td className="px-4 py-3 font-medium text-[#34251E]">
+                    <td className="px-5 py-3.5 font-medium text-[#34251E]">
                       {item.customerName}
                     </td>
-                    <td className="px-4 py-3 text-[#49352A] tabular-nums">
+                    <td className="px-5 py-3.5 text-[#49352A] tabular-nums">
                       {item.mobileNumber}
                     </td>
-                    <td className="px-4 py-3 font-medium tabular-nums">
+                    <td className="px-5 py-3.5 font-medium tabular-nums">
                       ₹{item.entryAmount}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <Badge
@@ -700,7 +804,7 @@ export default function PaymentManagementPage() {
                           )}
                         </div>
                         {item.syncStatus === 'FAILED' && item.syncError && (
-                          <p className="text-[11px] text-[#B94A48] max-w-[220px] break-words">
+                          <p className="text-[11px] text-[#B94A48] max-w-[240px] break-words">
                             {item.syncError}
                           </p>
                         )}
@@ -714,7 +818,7 @@ export default function PaymentManagementPage() {
         </div>
 
         {submissions && submissions.pagination.totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-[#E8DCC8] flex items-center justify-between text-xs text-[#958273]">
+          <div className="px-5 py-3.5 border-t border-[#E8DCC8] flex items-center justify-between text-xs text-[#958273]">
             <span>
               Page {submissions.pagination.page} of {submissions.pagination.totalPages} (
               {submissions.pagination.total} total)

@@ -13,6 +13,7 @@ import {
 } from '../models/index.js';
 import {
   appendIdempotentModuleRow,
+  createNewSpreadsheet,
   extractSpreadsheetId,
   getIntegrationStatus,
   hasCustomModuleSheetsAdapter,
@@ -693,4 +694,41 @@ export async function processPendingPaymentSyncs(limit = 20): Promise<number> {
     if (res.syncStatus === SyncStatus.SYNCED) synced++;
   }
   return synced;
+}
+
+export async function createPaymentSpreadsheet(
+  businessId: string,
+  userId: string,
+  title?: string,
+) {
+  const existing = await getOrCreatePaymentConfig(businessId);
+  const targetTitle =
+    sanitizeText(title || '') || `${existing.businessName} — QR Payments`;
+  const targetTab = existing.sheetName || 'Entry Payments';
+
+  const created = await createNewSpreadsheet(businessId, targetTitle, targetTab);
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  await PaymentConfig.updateOne(
+    { businessId: bizObjId },
+    {
+      $set: {
+        spreadsheetId: created.spreadsheetId,
+        spreadsheetTitle: created.title,
+        spreadsheetUrl: created.url,
+        sheetName: created.sheetName,
+        headerSynced: false,
+      },
+    },
+  );
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'PAYMENT_SPREADSHEET_CREATED',
+    resourceType: 'PaymentConfig',
+    metadata: { spreadsheetId: created.spreadsheetId },
+  });
+
+  await syncUnsyncedPaymentSubmissions(businessId, { includeSynced: true }).catch(() => undefined);
+  return { config: await getOrCreatePaymentConfig(businessId), created };
 }

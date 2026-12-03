@@ -14,6 +14,7 @@ import {
 } from '../models/index.js';
 import {
   appendIdempotentModuleRow,
+  createNewSpreadsheet,
   extractSpreadsheetId,
   getIntegrationStatus,
   hasCustomModuleSheetsAdapter,
@@ -781,4 +782,41 @@ export async function processPendingWhatsAppSyncs(limit = 20): Promise<number> {
     if (res.syncStatus === SyncStatus.SYNCED) synced++;
   }
   return synced;
+}
+
+export async function createWhatsAppSpreadsheet(
+  businessId: string,
+  userId: string,
+  title?: string,
+) {
+  const existing = await getOrCreateWhatsAppConfig(businessId);
+  const targetTitle =
+    sanitizeText(title || '') || `${existing.businessName} — WhatsApp Leads`;
+  const targetTab = existing.sheetName || 'WhatsApp Leads';
+
+  const created = await createNewSpreadsheet(businessId, targetTitle, targetTab);
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  await WhatsAppConfig.updateOne(
+    { businessId: bizObjId },
+    {
+      $set: {
+        spreadsheetId: created.spreadsheetId,
+        spreadsheetTitle: created.title,
+        spreadsheetUrl: created.url,
+        sheetName: created.sheetName,
+        headerSynced: false,
+      },
+    },
+  );
+
+  await recordAudit({
+    businessId,
+    userId,
+    action: 'WHATSAPP_SPREADSHEET_CREATED',
+    resourceType: 'WhatsAppConfig',
+    metadata: { spreadsheetId: created.spreadsheetId },
+  });
+
+  await syncUnsyncedWhatsAppLeads(businessId, { includeSynced: true }).catch(() => undefined);
+  return { config: await getOrCreateWhatsAppConfig(businessId), created };
 }

@@ -23,5 +23,6 @@ router.get('/submissions', validate({ query: listPaymentSubmissionsQuerySchema }
 router.patch('/submissions/:id/status', validate({ params: idParamSchema, body: updatePaymentStatusSchema }), asyncHandler(paymentController.updateStatus));
 router.post('/submissions/:id/retry-sync', validate({ params: idParamSchema }), asyncHandler(paymentController.retrySync));
 router.post('/sync-unsynced', asyncHandler(paymentController.syncUnsynced));
+router.post('/create-sheet', requireRole(MembershipRole.OWNER), asyncHandler(paymentController.createSheet));
 
 export default router;

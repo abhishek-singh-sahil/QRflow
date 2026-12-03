@@ -364,7 +364,10 @@ export default function IntegrationsPage() {
         synced: number;
         failed: number;
         lastError: string | null;
-      }>(`/${module}/sync-unsynced`, { method: 'POST' });
+      }>(`/${module}/sync-unsynced`, {
+        method: 'POST',
+        body: JSON.stringify({ includeSynced: true }),
+      });
       await queryClient.invalidateQueries({
         queryKey: [module === 'payments' ? 'payment-submissions' : 'whatsapp-leads'],
       });
@@ -379,13 +382,83 @@ export default function IntegrationsPage() {
           text:
             res.totalChecked === 0
               ? `All ${module === 'payments' ? 'payment' : 'WhatsApp'} records are already synced.`
-              : `Synced ${res.synced} pending record(s) to Google Sheets.`,
+              : `Synced ${res.synced} record(s) to Google Sheets.`,
         });
       }
     } catch (err) {
       setNotice({
         type: 'error',
         text: err instanceof ApiError ? err.message : 'Sync failed',
+      });
+    }
+  };
+
+  const handleCreateModuleSheet = async (module: 'payments' | 'whatsapp') => {
+    try {
+      const res = await apiRequest<{
+        created: { title: string; sheetName: string };
+      }>(`/${module}/create-sheet`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: [module === 'payments' ? 'payment-config' : 'whatsapp-config'],
+        }),
+        queryClient.invalidateQueries({ queryKey: ['google-spreadsheets'] }),
+      ]);
+      setNotice({
+        type: 'success',
+        text: `Created and linked "${res.created.title}" (${res.created.sheetName}).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Could not create spreadsheet',
+      });
+    }
+  };
+
+  const handleCreateAndLinkFormSheet = async () => {
+    if (!selectedFormId) {
+      setNotice({ type: 'error', text: 'Select a form first.' });
+      return;
+    }
+    const formObj = forms.find((f) => f.id === selectedFormId);
+    const title = `${activeBusiness?.name || 'QRFlow'} — ${formObj?.title || 'Form'} Responses`;
+    try {
+      const created = await apiRequest<{
+        spreadsheet: { spreadsheetId: string; title: string; url: string | null; sheetName: string };
+      }>('/integrations/google/spreadsheets', {
+        method: 'POST',
+        body: JSON.stringify({ title, sheetName: 'Submissions' }),
+      });
+      await apiRequest(`/forms/${selectedFormId}/sync-settings`, {
+        method: 'POST',
+        body: JSON.stringify({
+          spreadsheetId: created.spreadsheet.spreadsheetId,
+          spreadsheetTitle: created.spreadsheet.title,
+          spreadsheetUrl: created.spreadsheet.url,
+          sheetName: created.spreadsheet.sheetName,
+          isActive: true,
+        }),
+      });
+      setSelectedSpreadsheetId(created.spreadsheet.spreadsheetId);
+      setSelectedSpreadsheetTitle(created.spreadsheet.title);
+      setSelectedSpreadsheetUrl(created.spreadsheet.url);
+      setSheetName(created.spreadsheet.sheetName);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['forms'] }),
+        queryClient.invalidateQueries({ queryKey: ['google-spreadsheets'] }),
+      ]);
+      setNotice({
+        type: 'success',
+        text: `Created "${created.spreadsheet.title}" and linked it to "${formObj?.title}".`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Could not create & link form sheet',
       });
     }
   };
@@ -426,7 +499,7 @@ export default function IntegrationsPage() {
                 Google Sheets Integration
               </h2>
               <p className="text-xs text-[#958273]">
-                OAuth 2.0 with encrypted token storage and automatic outbox synchronization.
+                Privacy-first <code>drive.file</code> access: QRFlow only accesses Google Sheets created inside your workspace.
               </p>
             </div>
           </div>
@@ -558,6 +631,15 @@ export default function IntegrationsPage() {
                 <Button
                   type="button"
                   size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCreateAndLinkFormSheet()}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  1-Click Create &amp; Link Sheet
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
                   variant="outline"
                   onClick={() => void handleValidateSpreadsheet(selectedSpreadsheetId, sheetName)}
                 >
@@ -659,6 +741,15 @@ export default function IntegrationsPage() {
                 <Button
                   type="button"
                   size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCreateModuleSheet('payments')}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create New Sheet
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
                   variant="outline"
                   onClick={() => void handleValidateSpreadsheet(paySheetInput, payTabInput)}
                 >
@@ -734,6 +825,15 @@ export default function IntegrationsPage() {
                 onChange={(e) => setWaTabInput(e.target.value)}
               />
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCreateModuleSheet('whatsapp')}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create New Sheet
+                </Button>
                 <Button
                   type="button"
                   size="sm"

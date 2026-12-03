@@ -12,6 +12,10 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
+  FileSpreadsheet,
+  Plus,
+  ChevronDown,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -39,6 +43,7 @@ export default function WhatsAppManagementPage() {
   const [accessToken, setAccessToken] = useState('');
   const [spreadsheetIdOrUrl, setSpreadsheetIdOrUrl] = useState('');
   const [sheetName, setSheetName] = useState('WhatsApp Leads');
+  const [showAdvancedSheet, setShowAdvancedSheet] = useState(false);
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -47,6 +52,7 @@ export default function WhatsAppManagementPage() {
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [creatingSheet, setCreatingSheet] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const configQuery = useQuery({
@@ -131,7 +137,10 @@ export default function WhatsAppManagementPage() {
       setAppSecret('');
       setAccessToken('');
       if (spreadsheetIdOrUrl.trim()) {
-        await apiRequest('/whatsapp/sync-unsynced', { method: 'POST' }).catch(() => undefined);
+        await apiRequest('/whatsapp/sync-unsynced', {
+          method: 'POST',
+          body: JSON.stringify({ includeSynced: false }),
+        }).catch(() => undefined);
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['whatsapp-config'] }),
@@ -149,6 +158,40 @@ export default function WhatsAppManagementPage() {
     }
   };
 
+  const handleCreateGoogleSheet = async () => {
+    setCreatingSheet(true);
+    setNotice(null);
+    try {
+      const res = await apiRequest<{
+        config: WhatsAppConfigRecord;
+        created: { title: string; sheetName: string };
+      }>('/whatsapp/create-sheet', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-config'] }),
+        queryClient.invalidateQueries({ queryKey: ['google-spreadsheets'] }),
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['whatsapp-stats'] }),
+      ]);
+      setNotice({
+        type: 'success',
+        text: `Created and linked "${res.created.title}" (tab: ${res.created.sheetName}).`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text:
+          err instanceof ApiError
+            ? err.message
+            : 'Could not create Google Sheet. Make sure your Google account is connected.',
+      });
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
   const handleRegenerateQr = async () => {
     setNotice(null);
     try {
@@ -159,34 +202,6 @@ export default function WhatsAppManagementPage() {
       setNotice({
         type: 'error',
         text: err instanceof ApiError ? err.message : 'Unable to regenerate QR',
-      });
-    }
-  };
-
-  const handleTestSheet = async () => {
-    if (!spreadsheetIdOrUrl.trim()) {
-      setNotice({ type: 'error', text: 'Enter a Google Spreadsheet ID or URL first.' });
-      return;
-    }
-    setNotice(null);
-    try {
-      const res = await apiRequest<{
-        spreadsheetId: string;
-        title: string;
-        url?: string | null;
-        sheets: string[];
-      }>('/integrations/google/validate-spreadsheet', {
-        method: 'POST',
-        body: JSON.stringify({ spreadsheetIdOrUrl, sheetName }),
-      });
-      setNotice({
-        type: 'success',
-        text: `Connected to "${res.title}" — tab "${sheetName || res.sheets[0]}" is ready.`,
-      });
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Unable to access spreadsheet',
       });
     }
   };
@@ -218,7 +233,7 @@ export default function WhatsAppManagementPage() {
           text:
             res.totalChecked === 0
               ? 'All leads are already synced to Google Sheets.'
-              : `Synced ${res.synced} pending lead(s) to Google Sheets.`,
+              : `Synced ${res.synced} lead(s) to Google Sheets.`,
         });
       }
     } catch (err) {
@@ -256,16 +271,18 @@ export default function WhatsAppManagementPage() {
   const stats = statsQuery.data?.stats;
   const leads = leadsQuery.data;
   const isOwner = activeBusiness?.role === 'OWNER';
+  const googleConnected = Boolean(googleStatusQuery.data?.connected);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D4C0A5] pb-4">
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D4C0A5] pb-5">
         <div>
           <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
-            WhatsApp QR Management
+            WhatsApp QR Lead Collection
           </h1>
-          <p className="text-sm text-[#958273] mt-0.5">
-            Capture customer leads via Meta WhatsApp Cloud API webhooks after guests send a prefilled message.
+          <p className="text-sm text-[#958273] mt-1">
+            Guests scan to open WhatsApp directly with a pre-filled message, and Cloud webhooks save leads into Google Sheets.
           </p>
         </div>
         {cfg && (
@@ -277,7 +294,7 @@ export default function WhatsAppManagementPage() {
 
       {notice && (
         <div
-          className={`p-3.5 rounded border text-sm ${
+          className={`p-4 rounded-lg border text-sm font-medium ${
             notice.type === 'success'
               ? 'border-[#47785B]/40 bg-[#47785B]/10 text-[#47785B]'
               : 'border-[#B94A48]/40 bg-[#B94A48]/10 text-[#B94A48]'
@@ -287,376 +304,466 @@ export default function WhatsAppManagementPage() {
         </div>
       )}
 
-      {/* Stats */}
+      {/* 3 Clean KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Total WhatsApp Leads</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Total WhatsApp Leads
+          </p>
           <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
             {stats?.totalLeads ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Today&apos;s Leads</p>
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Today&apos;s Leads
+          </p>
           <p className="text-3xl font-semibold text-[#47785B] mt-2 tabular-nums">
             {stats?.todayLeads ?? '—'}
           </p>
         </Card>
         <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Webhook Security</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <p className="text-xs text-[#958273] uppercase tracking-wider font-medium">
+            Webhook Status
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <Badge tone={cfg?.cloudIntegration.webhookVerifyTokenConfigured ? 'success' : 'warning'}>
-              {cfg?.cloudIntegration.webhookVerifyTokenConfigured ? 'Verify Token Set' : 'Verify Token Missing'}
+              {cfg?.cloudIntegration.webhookVerifyTokenConfigured ? 'Verify Token Ready' : 'Token Missing'}
             </Badge>
             <Badge tone={cfg?.cloudIntegration.appSecretConfigured ? 'success' : 'warning'}>
-              {cfg?.cloudIntegration.appSecretConfigured ? 'Signature Verified' : 'App Secret Missing'}
+              {cfg?.cloudIntegration.appSecretConfigured ? 'App Secret Saved' : 'App Secret Not Set'}
             </Badge>
           </div>
         </Card>
       </div>
 
-      {/* Config + QR Card */}
+      {/* Main 2-Column Setup + QR Preview */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-7 p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-[#E8DCC8] pb-3">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-[#49352A]" />
-              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                WhatsApp Chat &amp; Webhook Settings
-              </h2>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium text-[#34251E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={enabled}
-                disabled={!isOwner}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="accent-[#49352A]"
-              />
-              Enable WhatsApp QR
-            </label>
-          </div>
-
-          <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Input
-                label="Business Name"
-                required
-                disabled={!isOwner}
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-              />
-              <Input
-                label="WhatsApp Business Number (with country code)"
-                placeholder="+919876543210"
-                disabled={!isOwner}
-                value={whatsappNumber}
-                onChange={(e) => setWhatsappNumber(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-[#34251E]">
-                Predefined Customer Message
-              </label>
-              <textarea
-                rows={3}
-                disabled={!isOwner}
-                value={defaultMessage}
-                onChange={(e) => setDefaultMessage(e.target.value)}
-                className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-[#E8DCC8] space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#49352A]" />
-                  <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
-                    Meta WhatsApp Cloud API Credentials (Your Business)
+        <div className="lg:col-span-7 space-y-6">
+          <Card className="p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8DCC8] pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#E8DCC8] text-[#34251E] flex items-center justify-center">
+                  <MessageSquare className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                    Step 1 · WhatsApp Number &amp; Message
+                  </h2>
+                  <p className="text-xs text-[#958273]">
+                    Pre-filled chat opened when a guest scans your QR
                   </p>
                 </div>
-                <span className="text-[11px] text-[#958273]">
-                  Stored encrypted per property
-                </span>
               </div>
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F7F3EC] border border-[#D4C0A5] text-xs font-semibold text-[#34251E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  disabled={!isOwner}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  className="accent-[#49352A]"
+                />
+                Enable WhatsApp QR
+              </label>
+            </div>
 
+            <form onSubmit={handleSave} className="space-y-5">
               <div className="grid sm:grid-cols-2 gap-4">
                 <Input
-                  label="Meta Phone Number ID"
-                  placeholder="e.g. 123456789012345"
-                  hint="Found in Meta App → WhatsApp → API Setup"
+                  label="Business Display Name"
+                  required
                   disabled={!isOwner}
-                  value={phoneNumberId}
-                  onChange={(e) => setPhoneNumberId(e.target.value)}
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
                 />
                 <Input
-                  label="WhatsApp Business Account ID (Optional)"
-                  placeholder="WABA ID"
+                  label="WhatsApp Number (with country code)"
+                  placeholder="+919876543210"
                   disabled={!isOwner}
-                  value={wabaId}
-                  onChange={(e) => setWabaId(e.target.value)}
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
                 />
               </div>
-
-              {cfg?.webhookUrl && (
-                <div className="p-3 rounded border border-[#E8DCC8] bg-[#F7F3EC]/60 space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-[#34251E]">Your Webhook Callback URL: </span>
-                      <code className="text-[#49352A] break-all">{cfg.webhookUrl}</code>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(cfg.webhookUrl);
-                        setCopiedWebhook(true);
-                        setTimeout(() => setCopiedWebhook(false), 1800);
-                      }}
-                    >
-                      {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-[#958273]">
-                    Paste this Callback URL and the Verify Token below into your Meta Developer App → WhatsApp → Configuration, then subscribe to <code>messages</code>.
-                  </p>
-                </div>
-              )}
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-sm font-medium text-[#34251E]">
-                    Webhook Verify Token
-                  </label>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!webhookVerifyToken) return;
-                      await navigator.clipboard.writeText(webhookVerifyToken);
-                      setCopiedToken(true);
-                      setTimeout(() => setCopiedToken(false), 1800);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs text-[#49352A] underline cursor-pointer"
-                  >
-                    {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedToken ? 'Copied' : 'Copy Token'}
-                  </button>
-                </div>
-                <input
-                  type="text"
+                <label className="block text-sm font-medium text-[#34251E]">
+                  Pre-filled Customer Message
+                </label>
+                <textarea
+                  rows={2}
                   disabled={!isOwner}
-                  value={webhookVerifyToken}
-                  onChange={(e) => setWebhookVerifyToken(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-[#49352A]"
+                  value={defaultMessage}
+                  onChange={(e) => setDefaultMessage(e.target.value)}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                 />
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-[#34251E]">
-                      Meta App Secret
-                    </label>
-                    {cfg?.cloudIntegration.appSecretConfigured && (
-                      <Badge tone="success">
-                        Saved{cfg.cloudIntegration.appSecretHint ? ` ••••${cfg.cloudIntegration.appSecretHint}` : ''}
-                      </Badge>
-                    )}
+              {/* Step 2: Google Sheets Auto-Sync */}
+              <div className="pt-4 border-t border-[#E8DCC8] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-[#47785B]" />
+                    <h3 className="text-sm font-semibold text-[#34251E]">
+                      Step 2 · Google Sheets Auto-Sync
+                    </h3>
                   </div>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={!isOwner}
-                    value={appSecret}
-                    onChange={(e) => setAppSecret(e.target.value)}
-                    placeholder={
-                      cfg?.cloudIntegration.appSecretConfigured
-                        ? 'Enter new App Secret to rotate'
-                        : 'Paste Meta App Secret (App Settings → Basic)'
-                    }
-                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-[#34251E]">
-                      Permanent Access Token (Optional)
-                    </label>
-                    {cfg?.cloudIntegration.accessTokenConfigured && (
-                      <Badge tone="success">
-                        Saved{cfg.cloudIntegration.accessTokenHint ? ` ••••${cfg.cloudIntegration.accessTokenHint}` : ''}
-                      </Badge>
-                    )}
-                  </div>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={!isOwner}
-                    value={accessToken}
-                    onChange={(e) => setAccessToken(e.target.value)}
-                    placeholder={
-                      cfg?.cloudIntegration.accessTokenConfigured
-                        ? 'Enter new token to rotate'
-                        : 'Paste System User Token'
-                    }
-                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[#E8DCC8] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
-                  Google Sheets Destination
-                </p>
-                <div className="flex items-center gap-3">
-                  {cfg?.spreadsheetId && (
-                    <a
-                      href={
-                        cfg.spreadsheetUrl ||
-                        `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#47785B] underline"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Open Sheet{cfg.spreadsheetTitle ? ` (${cfg.spreadsheetTitle})` : ''}
-                    </a>
-                  )}
                   <Link to="/integrations" className="text-xs text-[#49352A] underline">
-                    Manage &amp; Test Sheets
+                    Google Account Settings
                   </Link>
                 </div>
-              </div>
-              {googleStatusQuery.data?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
-                <select
-                  value={
-                    (spreadsheetsQuery.data?.spreadsheets ?? []).some(
-                      (s) => s.id === spreadsheetIdOrUrl,
-                    )
-                      ? spreadsheetIdOrUrl
-                      : ''
-                  }
-                  disabled={!isOwner}
-                  onChange={async (e) => {
-                    const id = e.target.value;
-                    setSpreadsheetIdOrUrl(id);
-                    if (!id) {
-                      setSheetTabs([]);
-                      return;
-                    }
-                    try {
-                      const info = await apiRequest<{ sheets: string[] }>(
-                        `/integrations/google/spreadsheets/${id}/tabs`,
-                      );
-                      setSheetTabs(info.sheets);
-                      if (info.sheets[0]) setSheetName(info.sheets[0]);
-                    } catch {
-                      setSheetTabs([]);
-                    }
-                  }}
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-                >
-                  <option value="">Pick from your Google Spreadsheets...</option>
-                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <div className="grid sm:grid-cols-2 gap-3">
-                <Input
-                  label="Spreadsheet ID or URL"
-                  placeholder="Paste Spreadsheet ID or URL"
-                  disabled={!isOwner}
-                  value={spreadsheetIdOrUrl}
-                  onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
-                />
-                {sheetTabs.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-[#34251E]">
-                      Worksheet / Tab Name
-                    </label>
-                    <select
-                      disabled={!isOwner}
-                      value={sheetName}
-                      onChange={(e) => setSheetName(e.target.value)}
-                      className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+
+                {!googleConnected ? (
+                  <div className="p-3.5 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <span className="text-[#49352A]">
+                      Connect your Google account first to create and sync a Google Sheet.
+                    </span>
+                    <Link
+                      to="/integrations"
+                      className="px-3 py-1.5 rounded bg-[#34251E] text-white font-medium"
                     >
-                      {sheetTabs.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                      Connect Google →
+                    </Link>
                   </div>
                 ) : (
-                  <Input
-                    label="Worksheet / Tab Name"
+                  <div className="space-y-3">
+                    {cfg?.spreadsheetId ? (
+                      <div className="p-3.5 rounded-lg border border-[#47785B]/30 bg-[#47785B]/5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-[#47785B] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#34251E] truncate">
+                              Connected: {cfg.spreadsheetTitle || cfg.spreadsheetId}
+                            </p>
+                            <p className="text-[11px] text-[#958273]">
+                              Tab: <span className="font-medium text-[#34251E]">{cfg.sheetName}</span>
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={
+                              cfg.spreadsheetUrl ||
+                              `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/edit`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#47785B]/40 bg-white text-xs font-medium text-[#47785B] hover:bg-[#47785B]/10"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Open Sheet
+                          </a>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleSyncAllUnsynced()}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Sync Now
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#958273]">
+                        Click below to automatically create a ready-to-use Google Sheet for WhatsApp leads.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      {isOwner && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={creatingSheet}
+                          onClick={() => void handleCreateGoogleSheet()}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {creatingSheet ? 'Creating Sheet...' : 'Create New Google Sheet'}
+                        </Button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedSheet((s) => !s)}
+                        className="inline-flex items-center gap-1 text-xs text-[#958273] hover:text-[#34251E] cursor-pointer"
+                      >
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            showAdvancedSheet ? 'rotate-180' : ''
+                          }`}
+                        />
+                        {showAdvancedSheet ? 'Hide existing sheet options' : 'Choose existing QRFlow sheet'}
+                      </button>
+                    </div>
+
+                    {showAdvancedSheet && (
+                      <div className="p-3.5 rounded-lg border border-[#E8DCC8] bg-[#FBF9F5] space-y-3">
+                        {(spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                          <select
+                            value={
+                              (spreadsheetsQuery.data?.spreadsheets ?? []).some(
+                                (s) => s.id === spreadsheetIdOrUrl,
+                              )
+                                ? spreadsheetIdOrUrl
+                                : ''
+                            }
+                            disabled={!isOwner}
+                            onChange={async (e) => {
+                              const id = e.target.value;
+                              setSpreadsheetIdOrUrl(id);
+                              if (!id) {
+                                setSheetTabs([]);
+                                return;
+                              }
+                              try {
+                                const info = await apiRequest<{ sheets: string[] }>(
+                                  `/integrations/google/spreadsheets/${id}/tabs`,
+                                );
+                                setSheetTabs(info.sheets);
+                                if (info.sheets[0]) setSheetName(info.sheets[0]);
+                              } catch {
+                                setSheetTabs([]);
+                              }
+                            }}
+                            className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                          >
+                            <option value="">Pick a QRFlow-created Google Sheet...</option>
+                            {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <Input
+                            label="Spreadsheet ID"
+                            placeholder="Created sheet ID"
+                            disabled={!isOwner}
+                            value={spreadsheetIdOrUrl}
+                            onChange={(e) => setSpreadsheetIdOrUrl(e.target.value)}
+                          />
+                          {sheetTabs.length > 0 ? (
+                            <div className="space-y-1.5">
+                              <label className="block text-sm font-medium text-[#34251E]">
+                                Tab Name
+                              </label>
+                              <select
+                                disabled={!isOwner}
+                                value={sheetName}
+                                onChange={(e) => setSheetName(e.target.value)}
+                                className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
+                              >
+                                {sheetTabs.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : (
+                            <Input
+                              label="Tab Name"
+                              disabled={!isOwner}
+                              value={sheetName}
+                              onChange={(e) => setSheetName(e.target.value)}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Step 3: Meta WhatsApp Cloud API Credentials */}
+              <div className="pt-4 border-t border-[#E8DCC8] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[#49352A]" />
+                    <h3 className="text-sm font-semibold text-[#34251E]">
+                      Step 3 · Meta WhatsApp Cloud Webhook (Your Business)
+                    </h3>
+                  </div>
+                  <span className="text-[11px] text-[#958273]">Encrypted per property</span>
+                </div>
+
+                {cfg?.webhookUrl && (
+                  <div className="p-3.5 rounded-lg border border-[#E8DCC8] bg-[#F7F3EC]/70 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#34251E] block">
+                          Webhook Callback URL (copy into Meta App → WhatsApp → Configuration):
+                        </span>
+                        <code className="text-[#49352A] break-all">{cfg.webhookUrl}</code>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(cfg.webhookUrl);
+                          setCopiedWebhook(true);
+                          setTimeout(() => setCopiedWebhook(false), 1800);
+                        }}
+                      >
+                        {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedWebhook ? 'Copied' : 'Copy'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-sm font-medium text-[#34251E]">
+                      Webhook Verify Token
+                    </label>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!webhookVerifyToken) return;
+                        await navigator.clipboard.writeText(webhookVerifyToken);
+                        setCopiedToken(true);
+                        setTimeout(() => setCopiedToken(false), 1800);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs text-[#49352A] underline cursor-pointer"
+                    >
+                      {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      {copiedToken ? 'Copied' : 'Copy Token'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
                     disabled={!isOwner}
-                    value={sheetName}
-                    onChange={(e) => setSheetName(e.target.value)}
+                    value={webhookVerifyToken}
+                    onChange={(e) => setWebhookVerifyToken(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-[#49352A]"
                   />
-                )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <Input
+                    label="Meta Phone Number ID"
+                    placeholder="e.g. 123456789012345"
+                    disabled={!isOwner}
+                    value={phoneNumberId}
+                    onChange={(e) => setPhoneNumberId(e.target.value)}
+                  />
+                  <Input
+                    label="WABA ID (Optional)"
+                    placeholder="WhatsApp Business Account ID"
+                    disabled={!isOwner}
+                    value={wabaId}
+                    onChange={(e) => setWabaId(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-sm font-medium text-[#34251E]">
+                        Meta App Secret
+                      </label>
+                      {cfg?.cloudIntegration.appSecretConfigured && (
+                        <Badge tone="success">
+                          Saved{cfg.cloudIntegration.appSecretHint ? ` ••••${cfg.cloudIntegration.appSecretHint}` : ''}
+                        </Badge>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      disabled={!isOwner}
+                      value={appSecret}
+                      onChange={(e) => setAppSecret(e.target.value)}
+                      placeholder={
+                        cfg?.cloudIntegration.appSecretConfigured
+                          ? 'Enter new secret to rotate'
+                          : 'From Meta App Settings → Basic'
+                      }
+                      className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-sm font-medium text-[#34251E]">
+                        Access Token (Optional)
+                      </label>
+                      {cfg?.cloudIntegration.accessTokenConfigured && (
+                        <Badge tone="success">
+                          Saved{cfg.cloudIntegration.accessTokenHint ? ` ••••${cfg.cloudIntegration.accessTokenHint}` : ''}
+                        </Badge>
+                      )}
+                    </div>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      disabled={!isOwner}
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      placeholder={
+                        cfg?.cloudIntegration.accessTokenConfigured
+                          ? 'Enter new token to rotate'
+                          : 'System User Permanent Token'
+                      }
+                      className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleTestSheet()}
-                >
-                  Test Connection
-                </Button>
-                {cfg?.spreadsheetId && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void handleSyncAllUnsynced()}
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Sync Pending Leads
+
+              {isOwner && (
+                <div className="pt-2 flex justify-end">
+                  <Button type="submit" disabled={saving}>
+                    {saving ? 'Saving...' : 'Save WhatsApp Settings'}
                   </Button>
-                )}
-              </div>
-            </div>
+                </div>
+              )}
+            </form>
+          </Card>
+        </div>
 
-            {isOwner && (
-              <div className="flex justify-end">
-                <Button type="submit" disabled={saving}>
-                  {saving ? 'Saving...' : 'Save WhatsApp Settings'}
-                </Button>
-              </div>
-            )}
-          </form>
-        </Card>
+        {/* Step 4: Direct WhatsApp QR Card */}
+        <Card className="lg:col-span-5 p-6 space-y-5 text-center sticky top-6">
+          <div>
+            <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+              Step 4 · Direct WhatsApp QR Code
+            </h2>
+            <p className="text-xs text-[#47785B] font-medium mt-0.5">
+              Scanning opens WhatsApp directly with your pre-filled message
+            </p>
+          </div>
 
-        {/* QR Code & Redirect Preview */}
-        <Card className="lg:col-span-5 p-6 space-y-4 text-center">
-          <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-            WhatsApp Lead QR Code
-          </h2>
           {cfg?.pngDataUrl && (
-            <div className="bg-[#F7F3EC] p-4 rounded-lg border border-[#D4C0A5] inline-block">
+            <div className="bg-[#F7F3EC] p-5 rounded-xl border border-[#D4C0A5] inline-block">
               <img src={cfg.pngDataUrl} alt="WhatsApp QR" className="w-48 h-48 mx-auto" />
             </div>
           )}
 
-          <p className="text-xs text-[#958273] break-all">
+          <p className="text-xs text-[#958273] break-all px-2">
             {cfg?.qrTargetUrl || cfg?.waMeUrl || cfg?.publicUrl}
           </p>
-          <p className="text-[11px] text-[#47785B] font-medium">
-            Scanning this QR opens WhatsApp directly with your pre-filled message.
-          </p>
 
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <a
+              href={`${getApiBaseUrl()}/whatsapp/qr/download?format=png`}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download PNG
+            </a>
+
+            <a
+              href={`${getApiBaseUrl()}/whatsapp/qr/download?format=svg`}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download SVG
+            </a>
+
             <Button
               size="sm"
               variant="outline"
@@ -669,54 +776,49 @@ export default function WhatsAppManagementPage() {
               }}
             >
               {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedUrl ? 'Copied' : 'Copy URL'}
+              {copiedUrl ? 'Copied' : 'Copy Link'}
             </Button>
 
-            <a
-              href={`${getApiBaseUrl()}/whatsapp/qr/download?format=png`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download PNG
-            </a>
-
-            <a
-              href={`${getApiBaseUrl()}/whatsapp/qr/download?format=svg`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#D4C0A5] bg-white text-[#34251E] hover:bg-[#F7F3EC]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              SVG
-            </a>
-
-            {isOwner && (
-              <Button size="sm" variant="secondary" onClick={() => void handleRegenerateQr()}>
-                <RefreshCw className="w-3.5 h-3.5" />
-                Regenerate
-              </Button>
-            )}
-
-            {cfg?.waMeUrl && (
+            {cfg?.waMeUrl ? (
               <a
                 href={cfg.waMeUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-[#49352A] text-white hover:bg-[#34251E]"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md bg-[#49352A] text-white hover:bg-[#34251E]"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Preview WhatsApp
               </a>
+            ) : (
+              <Button size="sm" variant="secondary" disabled>
+                Add Number First
+              </Button>
             )}
           </div>
+
+          {isOwner && (
+            <div className="pt-2 border-t border-[#E8DCC8]">
+              <Button size="sm" variant="ghost" onClick={() => void handleRegenerateQr()}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Regenerate QR
+              </Button>
+            </div>
+          )}
         </Card>
       </div>
 
       {/* Leads Table */}
       <Card className="overflow-hidden">
-        <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-            Received WhatsApp Leads
-          </h2>
-          <div className="flex flex-wrap gap-2">
+        <div className="p-5 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+              Received WhatsApp Leads
+            </h2>
+            <p className="text-xs text-[#958273]">
+              Incoming WhatsApp messages captured automatically from Meta webhooks
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-4 h-4 text-[#958273] absolute left-3 top-2.5" />
               <input
@@ -748,40 +850,40 @@ export default function WhatsAppManagementPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
               <tr>
-                <th className="px-4 py-3">Date / Time</th>
-                <th className="px-4 py-3">Customer Name</th>
-                <th className="px-4 py-3">WhatsApp Number / ID</th>
-                <th className="px-4 py-3">Incoming Message</th>
-                <th className="px-4 py-3">Message ID</th>
-                <th className="px-4 py-3">Sheets Sync</th>
+                <th className="px-5 py-3.5">Date / Time</th>
+                <th className="px-5 py-3.5">Customer Name</th>
+                <th className="px-5 py-3.5">WhatsApp Number</th>
+                <th className="px-5 py-3.5">Incoming Message</th>
+                <th className="px-5 py-3.5">Message ID</th>
+                <th className="px-5 py-3.5">Sheets Sync</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8DCC8]">
               {(leads?.items ?? []).length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
-                    No WhatsApp leads recorded yet. Leads appear automatically when a customer sends a message and Meta delivers the webhook event.
+                  <td colSpan={6} className="px-5 py-10 text-center text-[#958273]">
+                    No WhatsApp leads recorded yet. Leads appear automatically once Meta sends incoming message webhooks.
                   </td>
                 </tr>
               ) : (
                 leads?.items.map((lead) => (
                   <tr key={lead.id} className="hover:bg-[#F7F3EC]/50">
-                    <td className="px-4 py-3 text-xs text-[#49352A] whitespace-nowrap">
+                    <td className="px-5 py-3.5 text-xs text-[#49352A] whitespace-nowrap">
                       {new Date(lead.messageTimestamp).toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 font-medium text-[#34251E]">
+                    <td className="px-5 py-3.5 font-medium text-[#34251E]">
                       {lead.customerName}
                     </td>
-                    <td className="px-4 py-3 text-[#49352A] tabular-nums">
+                    <td className="px-5 py-3.5 text-[#49352A] tabular-nums">
                       {lead.phoneNumber || lead.whatsappId}
                     </td>
-                    <td className="px-4 py-3 text-[#302720] max-w-sm truncate">
+                    <td className="px-5 py-3.5 text-[#302720] max-w-sm truncate">
                       {lead.incomingMessage}
                     </td>
-                    <td className="px-4 py-3 text-xs font-mono text-[#958273] max-w-[140px] truncate">
+                    <td className="px-5 py-3.5 text-xs font-mono text-[#958273] max-w-[140px] truncate">
                       {lead.messageId}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           <Badge
@@ -808,7 +910,7 @@ export default function WhatsAppManagementPage() {
                           )}
                         </div>
                         {lead.syncStatus === 'FAILED' && lead.syncError && (
-                          <p className="text-[11px] text-[#B94A48] max-w-[220px] break-words">
+                          <p className="text-[11px] text-[#B94A48] max-w-[240px] break-words">
                             {lead.syncError}
                           </p>
                         )}
@@ -822,7 +924,7 @@ export default function WhatsAppManagementPage() {
         </div>
 
         {leads && leads.pagination.totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-[#E8DCC8] flex items-center justify-between text-xs text-[#958273]">
+          <div className="px-5 py-3.5 border-t border-[#E8DCC8] flex items-center justify-between text-xs text-[#958273]">
             <span>
               Page {leads.pagination.page} of {leads.pagination.totalPages} (
               {leads.pagination.total} total)

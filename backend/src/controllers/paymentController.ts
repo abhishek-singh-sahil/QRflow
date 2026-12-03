@@ -74,6 +74,16 @@ export async function syncUnsynced(req: Request, res: Response) {
   res.json(result);
 }
 
+export async function createSheet(req: Request, res: Response) {
+  const title = typeof req.body?.title === 'string' ? req.body.title : undefined;
+  const result = await paymentService.createPaymentSpreadsheet(
+    req.auth!.businessId,
+    req.auth!.userId,
+    title,
+  );
+  res.status(201).json(result);
+}
+
 export async function getPublicPayment(req: Request, res: Response) {
   const payment = await paymentService.getPublicPaymentPage(
     String(req.params.slug),

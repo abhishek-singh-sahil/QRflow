@@ -24,8 +24,7 @@ import {
 import { recordAudit } from '../services/auditService.js';
 
 export const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/spreadsheets',
-  'https://www.googleapis.com/auth/drive.metadata.readonly',
+  'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/userinfo.email',
 ];
 
@@ -655,32 +654,44 @@ export async function validateModuleSpreadsheetAccess(
   const { oauth2Client } = await getAuthorizedGoogleClient(businessId);
   const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
 
-  const cleanTab = sheetName ? sanitizeText(sheetName) : '';
-  if (cleanTab) {
-    const ensured = await ensureWorksheetTabExists(sheets, spreadsheetId, cleanTab);
+  try {
+    const cleanTab = sheetName ? sanitizeText(sheetName) : '';
+    if (cleanTab) {
+      const ensured = await ensureWorksheetTabExists(sheets, spreadsheetId, cleanTab);
+      return {
+        spreadsheetId,
+        title: ensured.title,
+        url: ensured.tabUrl,
+        sheets: ensured.sheets,
+        sheetReady: true,
+      };
+    }
+
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
+    });
+
+    const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
+
     return {
       spreadsheetId,
-      title: ensured.title,
-      url: ensured.tabUrl,
-      sheets: ensured.sheets,
+      title: meta.data.properties?.title ?? 'Spreadsheet',
+      url: meta.data.spreadsheetUrl ?? null,
+      sheets: existingTabs,
       sheetReady: true,
     };
+  } catch (err: any) {
+    const status = err?.code || err?.response?.status;
+    if (status === 403 || status === 404) {
+      throw Errors.badRequest(
+        "QRFlow doesn't have permission to access that external spreadsheet. Click 'Create New Google Sheet' to create a connected sheet automatically.",
+        undefined,
+        'SHEET_ACCESS_DENIED',
+      );
+    }
+    throw err;
   }
-
-  const meta = await sheets.spreadsheets.get({
-    spreadsheetId,
-    fields: 'properties.title,spreadsheetUrl,sheets.properties.title',
-  });
-
-  const existingTabs = (meta.data.sheets ?? []).map((s) => s.properties?.title ?? '');
-
-  return {
-    spreadsheetId,
-    title: meta.data.properties?.title ?? 'Spreadsheet',
-    url: meta.data.spreadsheetUrl ?? null,
-    sheets: existingTabs,
-    sheetReady: true,
-  };
 }
 
 export async function appendIdempotentModuleRow(

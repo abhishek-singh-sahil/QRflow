@@ -65,6 +65,16 @@ export async function syncUnsynced(req: Request, res: Response) {
   res.json(result);
 }
 
+export async function createSheet(req: Request, res: Response) {
+  const title = typeof req.body?.title === 'string' ? req.body.title : undefined;
+  const result = await whatsappService.createWhatsAppSpreadsheet(
+    req.auth!.businessId,
+    req.auth!.userId,
+    title,
+  );
+  res.status(201).json(result);
+}
+
 export async function getPublicWhatsApp(req: Request, res: Response) {
   const whatsapp = await whatsappService.getPublicWhatsAppRedirect(
     String(req.params.slug),

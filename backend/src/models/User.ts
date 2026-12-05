@@ -9,6 +9,12 @@ export interface IUser extends Document {
   googleId: string | null;
   fullName: string;
   emailVerifiedAt: Date | null;
+  isPlatformAdmin: boolean;
+  modulePermissions: {
+    form: boolean;
+    payment: boolean;
+    whatsapp: boolean;
+  };
   failedLoginAttempts: number;
   lockedUntil: Date | null;
   lastLoginAt: Date | null;
@@ -42,6 +48,12 @@ const UserSchema = new Schema<IUser>(
       maxlength: 100,
     },
     emailVerifiedAt: { type: Date, default: null },
+    isPlatformAdmin: { type: Boolean, default: false, index: true },
+    modulePermissions: {
+      form: { type: Boolean, default: false },
+      payment: { type: Boolean, default: false },
+      whatsapp: { type: Boolean, default: false },
+    },
     failedLoginAttempts: { type: Number, default: 0, min: 0 },
     lockedUntil: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },

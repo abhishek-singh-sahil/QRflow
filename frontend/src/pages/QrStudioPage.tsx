@@ -12,7 +12,7 @@ import {
   Check,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError, resolveApiAssetUrl } from '../services/apiClient';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type { BusinessLocation, QrCodeRecord } from '../types';
 
 interface QrOverviewResponse {
@@ -104,7 +104,7 @@ export default function QrStudioPage() {
   };
 
   if (!data) {
-    return <div className="p-8 text-sm text-[#958273]">Loading QR studio...</div>;
+    return <SkeletonWorkspaceSplit />;
   }
 
   return (

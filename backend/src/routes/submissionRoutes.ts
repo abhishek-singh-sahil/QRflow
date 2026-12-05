@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { AppModule } from '../types/enums.js';
 import { OBJECT_ID_REGEX } from '../models/schemaHelpers.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireModule } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as submissionController from '../controllers/submissionController.js';
@@ -14,7 +15,7 @@ const attachmentParamsSchema = z.object({
 });
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireModule(AppModule.FORM));
 
 router.get('/', validate({ query: listSubmissionsQuerySchema }), asyncHandler(submissionController.listSubmissions));
 router.get('/export', asyncHandler(submissionController.exportCsv));

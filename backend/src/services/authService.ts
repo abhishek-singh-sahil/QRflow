@@ -74,6 +74,31 @@ async function createUniqueSlug(businessName: string): Promise<string> {
   return `${base}-${generateRandomToken(4).toLowerCase()}`;
 }
 
+function formatUserPayload(user: {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerifiedAt: Date | null;
+  isPlatformAdmin?: boolean;
+  modulePermissions?: { form?: boolean; payment?: boolean; whatsapp?: boolean };
+}) {
+  const isPlatformAdmin = Boolean(user.isPlatformAdmin);
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    isPlatformAdmin,
+    modulePermissions: isPlatformAdmin
+      ? { form: true, payment: true, whatsapp: true }
+      : {
+          form: Boolean(user.modulePermissions?.form),
+          payment: Boolean(user.modulePermissions?.payment),
+          whatsapp: Boolean(user.modulePermissions?.whatsapp),
+        },
+  };
+}
+
 export async function registerOwner(input: {
   fullName: string;
   email: string;
@@ -184,12 +209,7 @@ export async function registerOwner(input: {
   );
 
   return {
-    user: {
-      id: result.user.id,
-      email: result.user.email,
-      fullName: result.user.fullName,
-      emailVerified: Boolean(result.user.emailVerifiedAt),
-    },
+    user: formatUserPayload(result.user),
     activeBusiness: {
       id: result.business.id,
       name: result.business.name,
@@ -325,12 +345,7 @@ export async function loginUser(input: {
   const accessToken = signAccessToken(user.id, sessionDoc.id, primaryBiz.id);
 
   return {
-    user: {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      emailVerified: Boolean(user.emailVerifiedAt),
-    },
+    user: formatUserPayload(user),
     activeBusiness: {
       id: primaryBiz.id,
       name: primaryBiz.name,
@@ -595,7 +610,7 @@ export async function verifyEmailWithToken(rawToken: string, ipAddress?: string)
 
 export async function getCurrentUserProfile(userId: string, activeBusinessId: string) {
   const user = await User.findById(parseObjectId(userId, 'userId')).select(
-    'email fullName emailVerifiedAt createdAt',
+    'email fullName emailVerifiedAt isPlatformAdmin modulePermissions createdAt',
   );
   if (!user) throw Errors.notFound('User not found');
 
@@ -612,12 +627,7 @@ export async function getCurrentUserProfile(userId: string, activeBusinessId: st
   const activeBiz = active.businessId as any;
 
   return {
-    user: {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      emailVerified: Boolean(user.emailVerifiedAt),
-    },
+    user: formatUserPayload(user),
     activeBusiness: {
       id: activeBiz.id,
       name: activeBiz.name,
@@ -1180,12 +1190,7 @@ export async function exchangeGoogleAuthCode(params: {
   const accessToken = signAccessToken(user.id, sessionDoc.id, business.id);
 
   return {
-    user: {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      emailVerified: Boolean(user.emailVerifiedAt),
-    },
+    user: formatUserPayload(user),
     activeBusiness: activeEntry,
     businesses,
     tokens: {

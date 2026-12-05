@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { MessageSquare, ExternalLink } from 'lucide-react';
 import { getApiBaseUrl, resolveApiAssetUrl } from '../services/apiClient';
+import { Skeleton } from '../components/ui';
 
 interface PublicWhatsAppPayload {
   publicSlug: string;
@@ -59,7 +60,13 @@ export default function PublicWhatsAppPage() {
   if (!data) {
     return (
       <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center p-6">
-        <p className="text-sm text-[#958273]">Opening WhatsApp...</p>
+        <div className="w-full max-w-md bg-white border border-[#D4C0A5] rounded-xl p-6 space-y-4">
+          <Skeleton className="h-12 w-12 rounded-full mx-auto" />
+          <Skeleton className="h-6 w-48 mx-auto" />
+          <Skeleton className="h-4 w-64 mx-auto" />
+          <Skeleton className="h-20 w-full rounded-lg" />
+          <Skeleton className="h-11 w-full rounded" />
+        </div>
       </div>
     );
   }

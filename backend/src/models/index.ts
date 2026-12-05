@@ -16,4 +16,5 @@ export { PaymentConfig } from './PaymentConfig.js';
 export { PaymentSubmission } from './PaymentSubmission.js';
 export { WhatsAppConfig } from './WhatsAppConfig.js';
 export { WhatsAppLead } from './WhatsAppLead.js';
+export { ModuleAccessRequest } from './ModuleAccessRequest.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

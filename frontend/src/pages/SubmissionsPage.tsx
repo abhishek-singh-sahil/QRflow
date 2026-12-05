@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
-import { Button, Card, Badge } from '../components/ui';
+import { Button, Card, Badge, SkeletonTable } from '../components/ui';
 import type { FormRecord, SubmissionRecord } from '../types';
 
 interface SubmissionsResponse {
@@ -34,6 +34,7 @@ export default function SubmissionsPage() {
   const [sort, setSort] = useState<'desc' | 'asc'>('desc');
   const [selected, setSelected] = useState<SubmissionRecord | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const formsQuery = useQuery({
     queryKey: ['forms'],
@@ -57,6 +58,7 @@ export default function SubmissionsPage() {
 
   const handleRetrySync = async (submissionId: string) => {
     setFeedback('');
+    setBusyId(submissionId);
     try {
       const res = await apiRequest<{ synced: boolean }>(`/submissions/${submissionId}/retry-sync`, {
         method: 'POST',
@@ -69,14 +71,25 @@ export default function SubmissionsPage() {
       await queryClient.invalidateQueries({ queryKey: ['submissions'] });
     } catch (err) {
       setFeedback(err instanceof ApiError ? err.message : 'Retry failed');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleArchive = async (submissionId: string) => {
-    await apiRequest(`/submissions/${submissionId}/archive`, { method: 'POST' });
-    setSelected(null);
-    await queryClient.invalidateQueries({ queryKey: ['submissions'] });
+    setBusyId(submissionId);
+    try {
+      await apiRequest(`/submissions/${submissionId}/archive`, { method: 'POST' });
+      setSelected(null);
+      await queryClient.invalidateQueries({ queryKey: ['submissions'] });
+    } finally {
+      setBusyId(null);
+    }
   };
+
+  if (submissionsQuery.isLoading) {
+    return <SkeletonTable rows={6} />;
+  }
 
   const data = submissionsQuery.data;
   const items = data?.items ?? [];

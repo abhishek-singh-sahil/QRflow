@@ -73,11 +73,60 @@ export interface BusinessSummary {
   role: MembershipRole;
 }
 
+export type ModuleKey = 'form' | 'payment' | 'whatsapp';
+
+export interface ModulePermissions {
+  form: boolean;
+  payment: boolean;
+  whatsapp: boolean;
+}
+
+export type AccessRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ModuleAccessRequestRecord {
+  id: string;
+  module: ModuleKey;
+  status: AccessRequestStatus;
+  note?: string | null;
+  adminNote?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  user?: { id: string; email: string; fullName: string } | null;
+  business?: { id: string; name: string; category: string } | null;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  emailVerified: boolean;
+  isPlatformAdmin: boolean;
+  modulePermissions: ModulePermissions;
+  businesses: Array<{ id: string; name: string; category: string; role: string }>;
+  lastLoginAt?: string | null;
+  createdAt: string;
+}
+
+export interface AdminOverviewResponse {
+  stats: {
+    totalUsers: number;
+    pendingRequests: number;
+    formEnabledUsers: number;
+    paymentEnabledUsers: number;
+    whatsappEnabledUsers: number;
+  };
+  pendingRequests: ModuleAccessRequestRecord[];
+  recentRequests: ModuleAccessRequestRecord[];
+  users: AdminUserRecord[];
+}
+
 export interface UserProfile {
   id: string;
   email: string;
   fullName: string;
   emailVerified: boolean;
+  isPlatformAdmin?: boolean;
+  modulePermissions?: ModulePermissions;
 }
 
 export interface FormRecord {

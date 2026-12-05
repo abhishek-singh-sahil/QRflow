@@ -1,12 +1,13 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { apiRequest, setActiveBusinessHeader } from '../services/apiClient';
-import type { BusinessSummary, UserProfile } from '../types';
+import type { BusinessSummary, ModuleKey, UserProfile } from '../types';
 
 interface AuthContextValue {
   user: UserProfile | null;
   activeBusiness: BusinessSummary | null;
   businesses: BusinessSummary[];
   loading: boolean;
+  hasModuleAccess: (module: ModuleKey) => boolean;
   refreshProfile: () => Promise<void>;
   setSessionData: (data: {
     user: UserProfile;
@@ -103,6 +104,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const hasModuleAccess = useCallback(
+    (module: ModuleKey) => {
+      if (!user) return false;
+      if (user.isPlatformAdmin) return true;
+      return Boolean(user.modulePermissions?.[module]);
+    },
+    [user],
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -110,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         activeBusiness,
         businesses,
         loading,
+        hasModuleAccess,
         refreshProfile,
         setSessionData,
         switchBusiness,

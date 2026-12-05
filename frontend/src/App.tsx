@@ -3,9 +3,11 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { DashboardLayout } from './layouts/DashboardLayout';
+import { SkeletonDashboard } from './components/ui';
 import PublicFormPage from './pages/PublicFormPage';
 import PublicPaymentPage from './pages/PublicPaymentPage';
 import PublicWhatsAppPage from './pages/PublicWhatsAppPage';
+import type { ModuleKey } from './types';
 
 // Lazy-load admin & auth bundles so PublicFormPage stays lightweight on mobile networks
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -25,6 +27,7 @@ const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
 const PaymentManagementPage = lazy(() => import('./pages/PaymentManagementPage'));
 const WhatsAppManagementPage = lazy(() => import('./pages/WhatsAppManagementPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,14 +38,18 @@ const queryClient = new QueryClient({
   },
 });
 
+function PageFallback() {
+  return (
+    <div className="min-h-screen bg-[#F7F3EC] p-6 sm:p-10 max-w-7xl mx-auto">
+      <SkeletonDashboard />
+    </div>
+  );
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center text-sm text-[#958273]">
-        Restoring workspace...
-      </div>
-    );
+    return <PageFallback />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -50,12 +57,32 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function PageFallback() {
-  return (
-    <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center text-sm text-[#958273]">
-      Loading...
-    </div>
-  );
+function ModuleRoute({
+  module,
+  children,
+}: {
+  module: ModuleKey;
+  children: React.ReactNode;
+}) {
+  const { hasModuleAccess, loading } = useAuth();
+  if (loading) {
+    return <SkeletonDashboard />;
+  }
+  if (!hasModuleAccess(module)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return <SkeletonDashboard />;
+  }
+  if (!user?.isPlatformAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
 }
 
 export default function App() {
@@ -91,14 +118,71 @@ export default function App() {
                 }
               >
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/forms" element={<FormsListPage />} />
-                <Route path="/forms/:id/builder" element={<FormBuilderPage />} />
-                <Route path="/forms/:id/qr" element={<QrStudioPage />} />
-                <Route path="/locations" element={<LocationsPage />} />
-                <Route path="/submissions" element={<SubmissionsPage />} />
-                <Route path="/payments" element={<PaymentManagementPage />} />
-                <Route path="/whatsapp" element={<WhatsAppManagementPage />} />
+                <Route
+                  path="/forms"
+                  element={
+                    <ModuleRoute module="form">
+                      <FormsListPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/forms/:id/builder"
+                  element={
+                    <ModuleRoute module="form">
+                      <FormBuilderPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/forms/:id/qr"
+                  element={
+                    <ModuleRoute module="form">
+                      <QrStudioPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/locations"
+                  element={
+                    <ModuleRoute module="form">
+                      <LocationsPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/submissions"
+                  element={
+                    <ModuleRoute module="form">
+                      <SubmissionsPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/payments"
+                  element={
+                    <ModuleRoute module="payment">
+                      <PaymentManagementPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/whatsapp"
+                  element={
+                    <ModuleRoute module="whatsapp">
+                      <WhatsAppManagementPage />
+                    </ModuleRoute>
+                  }
+                />
                 <Route path="/integrations" element={<IntegrationsPage />} />
+                <Route
+                  path="/admin"
+                  element={
+                    <AdminRoute>
+                      <AdminPage />
+                    </AdminRoute>
+                  }
+                />
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />

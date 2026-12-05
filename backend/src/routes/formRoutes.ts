@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MembershipRole } from '../types/enums.js';
+import { AppModule, MembershipRole } from '../types/enums.js';
 import { OBJECT_ID_REGEX } from '../models/schemaHelpers.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireModule, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as formController from '../controllers/formController.js';
@@ -36,7 +36,7 @@ const qrParamsSchema = z.object({
 });
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireModule(AppModule.FORM));
 
 router.get('/', validate({ query: listFormsQuerySchema }), asyncHandler(formController.listForms));
 router.post('/', validate({ body: createFormSchema }), asyncHandler(formController.createForm));

@@ -31,7 +31,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import { FIELD_CATALOG, createNewField } from '../features/formBuilder/fieldCatalog';
 import { FormFieldRenderer } from '../features/publicForm/FormFieldRenderer';
 import type { FormField, FormRecord } from '../types';
@@ -304,7 +304,7 @@ export default function FormBuilderPage() {
   };
 
   if (!form) {
-    return <div className="p-8 text-sm text-[#958273]">Loading form workspace...</div>;
+    return <SkeletonWorkspaceSplit />;
   }
 
   return (

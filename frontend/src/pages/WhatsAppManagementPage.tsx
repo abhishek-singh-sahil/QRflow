@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type {
   WhatsAppConfigRecord,
   WhatsAppLeadRecord,
@@ -266,6 +266,14 @@ export default function WhatsAppManagementPage() {
       });
     }
   };
+
+  if (configQuery.isLoading) {
+    return <SkeletonWorkspaceSplit />;
+  }
+
+  if (configQuery.isLoading) {
+    return <SkeletonWorkspaceSplit />;
+  }
 
   const cfg = configQuery.data?.config;
   const stats = statsQuery.data?.stats;

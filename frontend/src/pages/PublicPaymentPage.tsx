@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { IndianRupee, ShieldCheck, ExternalLink, CheckCircle2 } from 'lucide-react';
 import { getApiBaseUrl, resolveApiAssetUrl } from '../services/apiClient';
+import { Skeleton } from '../components/ui';
 
 interface PublicPaymentPayload {
   publicSlug: string;
@@ -126,7 +127,14 @@ export default function PublicPaymentPage() {
   if (!config) {
     return (
       <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center p-6">
-        <p className="text-sm text-[#958273]">Loading payment details...</p>
+        <div className="w-full max-w-md bg-white border border-[#D4C0A5] rounded-xl p-6 space-y-4">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-64" />
+          <Skeleton className="h-14 w-full rounded" />
+          <Skeleton className="h-11 w-full rounded" />
+          <Skeleton className="h-11 w-full rounded" />
+          <Skeleton className="h-11 w-full rounded" />
+        </div>
       </div>
     );
   }

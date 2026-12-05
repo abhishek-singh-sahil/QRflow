@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type { FormRecord, PaymentConfigRecord, WhatsAppConfigRecord } from '../types';
 
 interface GoogleStatusResponse {
@@ -462,6 +462,10 @@ export default function IntegrationsPage() {
       });
     }
   };
+
+  if (googleStatusQuery.isLoading) {
+    return <SkeletonWorkspaceSplit />;
+  }
 
   const gStatus = googleStatusQuery.data;
   const forms = formsQuery.data?.forms ?? [];

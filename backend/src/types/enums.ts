@@ -76,3 +76,15 @@ export enum PaymentStatus {
   PAID = 'PAID',
   NOT_PAID = 'NOT_PAID',
 }
+
+export enum AppModule {
+  FORM = 'form',
+  PAYMENT = 'payment',
+  WHATSAPP = 'whatsapp',
+}
+
+export enum AccessRequestStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+}

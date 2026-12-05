@@ -2,7 +2,8 @@ import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { Errors } from '../utils/errors.js';
-import { MembershipRole } from '../types/enums.js';
+import { AppModule, MembershipRole } from '../types/enums.js';
+import type { ModulePermissions } from '../types/express.d.ts';
 import {
   Business,
   BusinessMembership,
@@ -60,7 +61,9 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       return next(Errors.unauthorized('Session is no longer active'));
     }
 
-    const user = await User.findById(userObjectId).select('email fullName');
+    const user = await User.findById(userObjectId).select(
+      'email fullName isPlatformAdmin modulePermissions',
+    );
     if (!user) {
       return next(Errors.unauthorized('User account not found'));
     }
@@ -90,6 +93,15 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       return next(Errors.forbidden('No access to the selected business'));
     }
 
+    const isPlatformAdmin = Boolean(user.isPlatformAdmin);
+    const modulePermissions: ModulePermissions = isPlatformAdmin
+      ? { form: true, payment: true, whatsapp: true }
+      : {
+          form: Boolean(user.modulePermissions?.form),
+          payment: Boolean(user.modulePermissions?.payment),
+          whatsapp: Boolean(user.modulePermissions?.whatsapp),
+        };
+
     req.auth = {
       userId: user.id,
       sessionId: session.id,
@@ -97,6 +109,8 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       fullName: user.fullName,
       businessId: business.id,
       role: membership.role,
+      isPlatformAdmin,
+      modulePermissions,
     };
 
     next();
@@ -115,4 +129,30 @@ export function requireRole(...roles: MembershipRole[]) {
     }
     next();
   };
+}
+
+export function requireModule(module: AppModule) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.auth) {
+      return next(Errors.unauthorized());
+    }
+    if (req.auth.isPlatformAdmin || req.auth.modulePermissions[module]) {
+      return next();
+    }
+    return next(
+      Errors.forbidden(
+        `Access to the ${module} module is locked. Request access from your Overview dashboard.`,
+      ),
+    );
+  };
+}
+
+export function requirePlatformAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (!req.auth) {
+    return next(Errors.unauthorized());
+  }
+  if (!req.auth.isPlatformAdmin) {
+    return next(Errors.forbidden('Owner admin access is required'));
+  }
+  next();
 }

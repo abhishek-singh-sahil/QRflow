@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { MembershipRole } from '../types/enums.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { AppModule, MembershipRole } from '../types/enums.js';
+import { requireAuth, requireModule, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { idParamSchema } from '../validators/formValidators.js';
@@ -12,7 +12,7 @@ import {
 import * as paymentController from '../controllers/paymentController.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireModule(AppModule.PAYMENT));
 
 router.get('/config', asyncHandler(paymentController.getConfig));
 router.put('/config', requireRole(MembershipRole.OWNER), validate({ body: updatePaymentConfigSchema }), asyncHandler(paymentController.updateConfig));

@@ -10,10 +10,11 @@ import {
   ExternalLink,
   Power,
   Trash2,
+  Loader2,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonCardsGrid } from '../components/ui';
 import type { FormRecord } from '../types';
 
 const TEMPLATES = [
@@ -35,6 +36,7 @@ export default function FormsListPage() {
   const [description, setDescription] = useState('');
   const [template, setTemplate] = useState<string>('RESTAURANT_FEEDBACK');
   const [creating, setCreating] = useState(false);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -72,10 +74,19 @@ export default function FormsListPage() {
     }
   };
 
-  const runAction = async (path: string, method = 'POST') => {
-    await apiRequest(path, { method });
-    await queryClient.invalidateQueries({ queryKey: ['forms'] });
+  const runAction = async (key: string, path: string, method = 'POST') => {
+    setBusyActionKey(key);
+    try {
+      await apiRequest(path, { method });
+      await queryClient.invalidateQueries({ queryKey: ['forms'] });
+    } finally {
+      setBusyActionKey(null);
+    }
   };
+
+  if (formsQuery.isLoading) {
+    return <SkeletonCardsGrid count={4} />;
+  }
 
   const forms = formsQuery.data?.forms ?? [];
 
@@ -161,8 +172,8 @@ export default function FormsListPage() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button type="submit" disabled={creating}>
-                {creating ? 'Creating...' : 'Create & Open Builder'}
+              <Button type="submit" loading={creating} loadingText="Creating...">
+                Create &amp; Open Builder
               </Button>
             </div>
           </form>
@@ -253,44 +264,65 @@ export default function FormsListPage() {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    disabled={busyActionKey !== null}
                     title={form.status === 'PUBLISHED' ? 'Deactivate' : 'Publish'}
                     onClick={() =>
                       void runAction(
+                        `${form.id}:toggle`,
                         `/forms/${form.id}/${form.status === 'PUBLISHED' ? 'deactivate' : 'publish'}`,
                       )
                     }
-                    className="p-2 rounded text-[#49352A] hover:bg-[#F7F3EC] cursor-pointer"
+                    className="p-2 rounded text-[#49352A] hover:bg-[#F7F3EC] cursor-pointer disabled:opacity-50"
                   >
-                    <Power className="w-4 h-4" />
+                    {busyActionKey === `${form.id}:toggle` ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Power className="w-4 h-4" />
+                    )}
                   </button>
                   <button
                     type="button"
+                    disabled={busyActionKey !== null}
                     title="Duplicate form"
-                    onClick={() => void runAction(`/forms/${form.id}/duplicate`)}
-                    className="p-2 rounded text-[#49352A] hover:bg-[#F7F3EC] cursor-pointer"
+                    onClick={() => void runAction(`${form.id}:dup`, `/forms/${form.id}/duplicate`)}
+                    className="p-2 rounded text-[#49352A] hover:bg-[#F7F3EC] cursor-pointer disabled:opacity-50"
                   >
-                    <Copy className="w-4 h-4" />
+                    {busyActionKey === `${form.id}:dup` ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
                   </button>
                   <button
                     type="button"
+                    disabled={busyActionKey !== null}
                     title="Archive form"
-                    onClick={() => void runAction(`/forms/${form.id}/archive`)}
-                    className="p-2 rounded text-[#958273] hover:text-[#B94A48] hover:bg-[#F7F3EC] cursor-pointer"
+                    onClick={() => void runAction(`${form.id}:arch`, `/forms/${form.id}/archive`)}
+                    className="p-2 rounded text-[#958273] hover:text-[#B94A48] hover:bg-[#F7F3EC] cursor-pointer disabled:opacity-50"
                   >
-                    <Archive className="w-4 h-4" />
+                    {busyActionKey === `${form.id}:arch` ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Archive className="w-4 h-4" />
+                    )}
                   </button>
                   {activeBusiness?.role === 'OWNER' && (
                     <button
                       type="button"
+                      disabled={busyActionKey !== null}
                       title="Delete form"
                       onClick={() => {
                         if (window.confirm('Permanently delete this form and its submissions?')) {
-                          void runAction(`/forms/${form.id}`, 'DELETE');
+                          void runAction(`${form.id}:del`, `/forms/${form.id}`, 'DELETE');
                         }
                       }}
-                      className="p-2 rounded text-[#958273] hover:text-[#B94A48] hover:bg-[#F7F3EC] cursor-pointer"
+                      className="p-2 rounded text-[#958273] hover:text-[#B94A48] hover:bg-[#F7F3EC] cursor-pointer disabled:opacity-50"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {busyActionKey === `${form.id}:del` ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </button>
                   )}
                 </div>

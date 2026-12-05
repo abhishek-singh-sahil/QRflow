@@ -22,6 +22,8 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import whatsappRoutes from './routes/whatsappRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
+import accessRoutes from './routes/accessRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -152,6 +154,8 @@ export function createApp() {
   app.use('/api/payments', paymentRoutes);
   app.use('/api/whatsapp', whatsappRoutes);
   app.use('/api/webhooks', webhookRoutes);
+  app.use('/api/access', accessRoutes);
+  app.use('/api/admin', adminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

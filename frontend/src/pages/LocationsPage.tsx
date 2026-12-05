@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, MapPin, Layers } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
-import { Button, Card, Input, Badge } from '../components/ui';
+import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type { BusinessLocation, FormRecord, LocationType } from '../types';
 
 export default function LocationsPage() {
@@ -21,6 +21,8 @@ export default function LocationsPage() {
 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [creatingSingle, setCreatingSingle] = useState(false);
+  const [creatingBatch, setCreatingBatch] = useState(false);
 
   const locationsQuery = useQuery({
     queryKey: ['locations'],
@@ -36,6 +38,7 @@ export default function LocationsPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    setCreatingSingle(true);
     try {
       await apiRequest('/locations', {
         method: 'POST',
@@ -53,6 +56,8 @@ export default function LocationsPage() {
       await queryClient.invalidateQueries({ queryKey: ['locations'] });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create location');
+    } finally {
+      setCreatingSingle(false);
     }
   };
 
@@ -60,6 +65,7 @@ export default function LocationsPage() {
     e.preventDefault();
     setError('');
     setMessage('');
+    setCreatingBatch(true);
     try {
       const res = await apiRequest<{ locations: BusinessLocation[] }>('/locations/batch', {
         method: 'POST',
@@ -76,6 +82,8 @@ export default function LocationsPage() {
       await queryClient.invalidateQueries({ queryKey: ['locations'] });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Batch generation failed');
+    } finally {
+      setCreatingBatch(false);
     }
   };
 
@@ -83,6 +91,10 @@ export default function LocationsPage() {
     await apiRequest(`/locations/${locId}`, { method: 'DELETE' });
     await queryClient.invalidateQueries({ queryKey: ['locations'] });
   };
+
+  if (locationsQuery.isLoading) {
+    return <SkeletonWorkspaceSplit />;
+  }
 
   const locations = locationsQuery.data?.locations ?? [];
   const forms = formsQuery.data?.forms ?? [];
@@ -155,7 +167,7 @@ export default function LocationsPage() {
                 onChange={(e) => setBranchName(e.target.value)}
               />
             </div>
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" loading={creatingSingle} loadingText="Adding...">
               <Plus className="w-4 h-4" />
               Add Location
             </Button>
@@ -223,7 +235,7 @@ export default function LocationsPage() {
                 </select>
               </div>
             </div>
-            <Button type="submit" size="sm" variant="secondary">
+            <Button type="submit" size="sm" variant="secondary" loading={creatingBatch} loadingText="Generating...">
               Generate Batch
             </Button>
           </form>

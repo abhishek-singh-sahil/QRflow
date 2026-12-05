@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { getApiBaseUrl, resolveApiAssetUrl } from '../services/apiClient';
+import { Skeleton } from '../components/ui';
 import { FormFieldRenderer } from '../features/publicForm/FormFieldRenderer';
 import type { FormField } from '../types';
 
@@ -199,7 +200,14 @@ export default function PublicFormPage() {
   if (!form) {
     return (
       <div className="min-h-screen bg-[#F7F3EC] flex items-center justify-center p-6">
-        <p className="text-sm text-[#958273]">Loading form...</p>
+        <div className="w-full max-w-lg bg-white border border-[#D4C0A5] rounded-xl p-6 space-y-4">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+          <Skeleton className="h-11 w-full rounded" />
+          <Skeleton className="h-11 w-full rounded" />
+          <Skeleton className="h-24 w-full rounded" />
+          <Skeleton className="h-11 w-full rounded" />
+        </div>
       </div>
     );
   }

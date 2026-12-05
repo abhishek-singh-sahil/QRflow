@@ -39,7 +39,7 @@ export function Button({
       {...props}
     >
       {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-      <span>{loading && loadingText ? loadingText : children}</span>
+      {loading && loadingText ? <span>{loadingText}</span> : children}
     </button>
   );
 }

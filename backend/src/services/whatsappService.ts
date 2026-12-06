@@ -8,6 +8,7 @@ import { sanitizeText } from '../utils/sanitize.js';
 import { SyncStatus } from '../types/enums.js';
 import {
   Business,
+  PaymentConfig,
   WhatsAppConfig,
   WhatsAppLead,
   parseObjectId,
@@ -147,6 +148,10 @@ export async function updateWhatsAppConfig(
     businessName?: string;
     whatsappNumber?: string;
     defaultMessage?: string;
+    autoReplyEnabled?: boolean;
+    autoReplyMessage?: string;
+    autoReplyButtonText?: string;
+    autoReplyCustomUrl?: string | null;
     webhookVerifyToken?: string;
     phoneNumberId?: string | null;
     wabaId?: string | null;
@@ -176,6 +181,16 @@ export async function updateWhatsAppConfig(
   if (input.businessName !== undefined) config.businessName = sanitizeText(input.businessName);
   if (input.whatsappNumber !== undefined) config.whatsappNumber = input.whatsappNumber.trim();
   if (input.defaultMessage !== undefined) config.defaultMessage = sanitizeText(input.defaultMessage);
+  if (input.autoReplyEnabled !== undefined) config.autoReplyEnabled = input.autoReplyEnabled;
+  if (input.autoReplyMessage !== undefined) {
+    config.autoReplyMessage = sanitizeText(input.autoReplyMessage);
+  }
+  if (input.autoReplyButtonText !== undefined) {
+    config.autoReplyButtonText = sanitizeText(input.autoReplyButtonText).slice(0, 20) || 'Pay Now';
+  }
+  if (input.autoReplyCustomUrl !== undefined) {
+    config.autoReplyCustomUrl = input.autoReplyCustomUrl ? input.autoReplyCustomUrl.trim() : null;
+  }
   if (input.webhookVerifyToken !== undefined) {
     config.webhookVerifyToken = sanitizeText(input.webhookVerifyToken);
   }
@@ -519,6 +534,116 @@ function extractIncomingText(msg: Record<string, any>): string {
   return `[${String(msg.type || 'message')} received]`;
 }
 
+function appendCustomerPrefill(rawUrl: string, customerName: string, formattedPhone: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (customerName && customerName !== 'Unknown' && !parsed.searchParams.has('name')) {
+      parsed.searchParams.set('name', customerName);
+    }
+    if (formattedPhone && !parsed.searchParams.has('phone')) {
+      parsed.searchParams.set('phone', formattedPhone);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+async function sendWhatsAppAutoReply(params: {
+  config: any;
+  toWaId: string;
+  customerName: string;
+  formattedPhone: string;
+}) {
+  const { config, toWaId, customerName, formattedPhone } = params;
+  if (!config.autoReplyEnabled) return;
+
+  const phoneNumberId = config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = config.encryptedAccessToken
+    ? decryptSecret(config.encryptedAccessToken)
+    : env.WHATSAPP_ACCESS_TOKEN;
+
+  if (!phoneNumberId || !accessToken) {
+    logger.warn(
+      { businessId: String(config.businessId) },
+      'WhatsApp auto-reply skipped: missing Phone Number ID or Access Token',
+    );
+    return;
+  }
+
+  let targetUrl = config.autoReplyCustomUrl ? String(config.autoReplyCustomUrl).trim() : '';
+  if (!targetUrl) {
+    const payConfig = await PaymentConfig.findOne({ businessId: config.businessId }).select(
+      'publicSlug qrToken enabled',
+    );
+    if (payConfig?.publicSlug) {
+      const basePayUrl = `${env.APP_URL}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
+      const urlObj = new URL(basePayUrl);
+      if (payConfig.qrToken) {
+        urlObj.searchParams.set('t', payConfig.qrToken);
+      }
+      targetUrl = urlObj.toString();
+    }
+  }
+
+  if (targetUrl) {
+    targetUrl = appendCustomerPrefill(targetUrl, customerName, formattedPhone);
+  }
+
+  const bodyText =
+    (config.autoReplyMessage && String(config.autoReplyMessage).trim()) ||
+    'Thank you for messaging us! Tap Pay Now below to complete your payment.';
+  const buttonText =
+    (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
+    'Pay Now';
+
+  const messagePayload = targetUrl
+    ? {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: toWaId,
+        type: 'interactive',
+        interactive: {
+          type: 'cta_url',
+          body: { text: bodyText },
+          action: {
+            name: 'cta_url',
+            parameters: {
+              display_text: buttonText,
+              url: targetUrl,
+            },
+          },
+        },
+      }
+    : {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: toWaId,
+        type: 'text',
+        text: { body: bodyText },
+      };
+
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(messagePayload),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      logger.warn(
+        { status: res.status, errBody, businessId: String(config.businessId) },
+        'WhatsApp auto-reply Meta Graph API returned non-OK status',
+      );
+    }
+  } catch (err) {
+    logger.warn({ err, businessId: String(config.businessId) }, 'WhatsApp auto-reply failed');
+  }
+}
+
 export async function processWhatsAppWebhookPayload(
   payload: Record<string, any>,
   options?: { scopedConfig?: any | null },
@@ -617,6 +742,12 @@ export async function processWhatsAppWebhookPayload(
           });
 
           await syncWhatsAppLeadToSheet(lead.id, config, timezone);
+          await sendWhatsAppAutoReply({
+            config,
+            toWaId: fromId,
+            customerName,
+            formattedPhone,
+          });
           processed++;
         } catch (err: any) {
           if (err?.code === 11000) {

@@ -10,6 +10,10 @@ export interface IWhatsAppConfig extends Document {
   businessName: string;
   whatsappNumber: string;
   defaultMessage: string;
+  autoReplyEnabled: boolean;
+  autoReplyMessage: string;
+  autoReplyButtonText: string;
+  autoReplyCustomUrl: string | null;
   qrToken: string;
   webhookVerifyToken: string | null;
   phoneNumberId: string | null;
@@ -40,6 +44,20 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       trim: true,
       maxlength: 1000,
     },
+    autoReplyEnabled: { type: Boolean, default: false },
+    autoReplyMessage: {
+      type: String,
+      default: 'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+      trim: true,
+      maxlength: 1000,
+    },
+    autoReplyButtonText: {
+      type: String,
+      default: 'Pay Now',
+      trim: true,
+      maxlength: 20,
+    },
+    autoReplyCustomUrl: { type: String, default: null, trim: true, maxlength: 500 },
     qrToken: { type: String, required: true, trim: true },
     webhookVerifyToken: { type: String, default: null, trim: true, maxlength: 128 },
     phoneNumberId: { type: String, default: null, trim: true },

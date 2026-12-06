@@ -146,6 +146,7 @@ export async function updatePaymentConfig(
     upiId?: string;
     upiPayeeName?: string;
     entryFeeAmount?: number;
+    allowCustomAmount?: boolean;
     pageHeading?: string;
     pageDescription?: string;
     spreadsheetIdOrUrl?: string | null;
@@ -170,6 +171,7 @@ export async function updatePaymentConfig(
   if (input.upiId !== undefined) config.upiId = input.upiId.trim();
   if (input.upiPayeeName !== undefined) config.upiPayeeName = sanitizeText(input.upiPayeeName);
   if (input.entryFeeAmount !== undefined) config.entryFeeAmount = input.entryFeeAmount;
+  if (input.allowCustomAmount !== undefined) config.allowCustomAmount = input.allowCustomAmount;
   if (input.pageHeading !== undefined) config.pageHeading = sanitizeText(input.pageHeading);
   if (input.pageDescription !== undefined) config.pageDescription = sanitizeText(input.pageDescription);
 
@@ -290,6 +292,7 @@ export async function getPublicPaymentPage(slug: string, token?: string) {
     publicSlug: config.publicSlug,
     businessName: config.businessName,
     entryFeeAmount: config.entryFeeAmount,
+    allowCustomAmount: Boolean(config.allowCustomAmount),
     pageHeading: config.pageHeading,
     pageDescription: config.pageDescription,
     logoUrl: business.logoUrl,
@@ -379,6 +382,7 @@ export async function submitPublicPayment(
   input: {
     customerName: string;
     mobileNumber: string;
+    amount?: number;
     qrToken?: string;
     idempotencyKey?: string;
     _hp_field?: string;
@@ -432,6 +436,11 @@ export async function submitPublicPayment(
     }
   }
 
+  const resolvedAmount =
+    config.allowCustomAmount && typeof input.amount === 'number' && Number.isFinite(input.amount) && input.amount >= 1
+      ? Math.round(input.amount * 100) / 100
+      : config.entryFeeAmount;
+
   const referenceId = generateEntryReferenceId();
   const submission = await PaymentSubmission.create({
     businessId: config.businessId,
@@ -440,7 +449,7 @@ export async function submitPublicPayment(
     idempotencyKey: input.idempotencyKey ?? null,
     customerName: sanitizeText(input.customerName),
     mobileNumber: sanitizeText(input.mobileNumber),
-    entryAmount: config.entryFeeAmount,
+    entryAmount: resolvedAmount,
     paymentStatus: PaymentStatus.PENDING_MANUAL_VERIFICATION,
     syncStatus: config.spreadsheetId ? SyncStatus.PENDING : SyncStatus.NOT_CONFIGURED,
     submittedIpHash: input.ipAddress ? sha256(input.ipAddress) : null,
@@ -456,7 +465,7 @@ export async function submitPublicPayment(
   const upiIntentUrl = buildUpiIntentUrl({
     upiId: config.upiId,
     payeeName: config.upiPayeeName || config.businessName,
-    amount: config.entryFeeAmount,
+    amount: resolvedAmount,
     referenceId,
   });
 

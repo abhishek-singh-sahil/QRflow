@@ -236,6 +236,7 @@ export interface PaymentConfigRecord {
   upiId: string;
   upiPayeeName: string;
   entryFeeAmount: number;
+  allowCustomAmount?: boolean;
   pageHeading: string;
   pageDescription: string;
   qrToken: string;
@@ -278,6 +279,10 @@ export interface WhatsAppConfigRecord {
   businessName: string;
   whatsappNumber: string;
   defaultMessage: string;
+  autoReplyEnabled?: boolean;
+  autoReplyMessage?: string;
+  autoReplyButtonText?: string;
+  autoReplyCustomUrl?: string | null;
   qrToken: string;
   phoneNumberId?: string | null;
   wabaId?: string | null;

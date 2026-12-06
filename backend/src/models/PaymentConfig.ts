@@ -11,6 +11,7 @@ export interface IPaymentConfig extends Document {
   upiId: string;
   upiPayeeName: string;
   entryFeeAmount: number;
+  allowCustomAmount: boolean;
   pageHeading: string;
   pageDescription: string;
   qrToken: string;
@@ -32,6 +33,7 @@ const PaymentConfigSchema = new Schema<IPaymentConfig>(
     upiId: { type: String, default: '', trim: true, maxlength: 120 },
     upiPayeeName: { type: String, default: '', trim: true, maxlength: 120 },
     entryFeeAmount: { type: Number, default: 150, min: 1, max: 100000 },
+    allowCustomAmount: { type: Boolean, default: false },
     pageHeading: {
       type: String,
       default: 'Entry Fee Payment',

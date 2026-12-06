@@ -34,6 +34,7 @@ export default function PaymentManagementPage() {
   const [upiId, setUpiId] = useState('');
   const [upiPayeeName, setUpiPayeeName] = useState('');
   const [entryFeeAmount, setEntryFeeAmount] = useState(150);
+  const [allowCustomAmount, setAllowCustomAmount] = useState(false);
   const [pageHeading, setPageHeading] = useState('Entry Fee Payment');
   const [pageDescription, setPageDescription] = useState('');
   const [spreadsheetIdOrUrl, setSpreadsheetIdOrUrl] = useState('');
@@ -100,6 +101,7 @@ export default function PaymentManagementPage() {
     setUpiId(cfg.upiId);
     setUpiPayeeName(cfg.upiPayeeName);
     setEntryFeeAmount(cfg.entryFeeAmount);
+    setAllowCustomAmount(Boolean(cfg.allowCustomAmount));
     setPageHeading(cfg.pageHeading);
     setPageDescription(cfg.pageDescription);
     setSpreadsheetIdOrUrl(cfg.spreadsheetId ?? '');
@@ -119,6 +121,7 @@ export default function PaymentManagementPage() {
           upiId,
           upiPayeeName,
           entryFeeAmount: Number(entryFeeAmount),
+          allowCustomAmount,
           pageHeading,
           pageDescription,
           spreadsheetIdOrUrl: spreadsheetIdOrUrl.trim() || null,
@@ -381,7 +384,7 @@ export default function PaymentManagementPage() {
                   onChange={(e) => setBusinessName(e.target.value)}
                 />
                 <Input
-                  label="Fixed Entry Fee (₹ INR)"
+                  label={allowCustomAmount ? 'Default / Suggested Amount (₹ INR)' : 'Fixed Entry Fee (₹ INR)'}
                   type="number"
                   min={1}
                   required
@@ -390,6 +393,19 @@ export default function PaymentManagementPage() {
                   onChange={(e) => setEntryFeeAmount(Number(e.target.value))}
                 />
               </div>
+
+              <label className="flex items-center gap-2.5 text-sm text-[#34251E] bg-[#F7F3EC] border border-[#D4C0A5] rounded-lg px-3.5 py-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={allowCustomAmount}
+                  onChange={(e) => setAllowCustomAmount(e.target.checked)}
+                  className="rounded border-[#D4C0A5]"
+                />
+                <span>
+                  <strong>Dynamic Amount:</strong> Let customer enter their own amount on the payment page (ideal for WhatsApp &ldquo;Pay Now&rdquo; &amp; shop counters)
+                </span>
+              </label>
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <Input

@@ -24,6 +24,7 @@ export const updatePaymentConfigSchema = z
       .optional(),
     upiPayeeName: safeText(0, 120).optional(),
     entryFeeAmount: z.number().min(1).max(100000).optional(),
+    allowCustomAmount: z.boolean().optional(),
     pageHeading: safeText(2, 160).optional(),
     pageDescription: safeText(0, 500).optional(),
     spreadsheetIdOrUrl: z.string().trim().max(500).nullable().optional(),
@@ -40,6 +41,7 @@ export const publicPaymentSubmitSchema = z
       .string()
       .trim()
       .regex(/^[+\d][\d\s().-]{7,20}$/, 'Enter a valid mobile number'),
+    amount: z.number().min(1).max(100000).optional(),
     qrToken: z.string().trim().max(120).optional(),
     idempotencyKey: z.string().trim().min(8).max(128).optional(),
     _hp_field: z.string().max(200).optional(),

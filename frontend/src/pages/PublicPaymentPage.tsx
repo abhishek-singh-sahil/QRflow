@@ -8,6 +8,7 @@ interface PublicPaymentPayload {
   publicSlug: string;
   businessName: string;
   entryFeeAmount: number;
+  allowCustomAmount?: boolean;
   pageHeading: string;
   pageDescription: string;
   logoUrl?: string | null;
@@ -26,13 +27,21 @@ export default function PublicPaymentPage() {
   const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
   const qrToken = searchParams.get('t') ?? undefined;
+  const prefillName = searchParams.get('name') ?? '';
+  const prefillPhone = searchParams.get('phone') ?? '';
+  const prefillAmount = searchParams.get('amount') ?? '';
 
   const [config, setConfig] = useState<PublicPaymentPayload | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [mobileNumber, setMobileNumber] = useState('');
+  const [customerName, setCustomerName] = useState(prefillName);
+  const [mobileNumber, setMobileNumber] = useState(prefillPhone);
+  const [customAmount, setCustomAmount] = useState(prefillAmount);
   const [honeypot, setHoneypot] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ customerName?: string; mobileNumber?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    customerName?: string;
+    mobileNumber?: string;
+    amount?: string;
+  }>({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<SubmitPaymentResult | null>(null);
@@ -54,6 +63,9 @@ export default function PublicPaymentPage() {
           throw new Error(data?.error?.message || 'Payment page is unavailable.');
         }
         setConfig(data.payment);
+        if (!prefillAmount && data.payment?.entryFeeAmount) {
+          setCustomAmount(String(data.payment.entryFeeAmount));
+        }
       })
       .catch((err) => {
         setLoadError(err instanceof Error ? err.message : 'Unable to load payment page');
@@ -64,12 +76,16 @@ export default function PublicPaymentPage() {
     e.preventDefault();
     if (!slug || !config) return;
 
-    const errors: { customerName?: string; mobileNumber?: string } = {};
+    const errors: { customerName?: string; mobileNumber?: string; amount?: string } = {};
     if (customerName.trim().length < 2) {
       errors.customerName = 'Please enter your full name';
     }
     if (!/^[+\d][\d\s().-]{7,20}$/.test(mobileNumber.trim())) {
       errors.mobileNumber = 'Please enter a valid mobile number';
+    }
+    const parsedAmount = Number(customAmount);
+    if (config.allowCustomAmount && (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > 100000)) {
+      errors.amount = 'Enter a valid amount between ₹1 and ₹100,000';
     }
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -90,6 +106,7 @@ export default function PublicPaymentPage() {
         body: JSON.stringify({
           customerName: customerName.trim(),
           mobileNumber: mobileNumber.trim(),
+          ...(config.allowCustomAmount ? { amount: Number(customAmount) } : {}),
           qrToken,
           idempotencyKey,
           _hp_field: honeypot,
@@ -215,13 +232,41 @@ export default function PublicPaymentPage() {
               </p>
             )}
 
-            <div className="bg-[#F7F3EC] border border-[#D4C0A5] rounded-lg px-4 py-3 flex items-center justify-between">
-              <span className="text-sm font-medium text-[#49352A]">Entry Fee</span>
-              <span className="text-2xl font-semibold text-[#34251E] inline-flex items-center tabular-nums">
-                <IndianRupee className="w-5 h-5 mr-0.5" />
-                {config.entryFeeAmount}
-              </span>
-            </div>
+            {config.allowCustomAmount ? (
+              <div className="bg-[#F7F3EC] border border-[#D4C0A5] rounded-lg px-4 py-3 space-y-1.5">
+                <label htmlFor="customAmount" className="block text-xs uppercase tracking-wider font-semibold text-[#49352A]">
+                  Enter Amount to Pay (₹ INR) <span className="text-[#B94A48]">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <IndianRupee className="w-5 h-5 text-[#34251E] absolute left-3 pointer-events-none" />
+                  <input
+                    id="customAmount"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="0.01"
+                    required
+                    placeholder="Enter amount (e.g. 250)"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    className={`w-full min-h-[44px] bg-white border rounded-md pl-9 pr-3.5 py-2 text-lg font-semibold text-[#34251E] tabular-nums ${
+                      fieldErrors.amount ? 'border-[#B94A48]' : 'border-[#D4C0A5]'
+                    }`}
+                  />
+                </div>
+                {fieldErrors.amount && (
+                  <p className="text-xs text-[#B94A48]">{fieldErrors.amount}</p>
+                )}
+              </div>
+            ) : (
+              <div className="bg-[#F7F3EC] border border-[#D4C0A5] rounded-lg px-4 py-3 flex items-center justify-between">
+                <span className="text-sm font-medium text-[#49352A]">Entry Fee</span>
+                <span className="text-2xl font-semibold text-[#34251E] inline-flex items-center tabular-nums">
+                  <IndianRupee className="w-5 h-5 mr-0.5" />
+                  {config.entryFeeAmount}
+                </span>
+              </div>
+            )}
           </div>
 
           <form onSubmit={handlePayNow} className="space-y-4" noValidate>

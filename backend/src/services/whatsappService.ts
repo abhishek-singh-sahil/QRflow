@@ -695,6 +695,31 @@ export async function processWhatsAppWebhookPayload(
     for (const change of changes) {
       if (change?.field !== 'messages' || !change?.value) continue;
       const value = change.value;
+
+      // Record async delivery failures from Meta (e.g. #131030 non-whitelisted recipient)
+      const statuses = Array.isArray(value.statuses) ? value.statuses : [];
+      if (statuses.length > 0) {
+        for (const st of statuses) {
+          if (st?.status === 'failed') {
+            const pid = value.metadata?.phone_number_id ? String(value.metadata.phone_number_id) : '';
+            const errJson = JSON.stringify(st.errors ?? st).slice(0, 400);
+            logger.warn({ pid, recipient: st.recipient_id, errors: st.errors }, 'Meta async WhatsApp delivery failed');
+            if (pid) {
+              await WhatsAppConfig.updateOne(
+                { phoneNumberId: pid },
+                {
+                  $set: {
+                    lastAutoReplyStatus: 'FAILED',
+                    lastAutoReplyError: `Delivery failed for ${st.recipient_id ?? 'recipient'}: ${errJson}`,
+                    lastAutoReplyAt: new Date(),
+                  },
+                },
+              ).catch(() => undefined);
+            }
+          }
+        }
+      }
+
       const messages = Array.isArray(value.messages) ? value.messages : [];
       if (messages.length === 0) continue;
 

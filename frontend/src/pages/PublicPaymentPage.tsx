@@ -63,9 +63,6 @@ export default function PublicPaymentPage() {
           throw new Error(data?.error?.message || 'Payment page is unavailable.');
         }
         setConfig(data.payment);
-        if (!prefillAmount && data.payment?.entryFeeAmount) {
-          setCustomAmount(String(data.payment.entryFeeAmount));
-        }
       })
       .catch((err) => {
         setLoadError(err instanceof Error ? err.message : 'Unable to load payment page');

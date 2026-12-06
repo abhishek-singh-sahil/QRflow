@@ -556,7 +556,6 @@ async function sendWhatsAppAutoReply(params: {
   formattedPhone: string;
 }) {
   const { config, toWaId, customerName, formattedPhone } = params;
-  if (!config.autoReplyEnabled) return;
 
   const phoneNumberId = config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = config.encryptedAccessToken

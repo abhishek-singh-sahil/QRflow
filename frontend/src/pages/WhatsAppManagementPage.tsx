@@ -36,12 +36,6 @@ export default function WhatsAppManagementPage() {
   const [defaultMessage, setDefaultMessage] = useState(
     'Hello, I visited your business and would like to connect with you.',
   );
-  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
-  const [autoReplyMessage, setAutoReplyMessage] = useState(
-    'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
-  );
-  const [autoReplyButtonText, setAutoReplyButtonText] = useState('Pay Now');
-  const [autoReplyCustomUrl, setAutoReplyCustomUrl] = useState('');
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
@@ -110,13 +104,6 @@ export default function WhatsAppManagementPage() {
     setBusinessName(cfg.businessName);
     setWhatsappNumber(cfg.whatsappNumber);
     setDefaultMessage(cfg.defaultMessage);
-    setAutoReplyEnabled(Boolean(cfg.autoReplyEnabled));
-    setAutoReplyMessage(
-      cfg.autoReplyMessage ||
-        'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
-    );
-    setAutoReplyButtonText(cfg.autoReplyButtonText || 'Pay Now');
-    setAutoReplyCustomUrl(cfg.autoReplyCustomUrl ?? '');
     setPhoneNumberId(cfg.phoneNumberId ?? '');
     setWabaId(cfg.wabaId ?? '');
     setWebhookVerifyToken(cfg.webhookVerifyToken ?? '');
@@ -136,10 +123,6 @@ export default function WhatsAppManagementPage() {
           businessName,
           whatsappNumber,
           defaultMessage,
-          autoReplyEnabled,
-          autoReplyMessage,
-          autoReplyButtonText: autoReplyButtonText.trim() || 'Pay Now',
-          autoReplyCustomUrl: autoReplyCustomUrl.trim() || null,
           ...(webhookVerifyToken.trim().length >= 8
             ? { webhookVerifyToken: webhookVerifyToken.trim() }
             : {}),
@@ -421,63 +404,6 @@ export default function WhatsAppManagementPage() {
                   onChange={(e) => setDefaultMessage(e.target.value)}
                   className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                 />
-              </div>
-
-              {/* Automatic WhatsApp Reply with Pay Now Button */}
-              <div className="p-4 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#34251E]">
-                      Automatic WhatsApp Reply (&ldquo;Pay Now&rdquo; Button)
-                    </h3>
-                    <p className="text-xs text-[#958273]">
-                      When a customer messages you on WhatsApp, reply automatically with a text and a button that opens your QR Payment Page with their Name &amp; Phone pre-filled.
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-sm font-medium text-[#34251E] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      disabled={!isOwner}
-                      checked={autoReplyEnabled}
-                      onChange={(e) => setAutoReplyEnabled(e.target.checked)}
-                      className="rounded border-[#D4C0A5]"
-                    />
-                    Enable Auto-Reply
-                  </label>
-                </div>
-
-                {autoReplyEnabled && (
-                  <div className="space-y-3 pt-2 border-t border-[#D4C0A5]/60">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-medium text-[#34251E]">
-                        Auto-Reply Text
-                      </label>
-                      <textarea
-                        rows={2}
-                        disabled={!isOwner}
-                        value={autoReplyMessage}
-                        onChange={(e) => setAutoReplyMessage(e.target.value)}
-                        className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                      />
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <Input
-                        label="Button Text (max 20 chars)"
-                        maxLength={20}
-                        disabled={!isOwner}
-                        value={autoReplyButtonText}
-                        onChange={(e) => setAutoReplyButtonText(e.target.value)}
-                      />
-                      <Input
-                        label="Custom Link (Optional)"
-                        placeholder="Leave blank to use QR Payment Page automatically"
-                        disabled={!isOwner}
-                        value={autoReplyCustomUrl}
-                        onChange={(e) => setAutoReplyCustomUrl(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Step 2: Google Sheets Auto-Sync */}

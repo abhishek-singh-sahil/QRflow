@@ -44,7 +44,7 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       trim: true,
       maxlength: 1000,
     },
-    autoReplyEnabled: { type: Boolean, default: false },
+    autoReplyEnabled: { type: Boolean, default: true },
     autoReplyMessage: {
       type: String,
       default: 'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',

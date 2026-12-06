@@ -576,7 +576,10 @@ async function sendWhatsAppAutoReply(params: {
       'publicSlug qrToken enabled',
     );
     if (payConfig?.publicSlug) {
-      const basePayUrl = `${env.APP_URL}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
+      const origin = env.APP_URL.startsWith('https://')
+        ? env.APP_URL.replace(/\/$/, '')
+        : 'https://qrformflow.vercel.app';
+      const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
       const urlObj = new URL(basePayUrl);
       if (payConfig.qrToken) {
         urlObj.searchParams.set('t', payConfig.qrToken);
@@ -596,11 +599,12 @@ async function sendWhatsAppAutoReply(params: {
     (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
     'Pay Now';
 
+  const recipientDigits = toWaId.replace(/\D/g, '');
   const messagePayload = targetUrl
     ? {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
-        to: toWaId,
+        to: recipientDigits,
         type: 'interactive',
         interactive: {
           type: 'cta_url',
@@ -617,7 +621,7 @@ async function sendWhatsAppAutoReply(params: {
     : {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
-        to: toWaId,
+        to: recipientDigits,
         type: 'text',
         text: { body: bodyText },
       };
@@ -637,9 +641,40 @@ async function sendWhatsAppAutoReply(params: {
         { status: res.status, errBody, businessId: String(config.businessId) },
         'WhatsApp auto-reply Meta Graph API returned non-OK status',
       );
+      await WhatsAppConfig.updateOne(
+        { _id: config._id },
+        {
+          $set: {
+            lastAutoReplyStatus: 'FAILED',
+            lastAutoReplyError: `HTTP ${res.status}: ${errBody.slice(0, 300)}`,
+            lastAutoReplyAt: new Date(),
+          },
+        },
+      ).catch(() => undefined);
+    } else {
+      await WhatsAppConfig.updateOne(
+        { _id: config._id },
+        {
+          $set: {
+            lastAutoReplyStatus: 'SENT',
+            lastAutoReplyError: null,
+            lastAutoReplyAt: new Date(),
+          },
+        },
+      ).catch(() => undefined);
     }
-  } catch (err) {
+  } catch (err: any) {
     logger.warn({ err, businessId: String(config.businessId) }, 'WhatsApp auto-reply failed');
+    await WhatsAppConfig.updateOne(
+      { _id: config._id },
+      {
+        $set: {
+          lastAutoReplyStatus: 'FAILED',
+          lastAutoReplyError: err?.message ? String(err.message).slice(0, 300) : 'Network error',
+          lastAutoReplyAt: new Date(),
+        },
+      },
+    ).catch(() => undefined);
   }
 }
 

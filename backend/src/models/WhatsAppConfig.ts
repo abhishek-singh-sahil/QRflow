@@ -14,6 +14,9 @@ export interface IWhatsAppConfig extends Document {
   autoReplyMessage: string;
   autoReplyButtonText: string;
   autoReplyCustomUrl: string | null;
+  lastAutoReplyStatus: string | null;
+  lastAutoReplyError: string | null;
+  lastAutoReplyAt: Date | null;
   qrToken: string;
   webhookVerifyToken: string | null;
   phoneNumberId: string | null;
@@ -58,6 +61,9 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       maxlength: 20,
     },
     autoReplyCustomUrl: { type: String, default: null, trim: true, maxlength: 500 },
+    lastAutoReplyStatus: { type: String, default: null },
+    lastAutoReplyError: { type: String, default: null },
+    lastAutoReplyAt: { type: Date, default: null },
     qrToken: { type: String, required: true, trim: true },
     webhookVerifyToken: { type: String, default: null, trim: true, maxlength: 128 },
     phoneNumberId: { type: String, default: null, trim: true },

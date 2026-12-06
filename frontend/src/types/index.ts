@@ -282,7 +282,9 @@ export interface WhatsAppConfigRecord {
   autoReplyEnabled?: boolean;
   autoReplyMessage?: string;
   autoReplyButtonText?: string;
-  autoReplyCustomUrl?: string | null;
+  lastAutoReplyStatus?: string | null;
+  lastAutoReplyError?: string | null;
+  lastAutoReplyAt?: string | null;
   qrToken: string;
   phoneNumberId?: string | null;
   wabaId?: string | null;

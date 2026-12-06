@@ -570,26 +570,20 @@ async function sendWhatsAppAutoReply(params: {
     return;
   }
 
-  let targetUrl = config.autoReplyCustomUrl ? String(config.autoReplyCustomUrl).trim() : '';
-  if (!targetUrl) {
-    const payConfig = await PaymentConfig.findOne({ businessId: config.businessId }).select(
-      'publicSlug qrToken enabled',
-    );
-    if (payConfig?.publicSlug) {
-      const origin = env.APP_URL.startsWith('https://')
-        ? env.APP_URL.replace(/\/$/, '')
-        : 'https://qrformflow.vercel.app';
-      const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
-      const urlObj = new URL(basePayUrl);
-      if (payConfig.qrToken) {
-        urlObj.searchParams.set('t', payConfig.qrToken);
-      }
-      targetUrl = urlObj.toString();
+  let targetUrl = '';
+  const payConfig = await PaymentConfig.findOne({ businessId: config.businessId }).select(
+    'publicSlug qrToken enabled',
+  );
+  if (payConfig?.publicSlug) {
+    const origin = env.APP_URL.startsWith('https://')
+      ? env.APP_URL.replace(/\/$/, '')
+      : 'https://qrformflow.vercel.app';
+    const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
+    const urlObj = new URL(basePayUrl);
+    if (payConfig.qrToken) {
+      urlObj.searchParams.set('t', payConfig.qrToken);
     }
-  }
-
-  if (targetUrl) {
-    targetUrl = appendCustomerPrefill(targetUrl, customerName, formattedPhone);
+    targetUrl = appendCustomerPrefill(urlObj.toString(), customerName, formattedPhone);
   }
 
   const bodyText =

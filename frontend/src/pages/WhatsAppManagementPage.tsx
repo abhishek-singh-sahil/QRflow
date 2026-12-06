@@ -36,6 +36,10 @@ export default function WhatsAppManagementPage() {
   const [defaultMessage, setDefaultMessage] = useState(
     'Hello, I visited your business and would like to connect with you.',
   );
+  const [autoReplyMessage, setAutoReplyMessage] = useState(
+    'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+  );
+  const [autoReplyButtonText, setAutoReplyButtonText] = useState('Pay Now');
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
@@ -104,6 +108,11 @@ export default function WhatsAppManagementPage() {
     setBusinessName(cfg.businessName);
     setWhatsappNumber(cfg.whatsappNumber);
     setDefaultMessage(cfg.defaultMessage);
+    setAutoReplyMessage(
+      cfg.autoReplyMessage ||
+        'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+    );
+    setAutoReplyButtonText(cfg.autoReplyButtonText || 'Pay Now');
     setPhoneNumberId(cfg.phoneNumberId ?? '');
     setWabaId(cfg.wabaId ?? '');
     setWebhookVerifyToken(cfg.webhookVerifyToken ?? '');
@@ -123,6 +132,8 @@ export default function WhatsAppManagementPage() {
           businessName,
           whatsappNumber,
           defaultMessage,
+          autoReplyMessage,
+          autoReplyButtonText: autoReplyButtonText.trim() || 'Pay Now',
           ...(webhookVerifyToken.trim().length >= 8
             ? { webhookVerifyToken: webhookVerifyToken.trim() }
             : {}),
@@ -404,6 +415,57 @@ export default function WhatsAppManagementPage() {
                   onChange={(e) => setDefaultMessage(e.target.value)}
                   className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                 />
+              </div>
+
+              <div className="p-4 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#34251E]">
+                    Automatic WhatsApp Reply Message
+                  </h3>
+                  <p className="text-xs text-[#958273] mt-0.5">
+                    Sent automatically when a customer messages your WhatsApp. The button always links to your QR Payment Page with their Name &amp; Phone Number pre-filled.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#34251E]">
+                    Reply Message Text
+                  </label>
+                  <textarea
+                    rows={2}
+                    disabled={!isOwner}
+                    value={autoReplyMessage}
+                    onChange={(e) => setAutoReplyMessage(e.target.value)}
+                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                  />
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3 items-end">
+                  <Input
+                    label="Button Label (max 20 chars)"
+                    maxLength={20}
+                    disabled={!isOwner}
+                    value={autoReplyButtonText}
+                    onChange={(e) => setAutoReplyButtonText(e.target.value)}
+                  />
+                  {cfg?.lastAutoReplyStatus && (
+                    <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white">
+                      <span className="font-medium text-[#34251E]">Last Auto-Reply: </span>
+                      <span
+                        className={
+                          cfg.lastAutoReplyStatus === 'SENT'
+                            ? 'text-[#47785B] font-semibold'
+                            : 'text-[#B94A48] font-semibold'
+                        }
+                      >
+                        {cfg.lastAutoReplyStatus}
+                      </span>
+                      {cfg.lastAutoReplyError && (
+                        <p className="text-[11px] text-[#B94A48] mt-0.5 break-all">
+                          {cfg.lastAutoReplyError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Step 2: Google Sheets Auto-Sync */}

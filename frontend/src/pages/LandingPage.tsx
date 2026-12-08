@@ -22,6 +22,7 @@ import {
   Smartphone,
   Clock,
   Lock,
+  Phone,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
@@ -854,6 +855,44 @@ export default function LandingPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH OWNER CONTACT & ACCESS APPROVAL BANNER */}
+      <section className="w-full bg-gradient-to-r from-[#1E1B4B] via-[#312E81] to-[#1E1B4B] py-14 sm:py-16 border-t border-white/10">
+        <div className="max-w-5xl mx-auto px-6 sm:px-10 text-center space-y-5">
+          <p className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 text-indigo-100 text-xs font-semibold uppercase tracking-[0.16em]">
+            Direct Owner Support &amp; Plan Pricing
+          </p>
+          <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
+            Abhishek Singh Sahil
+          </h2>
+          <p className="text-3xl sm:text-5xl font-extrabold text-emerald-300 tracking-wide tabular-nums">
+            <a href="tel:+916204635073" className="hover:underline">
+              +91 6204635073
+            </a>
+          </p>
+          <p className="text-sm sm:text-base text-indigo-100/90 max-w-2xl mx-auto">
+            Contact directly for SaaS pricing, plan costs, onboarding help, and instant permission grants for Forms &amp; QR, QR Payments, and WhatsApp QR.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <a
+              href="tel:+916204635073"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-[#1E1B4B] font-bold text-sm hover:bg-indigo-50 transition-colors shadow-lg"
+            >
+              <Phone className="w-4 h-4" />
+              Call +91 6204635073
+            </a>
+            <a
+              href="https://wa.me/916204635073"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 text-white font-bold text-sm hover:bg-emerald-600 transition-colors shadow-lg"
+            >
+              <MessageSquare className="w-4 h-4" />
+              WhatsApp for Pricing &amp; Access
+            </a>
           </div>
         </div>
       </section>

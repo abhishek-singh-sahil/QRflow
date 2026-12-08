@@ -13,6 +13,7 @@ import {
   IndianRupee,
   MessageSquare,
   Send,
+  Phone,
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -209,6 +210,40 @@ export default function DashboardPage() {
               Choose which customer-capture models you want enabled for your business. Once approved by the owner, they appear in your sidebar automatically.
             </p>
           </div>
+
+          <Card className="p-5 sm:p-6 bg-[#34251E] text-[#F7F3EC] border-[#49352A] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <p className="text-xs uppercase tracking-[0.16em] text-[#D4C0A5] font-semibold">
+                Contact Owner for Pricing &amp; Instant Permission Grants
+              </p>
+              <p className="font-editorial text-2xl sm:text-3xl font-bold text-white">
+                Abhishek Singh Sahil
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-[#E8DCC8] tracking-wide tabular-nums">
+                <a href="tel:+916204635073" className="hover:underline">
+                  +91 6204635073
+                </a>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <a
+                href="tel:+916204635073"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#E8DCC8] text-[#34251E] font-semibold text-sm hover:bg-white transition-colors"
+              >
+                <Phone className="w-4 h-4" />
+                Call Now
+              </a>
+              <a
+                href="https://wa.me/916204635073"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#47785B] text-white font-semibold text-sm hover:bg-[#3a634b] transition-colors"
+              >
+                <MessageSquare className="w-4 h-4" />
+                WhatsApp Owner
+              </a>
+            </div>
+          </Card>
 
           {requestFeedback && (
             <div className="p-3.5 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B]">

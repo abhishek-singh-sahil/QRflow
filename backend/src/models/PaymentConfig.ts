@@ -12,6 +12,13 @@ export interface IPaymentConfig extends Document {
   upiPayeeName: string;
   entryFeeAmount: number;
   allowCustomAmount: boolean;
+  paymentMode: 'UPI_INTENT' | 'PINELABS_PAY_BY_LINK';
+  pineLabsEnvironment: 'UAT' | 'PRODUCTION';
+  pineLabsMerchantId: string | null;
+  pineLabsClientId: string | null;
+  encryptedPineLabsSecret: string | null;
+  pineLabsSecretHint: string | null;
+  pineLabsApiBaseUrl: string | null;
   pageHeading: string;
   pageDescription: string;
   qrToken: string;
@@ -34,6 +41,21 @@ const PaymentConfigSchema = new Schema<IPaymentConfig>(
     upiPayeeName: { type: String, default: '', trim: true, maxlength: 120 },
     entryFeeAmount: { type: Number, default: 150, min: 1, max: 100000 },
     allowCustomAmount: { type: Boolean, default: false },
+    paymentMode: {
+      type: String,
+      enum: ['UPI_INTENT', 'PINELABS_PAY_BY_LINK'],
+      default: 'UPI_INTENT',
+    },
+    pineLabsEnvironment: {
+      type: String,
+      enum: ['UAT', 'PRODUCTION'],
+      default: 'UAT',
+    },
+    pineLabsMerchantId: { type: String, default: null, trim: true, maxlength: 120 },
+    pineLabsClientId: { type: String, default: null, trim: true, maxlength: 200 },
+    encryptedPineLabsSecret: { type: String, default: null },
+    pineLabsSecretHint: { type: String, default: null, trim: true },
+    pineLabsApiBaseUrl: { type: String, default: null, trim: true, maxlength: 300 },
     pageHeading: {
       type: String,
       default: 'Entry Fee Payment',
@@ -57,6 +79,18 @@ const PaymentConfigSchema = new Schema<IPaymentConfig>(
 );
 
 applySchemaTransforms(PaymentConfigSchema);
+
+const baseToJson = PaymentConfigSchema.get('toJSON');
+PaymentConfigSchema.set('toJSON', {
+  ...baseToJson,
+  transform(doc: any, ret: any, options: any) {
+    if (typeof baseToJson?.transform === 'function') {
+      baseToJson.transform(doc, ret, options);
+    }
+    delete ret.encryptedPineLabsSecret;
+    return ret;
+  },
+});
 
 export const PaymentConfig = getOrCreateModel<IPaymentConfig>(
   'PaymentConfig',

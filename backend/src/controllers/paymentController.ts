@@ -107,3 +107,11 @@ export async function submitPublicPayment(req: Request, res: Response) {
   });
   res.status(result.duplicate ? 200 : 201).json(result);
 }
+
+export async function receivePineLabsWebhook(req: Request, res: Response) {
+  const result = await paymentService.handlePineLabsWebhook(
+    String(req.params.slug),
+    req.body ?? {},
+  );
+  res.status(200).json({ received: true, ...result });
+}

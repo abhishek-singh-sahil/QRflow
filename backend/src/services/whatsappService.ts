@@ -22,6 +22,7 @@ import {
   validateModuleSpreadsheetAccess,
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
+import { createPineLabsPaymentLink, hasPineLabsCredentials } from './pineLabsService.js';
 
 export const WHATSAPP_SHEET_HEADERS = [
   'Customer Name',
@@ -572,18 +573,40 @@ async function sendWhatsAppAutoReply(params: {
 
   let targetUrl = '';
   const payConfig = await PaymentConfig.findOne({ businessId: config.businessId }).select(
-    'publicSlug qrToken enabled',
+    'publicSlug qrToken enabled allowCustomAmount paymentMode entryFeeAmount businessName pineLabsEnvironment pineLabsMerchantId pineLabsClientId encryptedPineLabsSecret pineLabsApiBaseUrl',
   );
   if (payConfig?.publicSlug) {
-    const origin = env.APP_URL.startsWith('https://')
-      ? env.APP_URL.replace(/\/$/, '')
-      : 'https://qrformflow.vercel.app';
-    const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
-    const urlObj = new URL(basePayUrl);
-    if (payConfig.qrToken) {
-      urlObj.searchParams.set('t', payConfig.qrToken);
+    if (
+      payConfig.paymentMode === 'PINELABS_PAY_BY_LINK' &&
+      !payConfig.allowCustomAmount &&
+      hasPineLabsCredentials(payConfig)
+    ) {
+      try {
+        const ref = `WA-${Date.now().toString(36).toUpperCase()}`;
+        const pineRes = await createPineLabsPaymentLink({
+          config: payConfig,
+          amountInr: payConfig.entryFeeAmount || 150,
+          customerName: customerName || 'Customer',
+          customerPhone: formattedPhone || toWaId,
+          referenceId: ref,
+        });
+        targetUrl = pineRes.paymentLinkUrl;
+      } catch (err) {
+        logger.warn({ err, businessId: String(config.businessId) }, 'Pine Labs link generation failed on WhatsApp reply, falling back to QRFlow payment page');
+      }
     }
-    targetUrl = appendCustomerPrefill(urlObj.toString(), customerName, formattedPhone);
+
+    if (!targetUrl) {
+      const origin = env.APP_URL.startsWith('https://')
+        ? env.APP_URL.replace(/\/$/, '')
+        : 'https://qrformflow.vercel.app';
+      const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
+      const urlObj = new URL(basePayUrl);
+      if (payConfig.qrToken) {
+        urlObj.searchParams.set('t', payConfig.qrToken);
+      }
+      targetUrl = appendCustomerPrefill(urlObj.toString(), customerName, formattedPhone);
+    }
   }
 
   const bodyText =

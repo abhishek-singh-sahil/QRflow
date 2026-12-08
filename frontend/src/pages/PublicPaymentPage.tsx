@@ -21,6 +21,7 @@ interface SubmitPaymentResult {
   entryAmount: number;
   paymentStatus: string;
   upiIntentUrl: string;
+  paymentRedirectUrl?: string | null;
 }
 
 export default function PublicPaymentPage() {
@@ -114,8 +115,9 @@ export default function PublicPaymentPage() {
         throw new Error(data?.error?.message || 'Could not process entry details');
       }
       setSubmitted(data);
-      // Launch standard UPI app selector on mobile devices
-      if (data.upiIntentUrl) {
+      if (data.paymentRedirectUrl) {
+        window.location.href = data.paymentRedirectUrl;
+      } else if (data.upiIntentUrl) {
         window.location.href = data.upiIntentUrl;
       }
     } catch (err) {

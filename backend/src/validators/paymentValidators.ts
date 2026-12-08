@@ -25,6 +25,15 @@ export const updatePaymentConfigSchema = z
     upiPayeeName: safeText(0, 120).optional(),
     entryFeeAmount: z.number().min(1).max(100000).optional(),
     allowCustomAmount: z.boolean().optional(),
+    paymentMode: z.enum(['UPI_INTENT', 'PINELABS_PAY_BY_LINK']).optional(),
+    pineLabsEnvironment: z.enum(['UAT', 'PRODUCTION']).optional(),
+    pineLabsMerchantId: z.string().trim().max(120).nullable().optional(),
+    pineLabsClientId: z.string().trim().max(200).nullable().optional(),
+    pineLabsSecret: z.string().trim().max(512).nullable().optional(),
+    clearPineLabsSecret: z.boolean().optional(),
+    pineLabsApiBaseUrl: z
+      .union([z.string().trim().url().max(300), z.literal(''), z.null()])
+      .optional(),
     pageHeading: safeText(2, 160).optional(),
     pageDescription: safeText(0, 500).optional(),
     spreadsheetIdOrUrl: z.string().trim().max(500).nullable().optional(),

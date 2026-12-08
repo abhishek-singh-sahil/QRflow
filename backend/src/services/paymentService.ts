@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import QRCodeLib from 'qrcode';
 import { env } from '../config/env.js';
 import { Errors } from '../utils/errors.js';
-import { generatePublicId, generateRandomToken, sha256 } from '../utils/crypto.js';
+import { encryptSecret, generatePublicId, generateRandomToken, sha256 } from '../utils/crypto.js';
+import { createPineLabsPaymentLink, hasPineLabsCredentials } from './pineLabsService.js';
 import { sanitizeText } from '../utils/sanitize.js';
 import { PaymentStatus, SyncStatus } from '../types/enums.js';
 import {
@@ -134,6 +135,8 @@ export async function getOrCreatePaymentConfig(businessId: string) {
     publicUrl,
     svg,
     pngDataUrl,
+    pineLabsConfigured: hasPineLabsCredentials(config),
+    pineLabsWebhookUrl: `${env.API_URL}/api/webhooks/pinelabs/${config.publicSlug}`,
   };
 }
 
@@ -147,6 +150,13 @@ export async function updatePaymentConfig(
     upiPayeeName?: string;
     entryFeeAmount?: number;
     allowCustomAmount?: boolean;
+    paymentMode?: 'UPI_INTENT' | 'PINELABS_PAY_BY_LINK';
+    pineLabsEnvironment?: 'UAT' | 'PRODUCTION';
+    pineLabsMerchantId?: string | null;
+    pineLabsClientId?: string | null;
+    pineLabsSecret?: string | null;
+    clearPineLabsSecret?: boolean;
+    pineLabsApiBaseUrl?: string | null;
     pageHeading?: string;
     pageDescription?: string;
     spreadsheetIdOrUrl?: string | null;
@@ -162,7 +172,8 @@ export async function updatePaymentConfig(
 
   const nextEnabled = input.enabled ?? config.enabled;
   const nextUpiId = input.upiId !== undefined ? input.upiId.trim() : config.upiId;
-  if (nextEnabled && !nextUpiId) {
+  const nextMode = input.paymentMode ?? config.paymentMode ?? 'UPI_INTENT';
+  if (nextEnabled && nextMode === 'UPI_INTENT' && !nextUpiId) {
     throw Errors.badRequest('Configure a valid UPI ID before enabling the QR payment page');
   }
 
@@ -172,6 +183,25 @@ export async function updatePaymentConfig(
   if (input.upiPayeeName !== undefined) config.upiPayeeName = sanitizeText(input.upiPayeeName);
   if (input.entryFeeAmount !== undefined) config.entryFeeAmount = input.entryFeeAmount;
   if (input.allowCustomAmount !== undefined) config.allowCustomAmount = input.allowCustomAmount;
+  if (input.paymentMode !== undefined) config.paymentMode = input.paymentMode;
+  if (input.pineLabsEnvironment !== undefined) config.pineLabsEnvironment = input.pineLabsEnvironment;
+  if (input.pineLabsMerchantId !== undefined) {
+    config.pineLabsMerchantId = input.pineLabsMerchantId ? input.pineLabsMerchantId.trim() : null;
+  }
+  if (input.pineLabsClientId !== undefined) {
+    config.pineLabsClientId = input.pineLabsClientId ? input.pineLabsClientId.trim() : null;
+  }
+  if (input.pineLabsApiBaseUrl !== undefined) {
+    config.pineLabsApiBaseUrl = input.pineLabsApiBaseUrl ? input.pineLabsApiBaseUrl.trim() : null;
+  }
+  if (input.clearPineLabsSecret || input.pineLabsSecret === null) {
+    config.encryptedPineLabsSecret = null;
+    config.pineLabsSecretHint = null;
+  } else if (typeof input.pineLabsSecret === 'string' && input.pineLabsSecret.trim().length > 0) {
+    const clean = input.pineLabsSecret.trim();
+    config.encryptedPineLabsSecret = encryptSecret(clean);
+    config.pineLabsSecretHint = clean.slice(-4);
+  }
   if (input.pageHeading !== undefined) config.pageHeading = sanitizeText(input.pageHeading);
   if (input.pageDescription !== undefined) config.pageDescription = sanitizeText(input.pageDescription);
 
@@ -293,6 +323,7 @@ export async function getPublicPaymentPage(slug: string, token?: string) {
     businessName: config.businessName,
     entryFeeAmount: config.entryFeeAmount,
     allowCustomAmount: Boolean(config.allowCustomAmount),
+    paymentMode: config.paymentMode || 'UPI_INTENT',
     pageHeading: config.pageHeading,
     pageDescription: config.pageDescription,
     logoUrl: business.logoUrl,
@@ -394,7 +425,14 @@ export async function submitPublicPayment(
   }
 
   const config = await PaymentConfig.findOne({ publicSlug: slug });
-  if (!config || !config.enabled || !config.upiId) {
+  if (!config || !config.enabled) {
+    throw Errors.badRequest(
+      'Payment collection is not active for this business',
+      undefined,
+      'PAYMENT_UNAVAILABLE',
+    );
+  }
+  if ((config.paymentMode || 'UPI_INTENT') === 'UPI_INTENT' && !config.upiId) {
     throw Errors.badRequest(
       'Payment collection is not active for this business',
       undefined,
@@ -462,12 +500,26 @@ export async function submitPublicPayment(
     business.timezone || 'Asia/Kolkata',
   );
 
-  const upiIntentUrl = buildUpiIntentUrl({
-    upiId: config.upiId,
-    payeeName: config.upiPayeeName || config.businessName,
-    amount: resolvedAmount,
-    referenceId,
-  });
+  let paymentRedirectUrl: string | null = null;
+  if (config.paymentMode === 'PINELABS_PAY_BY_LINK' && hasPineLabsCredentials(config)) {
+    const pineRes = await createPineLabsPaymentLink({
+      config,
+      amountInr: resolvedAmount,
+      customerName: submission.customerName,
+      customerPhone: submission.mobileNumber,
+      referenceId,
+    });
+    paymentRedirectUrl = pineRes.paymentLinkUrl;
+  }
+
+  const upiIntentUrl = config.upiId
+    ? buildUpiIntentUrl({
+        upiId: config.upiId,
+        payeeName: config.upiPayeeName || config.businessName,
+        amount: resolvedAmount,
+        referenceId,
+      })
+    : '';
 
   return {
     submissionId: submission.id,
@@ -476,6 +528,7 @@ export async function submitPublicPayment(
     entryAmount: submission.entryAmount,
     paymentStatus: formatPaymentStatusLabel(submission.paymentStatus),
     upiIntentUrl,
+    paymentRedirectUrl,
     syncStatus: syncResult.syncStatus,
   };
 }
@@ -740,4 +793,62 @@ export async function createPaymentSpreadsheet(
 
   await syncUnsyncedPaymentSubmissions(businessId, { includeSynced: true }).catch(() => undefined);
   return { config: await getOrCreatePaymentConfig(businessId), created };
+}
+
+export async function handlePineLabsWebhook(slug: string, payload: Record<string, any>) {
+  const config = await PaymentConfig.findOne({ publicSlug: slug });
+  if (!config) {
+    return { updated: false, reason: 'Unknown payment slug' };
+  }
+
+  const ref =
+    payload?.data?.merchant_payment_link_reference ||
+    payload?.data?.merchant_order_reference ||
+    payload?.merchant_payment_link_reference ||
+    payload?.merchant_order_reference ||
+    payload?.referenceId;
+
+  const rawStatus = String(
+    payload?.data?.status || payload?.status || payload?.event_type || '',
+  ).toUpperCase();
+
+  if (!ref) {
+    return { updated: false, reason: 'Missing merchant reference' };
+  }
+
+  const isPaid =
+    rawStatus.includes('PROCESSED') ||
+    rawStatus.includes('PAID') ||
+    rawStatus.includes('CAPTURED') ||
+    rawStatus.includes('SUCCESS');
+
+  if (!isPaid) {
+    return { updated: false, status: rawStatus };
+  }
+
+  const submission = await PaymentSubmission.findOne({
+    paymentConfigId: config._id,
+    referenceId: String(ref),
+  });
+  if (!submission) {
+    return { updated: false, reason: 'Submission not found' };
+  }
+
+  submission.paymentStatus = PaymentStatus.PAID;
+  submission.verifiedAt = new Date();
+  await submission.save();
+
+  if (config.spreadsheetId) {
+    await updateModuleSheetCellByUniqueId({
+      businessId: String(config.businessId),
+      spreadsheetId: config.spreadsheetId,
+      sheetName: config.sheetName,
+      uniqueColumnLetter: 'G',
+      uniqueId: submission.referenceId,
+      targetColumnLetter: 'F',
+      newValue: 'Paid',
+    }).catch(() => undefined);
+  }
+
+  return { updated: true, referenceId: submission.referenceId, paymentStatus: 'Paid' };
 }

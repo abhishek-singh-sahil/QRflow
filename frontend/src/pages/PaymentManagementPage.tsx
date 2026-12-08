@@ -35,6 +35,12 @@ export default function PaymentManagementPage() {
   const [upiPayeeName, setUpiPayeeName] = useState('');
   const [entryFeeAmount, setEntryFeeAmount] = useState(150);
   const [allowCustomAmount, setAllowCustomAmount] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<'UPI_INTENT' | 'PINELABS_PAY_BY_LINK'>('UPI_INTENT');
+  const [pineLabsEnvironment, setPineLabsEnvironment] = useState<'UAT' | 'PRODUCTION'>('UAT');
+  const [pineLabsMerchantId, setPineLabsMerchantId] = useState('');
+  const [pineLabsClientId, setPineLabsClientId] = useState('');
+  const [pineLabsSecret, setPineLabsSecret] = useState('');
+  const [pineLabsApiBaseUrl, setPineLabsApiBaseUrl] = useState('');
   const [pageHeading, setPageHeading] = useState('Entry Fee Payment');
   const [pageDescription, setPageDescription] = useState('');
   const [spreadsheetIdOrUrl, setSpreadsheetIdOrUrl] = useState('');
@@ -102,6 +108,11 @@ export default function PaymentManagementPage() {
     setUpiPayeeName(cfg.upiPayeeName);
     setEntryFeeAmount(cfg.entryFeeAmount);
     setAllowCustomAmount(Boolean(cfg.allowCustomAmount));
+    setPaymentMode(cfg.paymentMode || 'UPI_INTENT');
+    setPineLabsEnvironment(cfg.pineLabsEnvironment || 'UAT');
+    setPineLabsMerchantId(cfg.pineLabsMerchantId ?? '');
+    setPineLabsClientId(cfg.pineLabsClientId ?? '');
+    setPineLabsApiBaseUrl(cfg.pineLabsApiBaseUrl ?? '');
     setPageHeading(cfg.pageHeading);
     setPageDescription(cfg.pageDescription);
     setSpreadsheetIdOrUrl(cfg.spreadsheetId ?? '');
@@ -122,12 +133,19 @@ export default function PaymentManagementPage() {
           upiPayeeName,
           entryFeeAmount: Number(entryFeeAmount),
           allowCustomAmount,
+          paymentMode,
+          pineLabsEnvironment,
+          pineLabsMerchantId: pineLabsMerchantId.trim() || null,
+          pineLabsClientId: pineLabsClientId.trim() || null,
+          ...(pineLabsSecret.trim() ? { pineLabsSecret: pineLabsSecret.trim() } : {}),
+          pineLabsApiBaseUrl: pineLabsApiBaseUrl.trim() || null,
           pageHeading,
           pageDescription,
           spreadsheetIdOrUrl: spreadsheetIdOrUrl.trim() || null,
           sheetName,
         }),
       });
+      setPineLabsSecret('');
       if (spreadsheetIdOrUrl.trim()) {
         await apiRequest('/payments/sync-unsynced', {
           method: 'POST',
@@ -406,6 +424,96 @@ export default function PaymentManagementPage() {
                   <strong>Dynamic Amount:</strong> Let customer enter their own amount on the payment page (ideal for WhatsApp &ldquo;Pay Now&rdquo; &amp; shop counters)
                 </span>
               </label>
+
+              {/* Payment Gateway Mode: Direct UPI vs Pine Labs Pay-by-Link */}
+              <div className="p-4 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#34251E]">
+                      Payment Link Mode
+                    </h3>
+                    <p className="text-xs text-[#958273]">
+                      Use Direct UPI Intent or Pine Labs Pay-by-Link API for verified UPI app payments.
+                    </p>
+                  </div>
+                  <select
+                    aria-label="Payment Link Mode"
+                    disabled={!isOwner}
+                    value={paymentMode}
+                    onChange={(e) =>
+                      setPaymentMode(e.target.value as 'UPI_INTENT' | 'PINELABS_PAY_BY_LINK')
+                    }
+                    className="bg-white border border-[#D4C0A5] rounded px-3 py-1.5 text-sm text-[#34251E]"
+                  >
+                    <option value="UPI_INTENT">Direct UPI App Link (upi://)</option>
+                    <option value="PINELABS_PAY_BY_LINK">Pine Labs Pay by Link (Verified Gateway)</option>
+                  </select>
+                </div>
+
+                {paymentMode === 'PINELABS_PAY_BY_LINK' && (
+                  <div className="space-y-3 pt-3 border-t border-[#D4C0A5]/60">
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-[#34251E]">
+                          Pine Labs Environment
+                        </label>
+                        <select
+                          disabled={!isOwner}
+                          value={pineLabsEnvironment}
+                          onChange={(e) =>
+                            setPineLabsEnvironment(e.target.value as 'UAT' | 'PRODUCTION')
+                          }
+                          className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm text-[#34251E]"
+                        >
+                          <option value="UAT">UAT / Sandbox</option>
+                          <option value="PRODUCTION">Production (Live)</option>
+                        </select>
+                      </div>
+                      <Input
+                        label="Pine Labs Merchant ID"
+                        placeholder="e.g. 123456"
+                        disabled={!isOwner}
+                        value={pineLabsMerchantId}
+                        onChange={(e) => setPineLabsMerchantId(e.target.value)}
+                      />
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <Input
+                        label="Pine Labs Client ID"
+                        placeholder="Client ID from Pine Labs"
+                        disabled={!isOwner}
+                        value={pineLabsClientId}
+                        onChange={(e) => setPineLabsClientId(e.target.value)}
+                      />
+                      <Input
+                        label={
+                          cfg?.pineLabsSecretHint
+                            ? `Client Secret (Saved ••••${cfg.pineLabsSecretHint})`
+                            : 'Pine Labs Client Secret'
+                        }
+                        type="password"
+                        placeholder="Paste new secret to update"
+                        disabled={!isOwner}
+                        value={pineLabsSecret}
+                        onChange={(e) => setPineLabsSecret(e.target.value)}
+                      />
+                    </div>
+                    <Input
+                      label="Custom API Base URL (Optional)"
+                      placeholder="Leave blank for default Pine Labs Plural URL"
+                      disabled={!isOwner}
+                      value={pineLabsApiBaseUrl}
+                      onChange={(e) => setPineLabsApiBaseUrl(e.target.value)}
+                    />
+                    {cfg?.pineLabsWebhookUrl && (
+                      <div className="text-xs bg-white border border-[#D4C0A5] rounded px-3 py-2">
+                        <span className="font-medium text-[#34251E]">Pine Labs Webhook URL: </span>
+                        <code className="break-all text-[#49352A]">{cfg.pineLabsWebhookUrl}</code>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <Input

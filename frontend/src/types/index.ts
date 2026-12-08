@@ -237,6 +237,14 @@ export interface PaymentConfigRecord {
   upiPayeeName: string;
   entryFeeAmount: number;
   allowCustomAmount?: boolean;
+  paymentMode?: 'UPI_INTENT' | 'PINELABS_PAY_BY_LINK';
+  pineLabsEnvironment?: 'UAT' | 'PRODUCTION';
+  pineLabsMerchantId?: string | null;
+  pineLabsClientId?: string | null;
+  pineLabsSecretHint?: string | null;
+  pineLabsApiBaseUrl?: string | null;
+  pineLabsConfigured?: boolean;
+  pineLabsWebhookUrl?: string;
   pageHeading: string;
   pageDescription: string;
   qrToken: string;

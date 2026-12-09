@@ -104,6 +104,21 @@
       </div>
     </div>
 
+    <div class="label" style="margin: 8px 0 8px">3. Voice Welcome Language &amp; Greeting</div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="voiceLang">Voice Language</label>
+        <select id="voiceLang">
+          <option value="hi-IN">Hindi (हिन्दी)</option>
+          <option value="en-US">English</option>
+        </select>
+      </div>
+      <div class="field" style="grid-column: span 2;">
+        <label for="voiceTemplate">Greeting Message (use {name} for guest name)</label>
+        <input id="voiceTemplate" type="text" placeholder="{name} ji, Motel Divine International Hotel mein aapka swagat hai" />
+      </div>
+    </div>
+
     <div class="row" style="margin-top:6px">
       <button id="btnSaveConfig" type="button">Save &amp; Connect</button>
       <button id="btnAutoDetect" class="sec" type="button">Auto-Detect Printers (LAN &amp; USB)</button>

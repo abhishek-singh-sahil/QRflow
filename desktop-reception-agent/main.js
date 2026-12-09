@@ -33,6 +33,8 @@ function loadConfig() {
     printerPort: 9100,
     printerShare: 'POS-80',
     printerType: 'epson',
+    voiceLang: 'hi-IN',
+    voiceTemplate: '{name} ji, Motel Divine International Hotel mein aapka swagat hai',
     autoStart: false,
   };
   try {
@@ -107,18 +109,43 @@ async function checkPrinterHealth() {
   }
 }
 
+const recentEventKeys = new Map();
+
+function isDuplicateEvent(type, id) {
+  if (!id) return false;
+  const key = `${type}:${id}`;
+  const now = Date.now();
+  const prev = recentEventKeys.get(key);
+  if (prev && now - prev < 10_000) {
+    return true;
+  }
+  recentEventKeys.set(key, now);
+  return false;
+}
+
 function speakWelcome(name) {
-  const spokenText = `Welcome to Motel Divine, ${name || 'Guest'}`;
+  const guestName = name || 'Guest';
+  const tpl =
+    (currentConfig.voiceTemplate && String(currentConfig.voiceTemplate).trim()) ||
+    'Welcome to Motel Divine, {name}';
+  const spokenText = tpl.replace(/\{name\}/gi, guestName);
+  const lang = currentConfig.voiceLang || 'hi-IN';
   logJob('VOICE', spokenText, 'ok');
+
+  if (lang === 'hi-IN') {
+    // Web Speech API supports hi-IN voices directly in Chromium/Electron
+    sendToUi('agent:speak-fallback', { text: spokenText, lang: 'hi-IN' });
+    return;
+  }
 
   if (sayLib && typeof sayLib.speak === 'function') {
     sayLib.speak(spokenText, undefined, 1.0, (err) => {
       if (err) {
-        sendToUi('agent:speak-fallback', spokenText);
+        sendToUi('agent:speak-fallback', { text: spokenText, lang: 'en-IN' });
       }
     });
   } else {
-    sendToUi('agent:speak-fallback', spokenText);
+    sendToUi('agent:speak-fallback', { text: spokenText, lang: 'en-IN' });
   }
 }
 
@@ -264,14 +291,17 @@ function connectSocket() {
   });
 
   socket.on('guest:welcome-voice', (payload) => {
+    if (isDuplicateEvent('voice', payload?.id)) return;
     speakWelcome(payload?.name);
   });
 
   socket.on('guest:print-slip', (payload) => {
+    if (isDuplicateEvent('print', payload?.logId)) return;
     void printCouponSlip(payload);
   });
 
   socket.on('guest:confirm-reprint', async (payload) => {
+    if (isDuplicateEvent('confirm', payload?.logId)) return;
     logJob(
       'DUPLICATE',
       `Repeat check-in today for ${payload?.name || 'Guest'} (${payload?.phone || ''}) — awaiting confirmation`,
@@ -414,6 +444,8 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
     printerIp: String(next.printerIp || '').trim(),
     printerPort: Number(next.printerPort) || 9100,
     printerShare: String(next.printerShare || '').trim(),
+    voiceLang: next.voiceLang === 'en-US' ? 'en-US' : 'hi-IN',
+    voiceTemplate: String(next.voiceTemplate || '').trim() || '{name} ji, Motel Divine International Hotel mein aapka swagat hai',
     autoStart: Boolean(next.autoStart),
   };
   saveConfigToDisk(currentConfig);

@@ -9,6 +9,8 @@ const printerModeEl = document.getElementById('printerMode');
 const printerIpEl = document.getElementById('printerIp');
 const printerPortEl = document.getElementById('printerPort');
 const printerShareEl = document.getElementById('printerShare');
+const voiceLangEl = document.getElementById('voiceLang');
+const voiceTemplateEl = document.getElementById('voiceTemplate');
 const autoStartEl = document.getElementById('autoStart');
 const detectedBoxEl = document.getElementById('detectedBox');
 const detectedListEl = document.getElementById('detectedList');
@@ -42,6 +44,9 @@ async function init() {
     printerIpEl.value = cfg.printerIp || '192.168.1.100';
     printerPortEl.value = String(cfg.printerPort || 9100);
     printerShareEl.value = cfg.printerShare || 'POS-80';
+    voiceLangEl.value = cfg.voiceLang || 'hi-IN';
+    voiceTemplateEl.value =
+      cfg.voiceTemplate || '{name} ji, Motel Divine International Hotel mein aapka swagat hai';
     autoStartEl.checked = Boolean(cfg.autoStart);
     syncPrinterModeFields();
   }
@@ -62,6 +67,8 @@ document.getElementById('btnSaveConfig').addEventListener('click', async () => {
       printerIp: printerIpEl.value,
       printerPort: Number(printerPortEl.value) || 9100,
       printerShare: printerShareEl.value,
+      voiceLang: voiceLangEl.value,
+      voiceTemplate: voiceTemplateEl.value,
       autoStart: autoStartEl.checked,
     });
   } finally {
@@ -141,10 +148,16 @@ window.receptionAgent.onPrinterStatus((data) => {
 
 window.receptionAgent.onLog(appendLog);
 
-window.receptionAgent.onSpeakFallback((text) => {
+window.receptionAgent.onSpeakFallback((payload) => {
   if ('speechSynthesis' in window) {
+    const text = typeof payload === 'string' ? payload : payload?.text || '';
+    const lang = typeof payload === 'string' ? 'hi-IN' : payload?.lang || 'hi-IN';
     const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 0.96;
+    utter.lang = lang;
+    utter.rate = 0.94;
+    const voices = window.speechSynthesis.getVoices();
+    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    if (matched) utter.voice = matched;
     window.speechSynthesis.speak(utter);
   }
 });

@@ -53,5 +53,4 @@ export function getSocketServer(): SocketIOServer | null {
 export function emitToBusiness(businessId: string, event: string, payload: unknown) {
   if (!io) return;
   io.to(`business:${businessId}`).emit(event, payload);
-  io.to('reception:desktop').emit(event, payload);
 }

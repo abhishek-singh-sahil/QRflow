@@ -15,6 +15,9 @@ import {
   MessageSquare,
   ShieldCheck,
   Loader2,
+  Tag,
+  Printer,
+  Database,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import type { ModuleKey } from '../types';
@@ -34,6 +37,9 @@ const allNavItems: NavItem[] = [
   { to: '/locations', label: 'Tables & Rooms', icon: MapPin, module: 'form' },
   { to: '/payments', label: 'QR Payments', icon: IndianRupee, module: 'payment' },
   { to: '/whatsapp', label: 'WhatsApp QR', icon: MessageSquare, module: 'whatsapp' },
+  { to: '/offers', label: 'Daily Offers', icon: Tag, module: 'whatsapp' },
+  { to: '/logs', label: 'Reception Logs', icon: Printer, module: 'whatsapp' },
+  { to: '/api-dashboard', label: 'External API Data', icon: Database, module: 'whatsapp' },
   { to: '/integrations', label: 'Sheets & Settings', icon: Settings },
   { to: '/admin', label: 'Owner Admin', icon: ShieldCheck, adminOnly: true },
 ];

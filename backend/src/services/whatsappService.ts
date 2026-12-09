@@ -8,7 +8,6 @@ import { sanitizeText } from '../utils/sanitize.js';
 import { SyncStatus } from '../types/enums.js';
 import {
   Business,
-  PaymentConfig,
   WhatsAppConfig,
   WhatsAppLead,
   parseObjectId,
@@ -22,7 +21,7 @@ import {
   validateModuleSpreadsheetAccess,
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
-import { createPineLabsPaymentLink, hasPineLabsCredentials } from './pineLabsService.js';
+import { triggerPostCaptureAutomation } from './receptionAutomationService.js';
 
 export const WHATSAPP_SHEET_HEADERS = [
   'Customer Name',
@@ -555,8 +554,11 @@ async function sendWhatsAppAutoReply(params: {
   toWaId: string;
   customerName: string;
   formattedPhone: string;
+  landingPageUrl?: string;
+  couponCode?: string;
+  offerTitle?: string;
 }) {
-  const { config, toWaId, customerName, formattedPhone } = params;
+  const { config, toWaId, customerName, formattedPhone, landingPageUrl, couponCode, offerTitle } = params;
 
   const phoneNumberId = config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = config.encryptedAccessToken
@@ -572,49 +574,19 @@ async function sendWhatsAppAutoReply(params: {
   }
 
   let targetUrl = '';
-  const payConfig = await PaymentConfig.findOne({ businessId: config.businessId }).select(
-    'publicSlug qrToken enabled allowCustomAmount paymentMode entryFeeAmount businessName pineLabsEnvironment pineLabsMerchantId pineLabsClientId encryptedPineLabsSecret pineLabsApiBaseUrl',
-  );
-  if (payConfig?.publicSlug) {
-    if (
-      payConfig.paymentMode === 'PINELABS_PAY_BY_LINK' &&
-      !payConfig.allowCustomAmount &&
-      hasPineLabsCredentials(payConfig)
-    ) {
-      try {
-        const ref = `WA-${Date.now().toString(36).toUpperCase()}`;
-        const pineRes = await createPineLabsPaymentLink({
-          config: payConfig,
-          amountInr: payConfig.entryFeeAmount || 150,
-          customerName: customerName || 'Customer',
-          customerPhone: formattedPhone || toWaId,
-          referenceId: ref,
-        });
-        targetUrl = pineRes.paymentLinkUrl;
-      } catch (err) {
-        logger.warn({ err, businessId: String(config.businessId) }, 'Pine Labs link generation failed on WhatsApp reply, falling back to QRFlow payment page');
-      }
-    }
-
-    if (!targetUrl) {
-      const origin = env.APP_URL.startsWith('https://')
-        ? env.APP_URL.replace(/\/$/, '')
-        : 'https://qrformflow.vercel.app';
-      const basePayUrl = `${origin}/pay/${encodeURIComponent(payConfig.publicSlug)}`;
-      const urlObj = new URL(basePayUrl);
-      if (payConfig.qrToken) {
-        urlObj.searchParams.set('t', payConfig.qrToken);
-      }
-      targetUrl = appendCustomerPrefill(urlObj.toString(), customerName, formattedPhone);
-    }
+  if (landingPageUrl && landingPageUrl.startsWith('https://')) {
+    targetUrl = appendCustomerPrefill(landingPageUrl, customerName, formattedPhone);
   }
 
-  const bodyText =
+  const baseMessage =
     (config.autoReplyMessage && String(config.autoReplyMessage).trim()) ||
-    'Thank you for messaging us! Tap Pay Now below to complete your payment.';
+    `Welcome to ${config.businessName || 'Motel Divine'}, ${customerName || 'Guest'}!`;
+  const bodyText = couponCode
+    ? `${baseMessage}\n\nToday's Offer: ${offerTitle || 'Special Offer'}\nCoupon Code: ${couponCode}`
+    : baseMessage;
   const buttonText =
     (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
-    'Pay Now';
+    'View Offer';
 
   const recipientDigits = toWaId.replace(/\D/g, '');
   const messagePayload = targetUrl
@@ -818,11 +790,21 @@ export async function processWhatsAppWebhookPayload(
           });
 
           await syncWhatsAppLeadToSheet(lead.id, config, timezone);
+          const automation = await triggerPostCaptureAutomation({
+            businessId: String(config.businessId),
+            name: customerName,
+            phone: formattedPhone,
+            source: lead.leadSource || 'WhatsApp QR',
+            timezone,
+          });
           await sendWhatsAppAutoReply({
             config,
             toWaId: fromId,
             customerName,
             formattedPhone,
+            landingPageUrl: automation.activeOffer?.landingPageUrl,
+            couponCode: automation.log.couponCode,
+            offerTitle: automation.log.offerTitle,
           });
           processed++;
         } catch (err: any) {
@@ -1026,4 +1008,51 @@ export async function createWhatsAppSpreadsheet(
 
   await syncUnsyncedWhatsAppLeads(businessId, { includeSynced: true }).catch(() => undefined);
   return { config: await getOrCreateWhatsAppConfig(businessId), created };
+}
+
+export async function sendDirectWhatsAppMessage(params: {
+  businessId: string;
+  toPhone: string;
+  messageText: string;
+}): Promise<{ sent: boolean; messageId?: string; error?: string }> {
+  const bizObjId = parseObjectId(params.businessId, 'businessId');
+  const config = await WhatsAppConfig.findOne({ businessId: bizObjId });
+  const phoneNumberId = config?.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = config?.encryptedAccessToken
+    ? decryptSecret(config.encryptedAccessToken)
+    : env.WHATSAPP_ACCESS_TOKEN;
+
+  if (!phoneNumberId || !accessToken) {
+    return {
+      sent: false,
+      error: 'WhatsApp Phone Number ID or Access Token is not configured for this business.',
+    };
+  }
+
+  const recipientDigits = params.toPhone.replace(/\D/g, '');
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: recipientDigits,
+        type: 'text',
+        text: { body: params.messageText },
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      return { sent: false, error: `Meta Graph API HTTP ${res.status}: ${errBody.slice(0, 240)}` };
+    }
+    const data = (await res.json()) as { messages?: Array<{ id: string }> };
+    return { sent: true, messageId: data.messages?.[0]?.id };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Network error calling Meta Graph API' };
+  }
 }

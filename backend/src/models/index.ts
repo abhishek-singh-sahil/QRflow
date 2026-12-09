@@ -17,4 +17,7 @@ export { PaymentSubmission } from './PaymentSubmission.js';
 export { WhatsAppConfig } from './WhatsAppConfig.js';
 export { WhatsAppLead } from './WhatsAppLead.js';
 export { ModuleAccessRequest } from './ModuleAccessRequest.js';
+export { DailyOffer } from './DailyOffer.js';
+export { CustomerLog } from './CustomerLog.js';
+export { ExternalApiLog } from './ExternalApiLog.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

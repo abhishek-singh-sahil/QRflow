@@ -46,6 +46,9 @@ const envSchema = z.object({
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
   WHATSAPP_WABA_ID: z.string().optional().default(''),
+  RECEPTION_DESKTOP_KEY: z.string().optional().default(''),
+  ESAVENUE_API_URL: z.string().optional().default(''),
+  ESAVENUE_API_KEY: z.string().optional().default(''),
 
   SMTP_HOST: z.string().optional().default(''),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

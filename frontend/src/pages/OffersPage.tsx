@@ -1,0 +1,340 @@
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import QRCode from 'qrcode';
+import { Tag, Save, CheckCircle2, Clock, Sparkles, Power } from 'lucide-react';
+import { apiRequest, ApiError } from '../services/apiClient';
+import { useAuth } from '../hooks/useAuth';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  SkeletonWorkspaceSplit,
+} from '../components/ui';
+import type { DailyOfferRecord, DayOfWeek } from '../types';
+
+const DAYS: DayOfWeek[] = [
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+  'DEFAULT',
+];
+
+const DAY_LABELS: Record<DayOfWeek, string> = {
+  MONDAY: 'Monday',
+  TUESDAY: 'Tuesday',
+  WEDNESDAY: 'Wednesday',
+  THURSDAY: 'Thursday',
+  FRIDAY: 'Friday',
+  SATURDAY: 'Saturday',
+  SUNDAY: 'Sunday',
+  DEFAULT: 'Default Fallback',
+};
+
+export default function OffersPage() {
+  const { activeBusiness } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [selectedDay, setSelectedDay] = useState<DayOfWeek>('MONDAY');
+  const [offerTitle, setOfferTitle] = useState('Welcome to Motel Divine');
+  const [discountText, setDiscountText] = useState('Flat 15% OFF on Dine-In & Room Dining');
+  const [couponPrefix, setCouponPrefix] = useState('DIVINE');
+  const [validHours, setValidHours] = useState('12:00 PM – 11:00 PM');
+  const [printDelayMinutes, setPrintDelayMinutes] = useState(0);
+  const [landingPageUrl, setLandingPageUrl] = useState('https://qrformflow.vercel.app');
+  const [termsAndConditions, setTermsAndConditions] = useState(
+    'Valid on dine-in or stay during active hours. One coupon per check-in.',
+  );
+  const [isActive, setIsActive] = useState(true);
+  const [qrPreviewUrl, setQrPreviewUrl] = useState('');
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const offersQuery = useQuery({
+    queryKey: ['daily-offers', activeBusiness?.id],
+    queryFn: () => apiRequest<{ offers: DailyOfferRecord[] }>('/offers'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const offers = offersQuery.data?.offers ?? [];
+  const offerByDay = new Map(offers.map((o) => [o.dayOfWeek, o]));
+
+  useEffect(() => {
+    const existing = offerByDay.get(selectedDay);
+    if (existing) {
+      setOfferTitle(existing.offerTitle);
+      setDiscountText(existing.discountText);
+      setCouponPrefix(existing.couponPrefix);
+      setValidHours(existing.validHours);
+      setPrintDelayMinutes(existing.printDelayMinutes);
+      setLandingPageUrl(existing.landingPageUrl);
+      setTermsAndConditions(existing.termsAndConditions);
+      setIsActive(existing.isActive);
+    } else {
+      setOfferTitle(`${DAY_LABELS[selectedDay]} Special Welcome`);
+      setDiscountText('Complimentary Welcome Drink / 10% OFF');
+      setCouponPrefix('DIVINE');
+      setValidHours('24 Hours');
+      setPrintDelayMinutes(0);
+      setLandingPageUrl('https://qrformflow.vercel.app');
+      setTermsAndConditions('Valid on dine-in or stay during active hours. One coupon per check-in.');
+      setIsActive(true);
+    }
+  }, [selectedDay, offersQuery.data]);
+
+  useEffect(() => {
+    const target = landingPageUrl.trim() || 'https://qrformflow.vercel.app';
+    QRCode.toDataURL(target, { width: 180, margin: 1, color: { dark: '#111111', light: '#FFFFFF' } })
+      .then(setQrPreviewUrl)
+      .catch(() => setQrPreviewUrl(''));
+  }, [landingPageUrl]);
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ offer: DailyOfferRecord }>('/offers', {
+        method: 'POST',
+        body: JSON.stringify({
+          dayOfWeek: selectedDay,
+          offerTitle,
+          discountText,
+          couponPrefix: couponPrefix.toUpperCase(),
+          validHours,
+          printDelayMinutes: Number(printDelayMinutes),
+          landingPageUrl,
+          termsAndConditions,
+          isActive,
+        }),
+      }),
+    onSuccess: () => {
+      setNotice({ type: 'success', text: `Saved ${DAY_LABELS[selectedDay]} offer.` });
+      void queryClient.invalidateQueries({ queryKey: ['daily-offers'] });
+    },
+    onError: (err) => {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Unable to save offer.',
+      });
+    },
+  });
+
+  if (offersQuery.isLoading) {
+    return <SkeletonWorkspaceSplit />;
+  }
+
+  const sampleCoupon = `${(couponPrefix || 'DIVINE').toUpperCase()}-${selectedDay.slice(0, 3)}-4821`;
+
+  return (
+    <div className="space-y-6">
+      <div className="border-b border-[#D4C0A5] pb-4">
+        <p className="text-xs uppercase tracking-[0.15em] text-[#958273] font-semibold">
+          Motel Divine · Post-Capture Automation
+        </p>
+        <h1 className="font-editorial text-3xl font-semibold text-[#34251E] mt-1">
+          Daily Offers &amp; Thermal Coupon Designer
+        </h1>
+        <p className="text-sm text-[#958273] mt-0.5">
+          Configure day-wise coupons, print delay timing, and the static landing page QR printed on every 80mm thermal slip.
+        </p>
+      </div>
+
+      {/* Day Selector Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        {DAYS.map((day) => {
+          const item = offerByDay.get(day);
+          const selected = selectedDay === day;
+          return (
+            <button
+              key={day}
+              type="button"
+              onClick={() => setSelectedDay(day)}
+              className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                selected
+                  ? 'bg-[#34251E] text-white border-[#34251E]'
+                  : 'bg-white text-[#34251E] border-[#D4C0A5] hover:bg-[#F7F3EC]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-xs font-semibold">{day === 'DEFAULT' ? 'Default' : day.slice(0, 3)}</span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    item?.isActive ? 'bg-[#47785B]' : item ? 'bg-[#958273]' : 'bg-[#D4C0A5]'
+                  }`}
+                />
+              </div>
+              <p className={`text-[11px] mt-1 truncate ${selected ? 'text-[#E8DCC8]' : 'text-[#958273]'}`}>
+                {item ? item.offerTitle : 'Not set'}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {notice && (
+        <div
+          className={`p-3.5 rounded-lg border text-sm flex items-center gap-2 ${
+            notice.type === 'success'
+              ? 'border-[#47785B]/40 bg-[#47785B]/10 text-[#47785B]'
+              : 'border-[#B94A48]/40 bg-[#B94A48]/10 text-[#B94A48]'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice.text}</span>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        {/* Form */}
+        <Card className="lg:col-span-7 p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-editorial text-xl font-semibold text-[#34251E] flex items-center gap-2">
+              <Tag className="w-5 h-5 text-[#49352A]" />
+              {DAY_LABELS[selectedDay]} Offer Settings
+            </h2>
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-[#34251E] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="rounded border-[#D4C0A5]"
+              />
+              <Power className="w-3.5 h-3.5" />
+              Active
+            </label>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setNotice(null);
+              saveMutation.mutate();
+            }}
+            className="space-y-4"
+          >
+            <Input
+              label="Offer Title"
+              required
+              value={offerTitle}
+              onChange={(e) => setOfferTitle(e.target.value)}
+            />
+            <Input
+              label="Discount / Perk Details"
+              required
+              value={discountText}
+              onChange={(e) => setDiscountText(e.target.value)}
+            />
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Input
+                label="Coupon Prefix"
+                required
+                maxLength={24}
+                value={couponPrefix}
+                onChange={(e) => setCouponPrefix(e.target.value.toUpperCase())}
+              />
+              <Input
+                label="Print Delay (Minutes)"
+                type="number"
+                min={0}
+                max={1440}
+                value={printDelayMinutes}
+                onChange={(e) => setPrintDelayMinutes(Number(e.target.value))}
+                hint="0 = instant print"
+              />
+              <Input
+                label="Valid Hours"
+                value={validHours}
+                onChange={(e) => setValidHours(e.target.value)}
+              />
+            </div>
+            <Input
+              label="Static Landing Page URL (Printed as QR on Slip)"
+              type="url"
+              required
+              value={landingPageUrl}
+              onChange={(e) => setLandingPageUrl(e.target.value)}
+            />
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-[#34251E]">
+                Terms &amp; Conditions
+              </label>
+              <textarea
+                rows={3}
+                value={termsAndConditions}
+                onChange={(e) => setTermsAndConditions(e.target.value)}
+                className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <div className="text-xs text-[#958273] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                {printDelayMinutes === 0
+                  ? 'Prints immediately on WhatsApp arrival'
+                  : `Prints ${printDelayMinutes} min after check-in`}
+              </div>
+              <Button type="submit" loading={saveMutation.isPending} loadingText="Saving Offer...">
+                <Save className="w-4 h-4" />
+                Save {DAY_LABELS[selectedDay]} Offer
+              </Button>
+            </div>
+          </form>
+        </Card>
+
+        {/* Live 80mm Thermal Receipt Preview */}
+        <Card className="lg:col-span-5 p-6 bg-[#F7F3EC] space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-editorial text-lg font-semibold text-[#34251E] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#49352A]" />
+              80mm Thermal Slip Preview
+            </h3>
+            <Badge tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Active' : 'Paused'}</Badge>
+          </div>
+
+          <div className="max-w-[300px] mx-auto bg-white border border-dashed border-slate-400 p-5 font-mono text-xs text-slate-900 shadow-sm space-y-3">
+            <div className="text-center border-b border-dashed border-slate-300 pb-3">
+              <p className="text-lg font-extrabold tracking-wider">MOTEL DIVINE</p>
+              <p className="text-[11px] text-slate-500">WELCOME COUPON SLIP</p>
+            </div>
+
+            <div className="space-y-1 text-[11px]">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Guest:</span>
+                <span className="font-bold">Mr. Shyam Kumar</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Phone:</span>
+                <span>+91 9876543210</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date:</span>
+                <span>{new Date().toLocaleDateString()}</span>
+              </div>
+            </div>
+
+            <div className="border-2 border-slate-900 p-3 text-center space-y-1 bg-slate-50">
+              <p className="font-bold text-xs uppercase">{offerTitle}</p>
+              <p className="text-[11px]">{discountText}</p>
+              <p className="text-sm font-extrabold tracking-widest pt-1 border-t border-dashed border-slate-300 mt-1">
+                {sampleCoupon}
+              </p>
+              <p className="text-[10px] text-slate-500">Valid: {validHours}</p>
+            </div>
+
+            {qrPreviewUrl && (
+              <div className="text-center space-y-1 pt-1">
+                <img src={qrPreviewUrl} alt="Offer QR" className="w-28 h-28 mx-auto" />
+                <p className="text-[10px] text-slate-500">Scan to start your journey</p>
+              </div>
+            )}
+
+            <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] text-slate-600 text-center">
+              {termsAndConditions}
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

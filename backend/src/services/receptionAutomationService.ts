@@ -1,0 +1,162 @@
+import crypto from 'node:crypto';
+import { logger } from '../config/logger.js';
+import { CustomerLog, DailyOffer, parseObjectId } from '../models/index.js';
+import type { DayOfWeek } from '../models/DailyOffer.js';
+import { emitToBusiness } from '../realtime/socketServer.js';
+
+const WEEKDAY_MAP: Record<string, DayOfWeek> = {
+  Mon: 'MONDAY',
+  Tue: 'TUESDAY',
+  Wed: 'WEDNESDAY',
+  Thu: 'THURSDAY',
+  Fri: 'FRIDAY',
+  Sat: 'SATURDAY',
+  Sun: 'SUNDAY',
+};
+
+export function getCurrentDayOfWeek(timezone = 'Asia/Kolkata'): DayOfWeek {
+  try {
+    const short = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      weekday: 'short',
+    }).format(new Date());
+    return WEEKDAY_MAP[short] || 'MONDAY';
+  } catch {
+    return 'MONDAY';
+  }
+}
+
+export async function resolveActiveOfferForToday(businessId: string, timezone = 'Asia/Kolkata') {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const today = getCurrentDayOfWeek(timezone);
+
+  const dayOffer = await DailyOffer.findOne({
+    businessId: bizObjId,
+    dayOfWeek: today,
+    isActive: true,
+  });
+  if (dayOffer) return dayOffer;
+
+  return DailyOffer.findOne({
+    businessId: bizObjId,
+    dayOfWeek: 'DEFAULT',
+    isActive: true,
+  });
+}
+
+function generateCouponCode(prefix: string, dayOfWeek: string): string {
+  const cleanPrefix = (prefix || 'DIVINE').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 12) || 'DIVINE';
+  const dayShort = dayOfWeek.slice(0, 3).toUpperCase();
+  const num = crypto.randomInt(1000, 9999);
+  return `${cleanPrefix}-${dayShort}-${num}`;
+}
+
+export function buildPrintSlipPayload(log: {
+  id: string;
+  businessId: any;
+  name: string;
+  phone: string;
+  couponCode: string;
+  offerTitle: string;
+  discountText: string;
+  termsAndConditions: string;
+  landingPageUrl: string;
+  checkInTime: Date;
+}) {
+  return {
+    logId: log.id,
+    businessId: String(log.businessId),
+    name: log.name,
+    phone: log.phone,
+    couponCode: log.couponCode,
+    offerTitle: log.offerTitle,
+    discountText: log.discountText,
+    termsAndConditions: log.termsAndConditions,
+    landingPageUrl: log.landingPageUrl,
+    timestamp: (log.checkInTime || new Date()).toISOString(),
+  };
+}
+
+export async function triggerPostCaptureAutomation(params: {
+  businessId: string;
+  name: string;
+  phone: string;
+  source?: string;
+  timezone?: string;
+}) {
+  const { businessId, name, phone, source = 'WhatsApp QR', timezone = 'Asia/Kolkata' } = params;
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const activeOffer = await resolveActiveOfferForToday(businessId, timezone);
+
+  const dayOfWeek = activeOffer?.dayOfWeek ?? getCurrentDayOfWeek(timezone);
+  const couponCode = generateCouponCode(activeOffer?.couponPrefix || 'DIVINE', dayOfWeek);
+  const delayMinutes = activeOffer?.printDelayMinutes ?? 0;
+  const now = new Date();
+  const printScheduledAt = new Date(now.getTime() + delayMinutes * 60_000);
+
+  const log = await CustomerLog.create({
+    businessId: bizObjId,
+    name: name || 'Guest',
+    phone,
+    source,
+    checkInTime: now,
+    assignedOfferId: activeOffer?._id ?? null,
+    offerTitle: activeOffer?.offerTitle || 'Welcome to Motel Divine',
+    discountText: activeOffer?.discountText || 'Enjoy a complimentary welcome beverage on your visit!',
+    couponCode,
+    termsAndConditions:
+      activeOffer?.termsAndConditions ||
+      'Valid on dine-in or stay during active hours. One coupon per check-in.',
+    landingPageUrl: activeOffer?.landingPageUrl || 'https://qrformflow.vercel.app',
+    voiceAnnounced: false,
+    printed: false,
+    printDispatchedAt: delayMinutes === 0 ? now : null,
+    printScheduledAt,
+  });
+
+  // 1. Immediate voice welcome event
+  emitToBusiness(businessId, 'guest:welcome-voice', {
+    id: log.id,
+    businessId,
+    name: log.name,
+    phone: log.phone,
+    source: log.source,
+    checkInTime: log.checkInTime.toISOString(),
+  });
+
+  // 2. Immediate print if printDelayMinutes === 0
+  if (delayMinutes === 0) {
+    emitToBusiness(businessId, 'guest:print-slip', buildPrintSlipPayload(log));
+  }
+
+  // 3. Live dashboard log update
+  emitToBusiness(businessId, 'log:created', log.toJSON());
+
+  return { log, activeOffer };
+}
+
+export async function processScheduledPrintJobs(): Promise<number> {
+  const now = new Date();
+  let dispatched = 0;
+
+  for (let i = 0; i < 25; i++) {
+    const log = await CustomerLog.findOneAndUpdate(
+      {
+        printed: false,
+        printDispatchedAt: null,
+        printScheduledAt: { $lte: now },
+      },
+      { $set: { printDispatchedAt: now } },
+      { sort: { printScheduledAt: 1 }, new: true },
+    );
+    if (!log) break;
+
+    const bizId = String(log.businessId);
+    emitToBusiness(bizId, 'guest:print-slip', buildPrintSlipPayload(log));
+    emitToBusiness(bizId, 'log:updated', log.toJSON());
+    dispatched++;
+    logger.info({ logId: log.id, businessId: bizId, couponCode: log.couponCode }, 'Dispatched scheduled thermal print job');
+  }
+
+  return dispatched;
+}

@@ -337,3 +337,58 @@ export interface WhatsAppStats {
   todayLeads: number;
   recentMessages: WhatsAppLeadRecord[];
 }
+
+export type DayOfWeek =
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY'
+  | 'SUNDAY'
+  | 'DEFAULT';
+
+export interface DailyOfferRecord {
+  id: string;
+  dayOfWeek: DayOfWeek;
+  offerTitle: string;
+  discountText: string;
+  couponPrefix: string;
+  termsAndConditions: string;
+  validHours: string;
+  printDelayMinutes: number;
+  landingPageUrl: string;
+  isActive: boolean;
+  updatedAt?: string;
+}
+
+export interface CustomerLogRecord {
+  id: string;
+  name: string;
+  phone: string;
+  source: string;
+  checkInTime: string;
+  offerTitle: string;
+  discountText: string;
+  couponCode: string;
+  termsAndConditions: string;
+  landingPageUrl: string;
+  voiceAnnounced: boolean;
+  printed: boolean;
+  printScheduledAt: string;
+  acknowledgedAt?: string | null;
+}
+
+export interface ExternalApiLogRecord {
+  id: string;
+  provider: string;
+  guestName: string;
+  phone: string;
+  bookingRef: string;
+  amount: number;
+  status: string;
+  whatsappSent: boolean;
+  whatsappSentAt?: string | null;
+  whatsappError?: string | null;
+  createdAt: string;
+}

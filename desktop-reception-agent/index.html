@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Motel Divine — Reception Companion</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #F7F3EC; color: #302720; margin: 0; padding: 24px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #D4C0A5; padding-bottom: 14px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 22px; color: #34251E; }
+    .sub { font-size: 12px; color: #958273; margin-top: 3px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #958273; }
+    .status { margin-top: 6px; font-weight: 600; font-size: 14px; }
+    .ok { color: #47785B; }
+    .err { color: #B94A48; }
+    .actions { display: flex; gap: 10px; margin-bottom: 16px; }
+    button { background: #49352A; color: #fff; border: none; border-radius: 6px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button.sec { background: #E8DCC8; color: #34251E; }
+    .logs { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; height: 260px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; }
+    .log-row { padding: 4px 0; border-bottom: 1px solid #F7F3EC; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Motel Divine — Reception Companion</h1>
+      <div class="sub">Hands-free Voice Welcome &amp; Silent 80mm ESC/POS Printing</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">Backend Socket.io</div>
+      <div id="serverStatus" class="status">Connecting...</div>
+    </div>
+    <div class="card">
+      <div class="label">80mm Thermal Printer</div>
+      <div id="printerStatus" class="status">Checking...</div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnVoice">Test Voice</button>
+    <button id="btnPrint" class="sec">Test Thermal Print</button>
+    <button id="btnCheckPrinter" class="sec">Re-check Printer</button>
+  </div>
+
+  <div class="logs" id="logBox">
+    <div class="log-row">Agent initialized. Waiting for events...</div>
+  </div>
+
+  <script src="./renderer.js"></script>
+</body>
+</html>

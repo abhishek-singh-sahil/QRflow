@@ -1,3 +1,4 @@
+import cron, { type ScheduledTask } from 'node-cron';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { runInTransaction } from '../config/database.js';
@@ -13,11 +14,13 @@ import {
 import { appendRowToGoogleSheet, type SheetAppendInput } from '../integrations/googleSheets.js';
 import { processPendingPaymentSyncs } from '../services/paymentService.js';
 import { processPendingWhatsAppSyncs } from '../services/whatsappService.js';
+import { processScheduledPrintJobs } from '../services/receptionAutomationService.js';
 
 export type SheetsAppendFn = (input: SheetAppendInput) => Promise<{ alreadyPresent: boolean }>;
 
 let customAppendAdapter: SheetsAppendFn | null = null;
 let timerHandle: NodeJS.Timeout | null = null;
+let printCronHandle: ScheduledTask | null = null;
 let isRunning = false;
 let rerunRequested = false;
 
@@ -324,11 +327,23 @@ export function startSyncWorker(): void {
       logger.error({ err }, 'Sync worker interval failed');
     });
   }, env.SYNC_WORKER_INTERVAL_MS);
+
+  if (!printCronHandle) {
+    printCronHandle = cron.schedule('*/15 * * * * *', () => {
+      void processScheduledPrintJobs().catch((err) => {
+        logger.error({ err }, 'Scheduled print cron failed');
+      });
+    });
+  }
 }
 
 export function stopSyncWorker(): void {
   if (timerHandle) {
     clearInterval(timerHandle);
     timerHandle = null;
+  }
+  if (printCronHandle) {
+    printCronHandle.stop();
+    printCronHandle = null;
   }
 }

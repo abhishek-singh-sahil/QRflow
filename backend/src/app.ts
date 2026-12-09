@@ -24,6 +24,9 @@ import whatsappRoutes from './routes/whatsappRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import accessRoutes from './routes/accessRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import offerRoutes from './routes/offerRoutes.js';
+import logRoutes from './routes/logRoutes.js';
+import externalLogRoutes from './routes/externalLogRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -156,6 +159,9 @@ export function createApp() {
   app.use('/api/webhooks', webhookRoutes);
   app.use('/api/access', accessRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/offers', offerRoutes);
+  app.use('/api/logs', logRoutes);
+  app.use('/api/external-logs', externalLogRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

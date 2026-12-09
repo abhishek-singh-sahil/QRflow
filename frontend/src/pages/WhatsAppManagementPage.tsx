@@ -37,9 +37,9 @@ export default function WhatsAppManagementPage() {
     'Hello, I visited your business and would like to connect with you.',
   );
   const [autoReplyMessage, setAutoReplyMessage] = useState(
-    'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+    'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
   );
-  const [autoReplyButtonText, setAutoReplyButtonText] = useState('Pay Now');
+  const [autoReplyButtonText, setAutoReplyButtonText] = useState('View Offer');
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
@@ -110,9 +110,9 @@ export default function WhatsAppManagementPage() {
     setDefaultMessage(cfg.defaultMessage);
     setAutoReplyMessage(
       cfg.autoReplyMessage ||
-        'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+        'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
     );
-    setAutoReplyButtonText(cfg.autoReplyButtonText || 'Pay Now');
+    setAutoReplyButtonText(cfg.autoReplyButtonText || 'View Offer');
     setPhoneNumberId(cfg.phoneNumberId ?? '');
     setWabaId(cfg.wabaId ?? '');
     setWebhookVerifyToken(cfg.webhookVerifyToken ?? '');
@@ -422,9 +422,9 @@ export default function WhatsAppManagementPage() {
                   <h3 className="text-sm font-semibold text-[#34251E]">
                     Automatic WhatsApp Reply Message
                   </h3>
-                  <p className="text-xs text-[#958273] mt-0.5">
-                    Sent automatically when a customer messages your WhatsApp. The button always links to your QR Payment Page with their Name &amp; Phone Number pre-filled.
-                  </p>
+                    <p className="text-xs text-[#958273] mt-0.5">
+                      Sent automatically when a customer messages your WhatsApp. If your active Daily Offer has a Landing Page URL, the button links directly to it.
+                    </p>
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-[#34251E]">

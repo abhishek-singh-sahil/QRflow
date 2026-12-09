@@ -27,6 +27,9 @@ const SubmissionsPage = lazy(() => import('./pages/SubmissionsPage'));
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage'));
 const PaymentManagementPage = lazy(() => import('./pages/PaymentManagementPage'));
 const WhatsAppManagementPage = lazy(() => import('./pages/WhatsAppManagementPage'));
+const OffersPage = lazy(() => import('./pages/OffersPage'));
+const ReceptionLogsPage = lazy(() => import('./pages/ReceptionLogsPage'));
+const ExternalApiDashboardPage = lazy(() => import('./pages/ExternalApiDashboardPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 const queryClient = new QueryClient({
@@ -171,6 +174,30 @@ export default function App() {
                   element={
                     <ModuleRoute module="whatsapp">
                       <WhatsAppManagementPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/offers"
+                  element={
+                    <ModuleRoute module="whatsapp">
+                      <OffersPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/logs"
+                  element={
+                    <ModuleRoute module="whatsapp">
+                      <ReceptionLogsPage />
+                    </ModuleRoute>
+                  }
+                />
+                <Route
+                  path="/api-dashboard"
+                  element={
+                    <ModuleRoute module="whatsapp">
+                      <ExternalApiDashboardPage />
                     </ModuleRoute>
                   }
                 />

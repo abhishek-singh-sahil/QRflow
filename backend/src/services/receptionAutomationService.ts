@@ -61,6 +61,7 @@ export function buildPrintSlipPayload(log: {
   discountText: string;
   termsAndConditions: string;
   landingPageUrl: string;
+  paymentQrDataUrl?: string | null;
   checkInTime: Date;
 }) {
   return {
@@ -73,6 +74,7 @@ export function buildPrintSlipPayload(log: {
     discountText: log.discountText,
     termsAndConditions: log.termsAndConditions,
     landingPageUrl: log.landingPageUrl,
+    paymentQrDataUrl: log.paymentQrDataUrl || null,
     timestamp: (log.checkInTime || new Date()).toISOString(),
   };
 }
@@ -108,6 +110,7 @@ export async function triggerPostCaptureAutomation(params: {
       activeOffer?.termsAndConditions ||
       'Valid on dine-in or stay during active hours. One coupon per check-in.',
     landingPageUrl: activeOffer?.landingPageUrl || 'https://qrformflow.vercel.app',
+    paymentQrDataUrl: activeOffer?.paymentQrDataUrl || null,
     voiceAnnounced: false,
     printed: false,
     printDispatchedAt: delayMinutes === 0 ? now : null,

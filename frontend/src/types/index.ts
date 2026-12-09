@@ -366,6 +366,7 @@ export interface DailyOfferRecord {
   validHours: string;
   printDelayMinutes: number;
   landingPageUrl: string;
+  paymentQrDataUrl?: string | null;
   isActive: boolean;
   updatedAt?: string;
 }

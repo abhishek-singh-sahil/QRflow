@@ -54,6 +54,9 @@ function saveConfigToDisk(next) {
 let currentConfig = null;
 
 function resolvePrinterInterface(cfg) {
+  if (cfg.printerMode === 'simulator') {
+    return 'simulator://pdf-preview';
+  }
   if (cfg.printerMode === 'usb') {
     const clean = (cfg.printerShare || 'POS-80').trim();
     if (clean.startsWith('//') || clean.startsWith('printer:')) return clean;
@@ -91,6 +94,13 @@ function createPrinterInstance(cfg) {
 }
 
 async function checkPrinterHealth() {
+  if (currentConfig.printerMode === 'simulator') {
+    sendToUi('agent:printer-status', {
+      ready: true,
+      label: 'Virtual Simulator / PDF Preview Ready',
+    });
+    return true;
+  }
   const iface = resolvePrinterInterface(currentConfig);
   try {
     const printer = createPrinterInstance(currentConfig);
@@ -149,7 +159,63 @@ function speakWelcome(name) {
   }
 }
 
+async function renderSimulatedPdfSlip(slip) {
+  const esc = (s) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const payImg = slip.paymentQrDataUrl
+    ? `<div style="text-align:center;margin:10px 0;"><img src="${slip.paymentQrDataUrl}" style="width:140px;height:140px;border:1px solid #ccc;padding:4px;"/><div style="font-size:11px;font-weight:bold;">SCAN TO PAY</div></div>`
+    : '';
+  const html = `<!doctype html><html><body style="font-family:monospace;width:280px;margin:16px auto;color:#111;font-size:12px;">
+    <div style="text-align:center;border-bottom:1px dashed #666;padding-bottom:8px;">
+      <div style="font-size:16px;font-weight:900;">MOTEL DIVINE INTERNATIONAL</div>
+      <div style="font-size:11px;">We welcome you at Motel Divine International</div>
+    </div>
+    ${payImg}
+    <div style="border-bottom:1px dashed #666;padding:8px 0;">
+      <div><b>Name :</b> ${esc(slip.name || 'Guest')}</div>
+      <div><b>Mobile :</b> ${esc(slip.phone || '-')}</div>
+      <div><b>Date :</b> ${esc(new Date(slip.timestamp || Date.now()).toLocaleString())}</div>
+    </div>
+    <div style="border:2px solid #111;padding:8px;margin:10px 0;text-align:center;">
+      <div style="font-weight:bold;">${esc(slip.offerTitle || 'WELCOME OFFER')}</div>
+      <div>${esc(slip.discountText || '')}</div>
+      <div style="font-size:15px;font-weight:900;margin-top:6px;">[ ${esc(slip.couponCode)} ]</div>
+    </div>
+    <div style="font-size:10px;text-align:center;color:#444;">${esc(slip.termsAndConditions)}</div>
+  </body></html>`;
+
+  const previewWin = new BrowserWindow({
+    width: 360,
+    height: 620,
+    title: `Receipt Preview - ${slip.couponCode}`,
+  });
+  await previewWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+
+  try {
+    const outDir = path.join(app.getPath('documents'), 'MotelDivineReceipts');
+    fs.mkdirSync(outDir, { recursive: true });
+    const pdfPath = path.join(outDir, `${String(slip.couponCode || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+    const pdfBuf = await previewWin.webContents.printToPDF({ pageSize: 'A5', printBackground: true });
+    fs.writeFileSync(pdfPath, pdfBuf);
+    logJob('PDF', `Saved virtual receipt PDF: ${pdfPath}`, 'ok');
+  } catch (err) {
+    logJob('PDF', `Preview opened (PDF save note: ${err.message})`, 'ok');
+  }
+}
+
 async function printCouponSlip(slip) {
+  if (currentConfig.printerMode === 'simulator') {
+    await renderSimulatedPdfSlip(slip);
+    logJob('PRINT', `Simulated slip ${slip.couponCode} for ${slip.name}`, 'ok');
+    if (slip.logId && !String(slip.logId).startsWith('test-')) {
+      await acknowledgeLog(slip.logId);
+    }
+    return;
+  }
+
   const iface = resolvePrinterInterface(currentConfig);
   const printer = createPrinterInstance(currentConfig);
   try {
@@ -162,16 +228,25 @@ async function printCouponSlip(slip) {
     printer.setTextDoubleHeight();
     printer.setTextDoubleWidth();
     printer.bold(true);
-    printer.println('MOTEL DIVINE');
+    printer.println('MOTEL DIVINE INTERNATIONAL');
     printer.bold(false);
     printer.setTextNormal();
-    printer.println('WELCOME COUPON SLIP');
+    printer.println('We welcome you at Motel Divine International');
     printer.drawLine();
 
+    if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
+      const b64 = String(slip.paymentQrDataUrl).split(',')[1];
+      if (b64) {
+        await printer.printImageBuffer(Buffer.from(b64, 'base64'));
+        printer.println('Scan to Pay');
+        printer.drawLine();
+      }
+    }
+
     printer.alignLeft();
-    printer.println(`Guest : ${slip.name || 'Guest'}`);
-    printer.println(`Phone : ${slip.phone || '-'}`);
-    printer.println(`Date  : ${new Date(slip.timestamp || Date.now()).toLocaleString()}`);
+    printer.println(`Name   : ${slip.name || 'Guest'}`);
+    printer.println(`Mobile : ${slip.phone || '-'}`);
+    printer.println(`Date   : ${new Date(slip.timestamp || Date.now()).toLocaleString()}`);
     printer.drawLine();
 
     printer.alignCenter();

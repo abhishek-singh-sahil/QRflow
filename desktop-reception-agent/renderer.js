@@ -17,12 +17,12 @@ const detectedListEl = document.getElementById('detectedList');
 const infoModalEl = document.getElementById('infoModal');
 
 function syncPrinterModeFields() {
-  const isUsb = printerModeEl.value === 'usb';
+  const mode = printerModeEl.value;
   document.querySelectorAll('.lan-only').forEach((el) => {
-    el.style.display = isUsb ? 'none' : 'block';
+    el.style.display = mode === 'lan' ? 'block' : 'none';
   });
   document.querySelectorAll('.usb-only').forEach((el) => {
-    el.style.display = isUsb ? 'block' : 'none';
+    el.style.display = mode === 'usb' ? 'block' : 'none';
   });
 }
 

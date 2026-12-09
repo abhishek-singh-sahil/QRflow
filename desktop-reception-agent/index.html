@@ -88,6 +88,7 @@
         <select id="printerMode">
           <option value="lan">LAN / Ethernet (IP Address)</option>
           <option value="usb">USB / Windows Shared Printer</option>
+          <option value="simulator">Virtual Test / PDF Preview (No Printer)</option>
         </select>
       </div>
       <div class="field lan-only">
@@ -162,6 +163,14 @@
         <li>Open <strong>Control Panel → Devices and Printers → Right-click your printer → Printer Properties → Sharing</strong>.</li>
         <li>Check <strong>Share this printer</strong> and set the Share Name to <code>POS-80</code>.</li>
         <li>Select <strong>USB / Windows Shared Printer</strong> above (or click <strong>Auto-Detect Printers</strong>) and click <strong>Test Thermal Print</strong>.</li>
+      </ol>
+
+      <h3>Step 2C: Test Printing Without a Thermal Printer (2nd Laptop or PDF)</h3>
+      <ol>
+        <li><strong>Easiest (1 Laptop):</strong> Select <strong>Virtual Test / PDF Preview</strong> in Connection Type and click <strong>Test Thermal Print</strong> — opens a receipt window and saves a PDF in <code>Documents\MotelDivineReceipts</code>.</li>
+        <li><strong>2nd Laptop over LAN (Port 9100 Test):</strong> Connect both laptops to the same Wi-Fi/LAN. On the 2nd laptop run:<br/>
+        <code>node -e "require('net').createServer(s=&gt;s.on('data',d=&gt;console.log(d.toString('utf8')))).listen(9100,()=&gt;console.log('Virtual Printer Ready'))"</code><br/>
+        Then click <strong>Auto-Detect Printers</strong> here — it will find the 2nd laptop's IP on port <code>9100</code> and print the live receipt directly in its terminal!</li>
       </ol>
 
       <h3>Step 3: Morning Test &amp; Auto-Start</h3>

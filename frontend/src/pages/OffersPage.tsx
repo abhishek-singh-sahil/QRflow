@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import { Tag, Save, CheckCircle2, Clock, Sparkles, Power } from 'lucide-react';
+import { Tag, Save, CheckCircle2, Clock, Sparkles, Power, Upload, Trash2 } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -46,6 +46,7 @@ export default function OffersPage() {
   const [validHours, setValidHours] = useState('12:00 PM – 11:00 PM');
   const [printDelayMinutes, setPrintDelayMinutes] = useState(0);
   const [landingPageUrl, setLandingPageUrl] = useState('https://qrformflow.vercel.app');
+  const [paymentQrDataUrl, setPaymentQrDataUrl] = useState<string | null>(null);
   const [termsAndConditions, setTermsAndConditions] = useState(
     'Valid on dine-in or stay during active hours. One coupon per check-in.',
   );
@@ -71,6 +72,7 @@ export default function OffersPage() {
       setValidHours(existing.validHours);
       setPrintDelayMinutes(existing.printDelayMinutes);
       setLandingPageUrl(existing.landingPageUrl);
+      setPaymentQrDataUrl(existing.paymentQrDataUrl ?? null);
       setTermsAndConditions(existing.termsAndConditions);
       setIsActive(existing.isActive);
     } else {
@@ -80,6 +82,7 @@ export default function OffersPage() {
       setValidHours('24 Hours');
       setPrintDelayMinutes(0);
       setLandingPageUrl('https://qrformflow.vercel.app');
+      setPaymentQrDataUrl(null);
       setTermsAndConditions('Valid on dine-in or stay during active hours. One coupon per check-in.');
       setIsActive(true);
     }
@@ -104,6 +107,7 @@ export default function OffersPage() {
           validHours,
           printDelayMinutes: Number(printDelayMinutes),
           landingPageUrl,
+          paymentQrDataUrl,
           termsAndConditions,
           isActive,
         }),
@@ -119,6 +123,29 @@ export default function OffersPage() {
       });
     },
   });
+
+  const handlePaymentQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 280;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+        setPaymentQrDataUrl(canvas.toDataURL('image/png'));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   if (offersQuery.isLoading) {
     return <SkeletonWorkspaceSplit />;
@@ -255,6 +282,48 @@ export default function OffersPage() {
               value={landingPageUrl}
               onChange={(e) => setLandingPageUrl(e.target.value)}
             />
+
+            <div className="p-3.5 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-[#34251E]">
+                    Hotel Payment QR Code (Optional)
+                  </p>
+                  <p className="text-xs text-[#958273]">
+                    Upload your hotel/UPI QR image — printed directly on the welcome slip above Guest Name &amp; Mobile.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-white border border-[#D4C0A5] text-xs font-medium text-[#34251E] hover:bg-[#F7F3EC] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    {paymentQrDataUrl ? 'Replace QR' : 'Upload Payment QR'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handlePaymentQrUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {paymentQrDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentQrDataUrl(null)}
+                      className="p-1.5 rounded border border-[#B94A48]/40 text-[#B94A48] hover:bg-[#B94A48]/10 cursor-pointer"
+                      title="Remove Payment QR"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {paymentQrDataUrl && (
+                <img
+                  src={paymentQrDataUrl}
+                  alt="Uploaded Payment QR"
+                  className="w-24 h-24 rounded border border-[#D4C0A5] bg-white p-1"
+                />
+              )}
+            </div>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-[#34251E]">
                 Terms &amp; Conditions
@@ -294,21 +363,32 @@ export default function OffersPage() {
 
           <div className="max-w-[300px] mx-auto bg-white border border-dashed border-slate-400 p-5 font-mono text-xs text-slate-900 shadow-sm space-y-3">
             <div className="text-center border-b border-dashed border-slate-300 pb-3">
-              <p className="text-lg font-extrabold tracking-wider">MOTEL DIVINE</p>
-              <p className="text-[11px] text-slate-500">WELCOME COUPON SLIP</p>
+              <p className="text-base font-extrabold tracking-wide">MOTEL DIVINE INTERNATIONAL</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                We welcome you at Motel Divine International
+              </p>
             </div>
 
-            <div className="space-y-1 text-[11px]">
+            {paymentQrDataUrl && (
+              <div className="text-center space-y-1 py-1">
+                <img src={paymentQrDataUrl} alt="Hotel Payment QR" className="w-32 h-32 mx-auto border border-slate-300 p-1" />
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+                  Scan to Pay
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-1 text-[11px] border-t border-b border-dashed border-slate-300 py-2">
               <div className="flex justify-between">
-                <span className="text-slate-500">Guest:</span>
+                <span className="text-slate-500">Name :</span>
                 <span className="font-bold">Mr. Shyam Kumar</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Phone:</span>
+                <span className="text-slate-500">Mobile :</span>
                 <span>+91 9876543210</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Date:</span>
+                <span className="text-slate-500">Date :</span>
                 <span>{new Date().toLocaleDateString()}</span>
               </div>
             </div>

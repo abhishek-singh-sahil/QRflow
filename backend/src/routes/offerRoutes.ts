@@ -18,6 +18,7 @@ const upsertOfferSchema = z
     validHours: z.string().trim().max(120).default('24 Hours'),
     printDelayMinutes: z.coerce.number().int().min(0).max(1440).default(0),
     landingPageUrl: z.string().trim().url().max(500).default('https://qrformflow.vercel.app'),
+    paymentQrDataUrl: z.string().max(450000).nullable().optional(),
     isActive: z.boolean().default(true),
   })
   .strict();

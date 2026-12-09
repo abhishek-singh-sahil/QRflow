@@ -15,6 +15,7 @@ export interface ICustomerLog extends Document {
   couponCode: string;
   termsAndConditions: string;
   landingPageUrl: string;
+  paymentQrDataUrl: string | null;
   voiceAnnounced: boolean;
   printed: boolean;
   printDispatchedAt: Date | null;
@@ -37,6 +38,7 @@ const CustomerLogSchema = new Schema<ICustomerLog>(
     couponCode: { type: String, required: true, trim: true, maxlength: 64 },
     termsAndConditions: { type: String, default: '', trim: true, maxlength: 1000 },
     landingPageUrl: { type: String, default: 'https://qrformflow.vercel.app', trim: true, maxlength: 500 },
+    paymentQrDataUrl: { type: String, default: null, maxlength: 450000 },
     voiceAnnounced: { type: Boolean, default: false },
     printed: { type: Boolean, default: false, index: true },
     printDispatchedAt: { type: Date, default: null },

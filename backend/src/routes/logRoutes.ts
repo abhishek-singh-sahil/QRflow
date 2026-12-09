@@ -56,6 +56,18 @@ router.get(
   requireAuth,
   requireModule(AppModule.WHATSAPP),
   asyncHandler(async (req, res) => {
+    if (env.RECEPTION_EXE_URL) {
+      return res.redirect(302, env.RECEPTION_EXE_URL);
+    }
+
+    const exePath = path.resolve(
+      process.cwd(),
+      '../desktop-reception-agent/dist/Motel-Divine-Reception-Companion.exe',
+    );
+    if (fs.existsSync(exePath)) {
+      return res.download(exePath, 'Motel-Divine-Reception-Companion.exe');
+    }
+
     const agentDir = path.resolve(process.cwd(), '../desktop-reception-agent');
     if (!fs.existsSync(agentDir)) {
       throw Errors.notFound('Desktop Reception Agent package not found on server');

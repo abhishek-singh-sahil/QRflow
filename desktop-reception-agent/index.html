@@ -4,21 +4,38 @@
   <meta charset="UTF-8" />
   <title>Motel Divine — Reception Companion</title>
   <style>
-    body { font-family: 'Segoe UI', sans-serif; background: #F7F3EC; color: #302720; margin: 0; padding: 24px; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #D4C0A5; padding-bottom: 14px; margin-bottom: 18px; }
-    h1 { margin: 0; font-size: 22px; color: #34251E; }
-    .sub { font-size: 12px; color: #958273; margin-top: 3px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
-    .card { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #958273; }
-    .status { margin-top: 6px; font-weight: 600; font-size: 14px; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #F7F3EC; color: #302720; margin: 0; padding: 20px; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #D4C0A5; padding-bottom: 12px; margin-bottom: 16px; gap: 12px; }
+    h1 { margin: 0; font-size: 21px; color: #34251E; }
+    .sub { font-size: 12px; color: #958273; margin-top: 2px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .card { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #958273; font-weight: 600; }
+    .status { margin-top: 5px; font-weight: 600; font-size: 13px; word-break: break-word; }
     .ok { color: #47785B; }
     .err { color: #B94A48; }
-    .actions { display: flex; gap: 10px; margin-bottom: 16px; }
-    button { background: #49352A; color: #fff; border: none; border-radius: 6px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: #34251E; margin-bottom: 4px; }
+    .field input, .field select { width: 100%; border: 1px solid #D4C0A5; border-radius: 5px; padding: 8px 10px; font-size: 13px; background: #fff; color: #302720; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button { background: #49352A; color: #fff; border: none; border-radius: 6px; padding: 9px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    button:hover { background: #34251E; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     button.sec { background: #E8DCC8; color: #34251E; }
-    .logs { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; height: 260px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; }
-    .log-row { padding: 4px 0; border-bottom: 1px solid #F7F3EC; }
+    button.sec:hover { background: #D4C0A5; }
+    button.info-btn { background: #fff; color: #34251E; border: 1px solid #D4C0A5; }
+    .pill { display: inline-block; padding: 5px 10px; border-radius: 999px; border: 1px solid #47785B; background: #47785B15; color: #34251E; font-size: 12px; cursor: pointer; margin: 4px 6px 0 0; }
+    .pill:hover { background: #47785B30; }
+    .logs { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 12px; height: 175px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; }
+    .log-row { padding: 3px 0; border-bottom: 1px solid #F7F3EC; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(30,20,15,0.55); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: #fff; border: 1px solid #D4C0A5; border-radius: 10px; max-width: 660px; width: 100%; max-height: 85vh; overflow-y: auto; padding: 20px 24px; line-height: 1.5; font-size: 13px; }
+    .modal h2 { margin-top: 0; color: #34251E; font-size: 18px; border-bottom: 1px solid #E8DCC8; padding-bottom: 8px; }
+    .modal h3 { margin: 14px 0 6px; color: #49352A; font-size: 14px; }
+    .modal code { background: #F7F3EC; padding: 2px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -27,27 +44,114 @@
       <h1>Motel Divine — Reception Companion</h1>
       <div class="sub">Hands-free Voice Welcome &amp; Silent 80mm ESC/POS Printing</div>
     </div>
+    <button id="btnInfo" class="info-btn" type="button">&#9432; Setup &amp; Printer Guide</button>
   </div>
 
-  <div class="grid">
-    <div class="card">
+  <div class="grid-2">
+    <div class="card" style="margin-bottom:0">
       <div class="label">Backend Socket.io</div>
-      <div id="serverStatus" class="status">Connecting...</div>
+      <div id="serverStatus" class="status">Checking configuration...</div>
     </div>
-    <div class="card">
+    <div class="card" style="margin-bottom:0">
       <div class="label">80mm Thermal Printer</div>
       <div id="printerStatus" class="status">Checking...</div>
     </div>
   </div>
 
-  <div class="actions">
-    <button id="btnVoice">Test Voice</button>
-    <button id="btnPrint" class="sec">Test Thermal Print</button>
-    <button id="btnCheckPrinter" class="sec">Re-check Printer</button>
+  <div class="card" style="margin-top:14px">
+    <div class="row" style="justify-content:space-between; margin-bottom:10px">
+      <div class="label">1. Backend Credentials &amp; Startup</div>
+      <label class="row" style="font-size:12px; cursor:pointer">
+        <input type="checkbox" id="autoStart" />
+        Start automatically with Windows
+      </label>
+    </div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="backendUrl">Backend URL</label>
+        <input id="backendUrl" type="text" placeholder="https://qrflow-cfme.onrender.com" />
+      </div>
+      <div class="field">
+        <label for="businessId">Business ID (from QRFlow)</label>
+        <input id="businessId" type="text" placeholder="Paste Business ID" />
+      </div>
+      <div class="field">
+        <label for="receptionKey">Reception Key (Optional)</label>
+        <input id="receptionKey" type="password" placeholder="Optional secret" />
+      </div>
+    </div>
+
+    <div class="label" style="margin: 8px 0 8px">2. 80mm Thermal Printer Connection</div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="printerMode">Connection Type</label>
+        <select id="printerMode">
+          <option value="lan">LAN / Ethernet (IP Address)</option>
+          <option value="usb">USB / Windows Shared Printer</option>
+        </select>
+      </div>
+      <div class="field lan-only">
+        <label for="printerIp">Printer LAN IP</label>
+        <input id="printerIp" type="text" placeholder="192.168.1.100" />
+      </div>
+      <div class="field lan-only">
+        <label for="printerPort">LAN Port (Usually 9100)</label>
+        <input id="printerPort" type="number" value="9100" />
+      </div>
+      <div class="field usb-only" style="display:none; grid-column: span 2;">
+        <label for="printerShare">Windows Shared Printer Name</label>
+        <input id="printerShare" type="text" placeholder="POS-80 (or //localhost/POS-80)" />
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:6px">
+      <button id="btnSaveConfig" type="button">Save &amp; Connect</button>
+      <button id="btnAutoDetect" class="sec" type="button">Auto-Detect Printers (LAN &amp; USB)</button>
+      <button id="btnVoice" class="sec" type="button">Test Voice</button>
+      <button id="btnPrint" class="sec" type="button">Test Thermal Print</button>
+      <button id="btnCheckPrinter" class="sec" type="button">Re-check Printer</button>
+    </div>
+
+    <div id="detectedBox" style="margin-top:10px; display:none;">
+      <div class="label" style="margin-bottom:4px">Detected Printers (Click to Select)</div>
+      <div id="detectedList"></div>
+    </div>
   </div>
 
   <div class="logs" id="logBox">
-    <div class="log-row">Agent initialized. Waiting for events...</div>
+    <div class="log-row">Agent initialized. Enter credentials or click Auto-Detect Printers.</div>
+  </div>
+
+  <!-- Info / Setup Guide Modal -->
+  <div id="infoModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0; border:none; padding:0">Reception Setup &amp; Printer Connection Guide</h2>
+        <button id="btnCloseInfo" class="sec" type="button">Close</button>
+      </div>
+
+      <h3>Step 1: Enter Backend Credentials</h3>
+      <p>Log into <strong>qrformflow.vercel.app → Reception Logs</strong>. Copy your <strong>Backend URL</strong> and <strong>Business ID</strong> from the credentials box on that page, paste them here, and click <strong>Save &amp; Connect</strong>.</p>
+
+      <h3>Step 2A: Connect a LAN / Ethernet Thermal Printer</h3>
+      <ol>
+        <li>Plug the printer's Ethernet cable into the same Wi-Fi router / network switch as this Windows PC.</li>
+        <li><strong>Find the Printer's IP Address:</strong> Turn OFF the printer, hold down the <strong>FEED</strong> button, and turn it ON for 3 seconds — it prints a <strong>Self-Test Page</strong> showing its IP (e.g. <code>192.168.1.100</code>) and Port (<code>9100</code>).</li>
+        <li><strong>Verify Same Network (<code>ipconfig</code>):</strong> Open Command Prompt (<code>cmd</code>) and run <code>ipconfig</code>. Your PC's IPv4 (e.g. <code>192.168.1.45</code>) must share the same first 3 numbers (<code>192.168.1.x</code>) as the printer.</li>
+        <li>Click <strong>Auto-Detect Printers</strong> in this app — any printer listening on port <code>9100</code> will appear automatically for 1-click selection!</li>
+      </ol>
+
+      <h3>Step 2B: Connect a USB Thermal Printer</h3>
+      <ol>
+        <li>Install the printer's Windows driver and connect it via USB.</li>
+        <li>Open <strong>Control Panel → Devices and Printers → Right-click your printer → Printer Properties → Sharing</strong>.</li>
+        <li>Check <strong>Share this printer</strong> and set the Share Name to <code>POS-80</code>.</li>
+        <li>Select <strong>USB / Windows Shared Printer</strong> above (or click <strong>Auto-Detect Printers</strong>) and click <strong>Test Thermal Print</strong>.</li>
+      </ol>
+
+      <h3>Step 3: Morning Test &amp; Auto-Start</h3>
+      <p>Check <strong>Start automatically with Windows</strong> and click <strong>Save &amp; Connect</strong>. Use <strong>Test Voice</strong> and <strong>Test Thermal Print</strong> once each morning.</p>
+    </div>
   </div>
 
   <script src="./renderer.js"></script>

@@ -1,4 +1,8 @@
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
@@ -12,17 +16,51 @@ try {
   sayLib = null;
 }
 
-const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:4000').replace(/\/$/, '');
-const BUSINESS_ID = (process.env.BUSINESS_ID || '').trim();
-const RECEPTION_KEY = (process.env.RECEPTION_DESKTOP_KEY || '').trim();
-const PRINTER_INTERFACE = (process.env.PRINTER_INTERFACE || 'printer:POS-80').trim();
-const PRINTER_TYPE =
-  (process.env.PRINTER_TYPE || 'epson').toLowerCase() === 'star'
-    ? PrinterTypes.STAR
-    : PrinterTypes.EPSON;
-
 let mainWindow = null;
 let socket = null;
+
+function getConfigPath() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+
+function loadConfig() {
+  const defaults = {
+    backendUrl: (process.env.BACKEND_URL || 'https://qrflow-cfme.onrender.com').replace(/\/$/, ''),
+    businessId: (process.env.BUSINESS_ID || '').trim(),
+    receptionKey: (process.env.RECEPTION_DESKTOP_KEY || '').trim(),
+    printerMode: 'lan',
+    printerIp: '192.168.1.100',
+    printerPort: 9100,
+    printerShare: 'POS-80',
+    printerType: 'epson',
+    autoStart: false,
+  };
+  try {
+    const raw = fs.readFileSync(getConfigPath(), 'utf8');
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveConfigToDisk(next) {
+  const cfgPath = getConfigPath();
+  fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+  fs.writeFileSync(cfgPath, JSON.stringify(next, null, 2), 'utf8');
+}
+
+let currentConfig = null;
+
+function resolvePrinterInterface(cfg) {
+  if (cfg.printerMode === 'usb') {
+    const clean = (cfg.printerShare || 'POS-80').trim();
+    if (clean.startsWith('//') || clean.startsWith('printer:')) return clean;
+    return `//localhost/${clean}`;
+  }
+  const ip = (cfg.printerIp || '192.168.1.100').trim();
+  const port = Number(cfg.printerPort) || 9100;
+  return `tcp://${ip}:${port}`;
+}
 
 function sendToUi(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -39,10 +77,11 @@ function logJob(type, message, status = 'ok') {
   });
 }
 
-function createPrinterInstance() {
+function createPrinterInstance(cfg) {
+  const iface = resolvePrinterInterface(cfg);
   return new ThermalPrinter({
-    type: PRINTER_TYPE,
-    interface: PRINTER_INTERFACE,
+    type: cfg.printerType === 'star' ? PrinterTypes.STAR : PrinterTypes.EPSON,
+    interface: iface,
     width: 48,
     removeSpecialCharacters: false,
     lineCharacter: '-',
@@ -50,12 +89,13 @@ function createPrinterInstance() {
 }
 
 async function checkPrinterHealth() {
+  const iface = resolvePrinterInterface(currentConfig);
   try {
-    const printer = createPrinterInstance();
+    const printer = createPrinterInstance(currentConfig);
     const connected = await printer.isPrinterConnected();
     sendToUi('agent:printer-status', {
       ready: connected,
-      label: connected ? `Ready (${PRINTER_INTERFACE})` : `Not Connected (${PRINTER_INTERFACE})`,
+      label: connected ? `Ready (${iface})` : `Not Connected (${iface})`,
     });
     return connected;
   } catch (err) {
@@ -74,7 +114,6 @@ function speakWelcome(name) {
   if (sayLib && typeof sayLib.speak === 'function') {
     sayLib.speak(spokenText, undefined, 1.0, (err) => {
       if (err) {
-        // Fallback to Chromium Web Speech API inside renderer
         sendToUi('agent:speak-fallback', spokenText);
       }
     });
@@ -84,11 +123,12 @@ function speakWelcome(name) {
 }
 
 async function printCouponSlip(slip) {
-  const printer = createPrinterInstance();
+  const iface = resolvePrinterInterface(currentConfig);
+  const printer = createPrinterInstance(currentConfig);
   try {
     const isConnected = await printer.isPrinterConnected();
     if (!isConnected) {
-      throw new Error(`Printer unreachable at ${PRINTER_INTERFACE}`);
+      throw new Error(`Printer unreachable at ${iface}`);
     }
 
     printer.alignCenter();
@@ -137,7 +177,7 @@ async function printCouponSlip(slip) {
     printer.cut();
 
     await printer.execute();
-    sendToUi('agent:printer-status', { ready: true, label: `Ready (${PRINTER_INTERFACE})` });
+    sendToUi('agent:printer-status', { ready: true, label: `Ready (${iface})` });
     logJob('PRINT', `Printed slip ${slip.couponCode} for ${slip.name}`, 'ok');
 
     if (slip.logId && !String(slip.logId).startsWith('test-')) {
@@ -153,14 +193,17 @@ async function printCouponSlip(slip) {
 async function acknowledgeLog(logId) {
   try {
     const headers = { 'Content-Type': 'application/json' };
-    if (RECEPTION_KEY) {
-      headers['x-reception-key'] = RECEPTION_KEY;
+    if (currentConfig.receptionKey) {
+      headers['x-reception-key'] = currentConfig.receptionKey;
     }
-    const res = await fetch(`${BACKEND_URL}/api/logs/${encodeURIComponent(logId)}/ack`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ voiceAnnounced: true, printed: true }),
-    });
+    const res = await fetch(
+      `${currentConfig.backendUrl}/api/logs/${encodeURIComponent(logId)}/ack`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ voiceAnnounced: true, printed: true }),
+      },
+    );
     if (!res.ok) {
       logJob('ACK', `Ack HTTP ${res.status} for log ${logId}`, 'error');
     }
@@ -170,11 +213,25 @@ async function acknowledgeLog(logId) {
 }
 
 function connectSocket() {
-  socket = io(BACKEND_URL, {
+  if (socket) {
+    socket.removeAllListeners();
+    socket.disconnect();
+    socket = null;
+  }
+
+  if (!currentConfig.backendUrl || !currentConfig.businessId) {
+    sendToUi('agent:server-status', {
+      connected: false,
+      label: 'Enter Backend URL & Business ID below, then Save & Connect',
+    });
+    return;
+  }
+
+  socket = io(currentConfig.backendUrl, {
     auth: {
-      businessId: BUSINESS_ID,
+      businessId: currentConfig.businessId,
       role: 'desktop',
-      receptionKey: RECEPTION_KEY,
+      receptionKey: currentConfig.receptionKey,
     },
     reconnection: true,
     reconnectionAttempts: Infinity,
@@ -184,17 +241,26 @@ function connectSocket() {
   });
 
   socket.on('connect', () => {
-    sendToUi('agent:server-status', { connected: true, label: `Connected (${BACKEND_URL})` });
+    sendToUi('agent:server-status', {
+      connected: true,
+      label: `Connected (${currentConfig.backendUrl})`,
+    });
     logJob('SOCKET', 'Connected to QRFlow backend', 'ok');
   });
 
   socket.on('disconnect', (reason) => {
-    sendToUi('agent:server-status', { connected: false, label: `Reconnecting (${reason})...` });
+    sendToUi('agent:server-status', {
+      connected: false,
+      label: `Reconnecting (${reason})...`,
+    });
     logJob('SOCKET', `Disconnected: ${reason}`, 'error');
   });
 
   socket.on('connect_error', (err) => {
-    sendToUi('agent:server-status', { connected: false, label: `Reconnecting (${err.message})...` });
+    sendToUi('agent:server-status', {
+      connected: false,
+      label: `Reconnecting (${err.message})...`,
+    });
   });
 
   socket.on('guest:welcome-voice', (payload) => {
@@ -228,10 +294,99 @@ function connectSocket() {
   });
 }
 
+function scanTcpPort(ip, port, timeoutMs = 260) {
+  return new Promise((resolve) => {
+    const sock = new net.Socket();
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs);
+    sock.once('connect', () => done(true));
+    sock.once('timeout', () => done(false));
+    sock.once('error', () => done(false));
+    sock.connect(port, ip);
+  });
+}
+
+function getLocalSubnets() {
+  const nets = os.networkInterfaces();
+  const subnets = new Set();
+  const localIps = [];
+  for (const entries of Object.values(nets)) {
+    for (const info of entries || []) {
+      if (info.family === 'IPv4' && !info.internal) {
+        localIps.push(info.address);
+        const parts = info.address.split('.');
+        if (parts.length === 4) {
+          subnets.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
+        }
+      }
+    }
+  }
+  return { subnets: Array.from(subnets), localIps };
+}
+
+function listWindowsPrinters() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve([]);
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        'Get-Printer | Select-Object Name,PortName,ShareName | ConvertTo-Json -Compress',
+      ],
+      { timeout: 5000 },
+      (err, stdout) => {
+        if (err || !stdout) return resolve([]);
+        try {
+          const parsed = JSON.parse(stdout.trim());
+          const arr = Array.isArray(parsed) ? parsed : [parsed];
+          resolve(
+            arr.map((p) => ({
+              name: p.Name || '',
+              portName: p.PortName || '',
+              shareName: p.ShareName || '',
+            })),
+          );
+        } catch {
+          resolve([]);
+        }
+      },
+    );
+  });
+}
+
+async function autoDetectPrinters() {
+  const { subnets, localIps } = getLocalSubnets();
+  const lanPrinters = [];
+
+  for (const prefix of subnets.slice(0, 2)) {
+    const batch = [];
+    for (let i = 1; i <= 254; i++) {
+      const ip = `${prefix}.${i}`;
+      batch.push(
+        scanTcpPort(ip, 9100, 260).then((open) => {
+          if (open) lanPrinters.push({ ip, port: 9100 });
+        }),
+      );
+    }
+    await Promise.all(batch);
+  }
+
+  const usbPrinters = await listWindowsPrinters();
+  return { lanPrinters, usbPrinters, localIps };
+}
+
 function createWindow() {
+  currentConfig = loadConfig();
   mainWindow = new BrowserWindow({
-    width: 680,
-    height: 600,
+    width: 920,
+    height: 760,
     title: 'Motel Divine — Reception Companion',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -246,6 +401,41 @@ function createWindow() {
     connectSocket();
   });
 }
+
+ipcMain.handle('agent:get-config', () => currentConfig);
+
+ipcMain.handle('agent:save-config', async (_e, next) => {
+  currentConfig = {
+    ...currentConfig,
+    ...next,
+    backendUrl: String(next.backendUrl || '').trim().replace(/\/$/, ''),
+    businessId: String(next.businessId || '').trim(),
+    receptionKey: String(next.receptionKey || '').trim(),
+    printerIp: String(next.printerIp || '').trim(),
+    printerPort: Number(next.printerPort) || 9100,
+    printerShare: String(next.printerShare || '').trim(),
+    autoStart: Boolean(next.autoStart),
+  };
+  saveConfigToDisk(currentConfig);
+  if (app.isPackaged) {
+    app.setLoginItemSettings({ openAtLogin: currentConfig.autoStart });
+  }
+  logJob('CONFIG', 'Settings saved & reconnecting...', 'ok');
+  connectSocket();
+  await checkPrinterHealth();
+  return currentConfig;
+});
+
+ipcMain.handle('agent:auto-detect-printers', async () => {
+  logJob('PRINTER', 'Scanning LAN (port 9100) and Windows printers...', 'ok');
+  const res = await autoDetectPrinters();
+  logJob(
+    'PRINTER',
+    `Scan complete: ${res.lanPrinters.length} LAN printer(s), ${res.usbPrinters.length} Windows printer(s)`,
+    'ok',
+  );
+  return res;
+});
 
 ipcMain.handle('agent:test-voice', () => {
   speakWelcome('Mr. Shyam');

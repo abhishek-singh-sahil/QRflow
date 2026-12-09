@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('receptionAgent', {
+  getConfig: () => ipcRenderer.invoke('agent:get-config'),
+  saveConfig: (cfg) => ipcRenderer.invoke('agent:save-config', cfg),
+  autoDetectPrinters: () => ipcRenderer.invoke('agent:auto-detect-printers'),
   testVoice: () => ipcRenderer.invoke('agent:test-voice'),
   testPrint: () => ipcRenderer.invoke('agent:test-print'),
   checkPrinter: () => ipcRenderer.invoke('agent:check-printer'),

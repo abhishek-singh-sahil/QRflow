@@ -10,6 +10,9 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Copy,
+  Check,
+  KeyRound,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -25,7 +28,20 @@ export default function ReceptionLogsPage() {
   const [simPhone, setSimPhone] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [downloadingAgent, setDownloadingAgent] = useState(false);
+  const [copiedField, setCopiedField] = useState<'url' | 'biz' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const backendOrigin = getApiBaseUrl().replace(/\/api\/?$/, '');
+  const displayBackendUrl =
+    typeof window !== 'undefined' && backendOrigin.startsWith('/')
+      ? 'https://qrflow-cfme.onrender.com'
+      : backendOrigin;
+
+  const copyCredential = async (field: 'url' | 'biz', val: string) => {
+    await navigator.clipboard.writeText(val);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 1600);
+  };
 
   const handleDownloadAgent = async () => {
     setDownloadingAgent(true);
@@ -44,16 +60,24 @@ export default function ReceptionLogsPage() {
             `Download failed (HTTP ${res.status}). If backend is still deploying on Render, wait 1 minute and retry.`,
         );
       }
+      const disposition = res.headers.get('content-disposition') || '';
+      const isExe = disposition.includes('.exe') || res.url.endsWith('.exe');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'motel-divine-reception-agent.zip';
+      a.download = isExe
+        ? 'Motel-Divine-Reception-Companion.exe'
+        : 'motel-divine-reception-agent.zip';
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setNotice('Downloaded motel-divine-reception-agent.zip — extract it and double-click install-and-run.bat.');
+      setNotice(
+        isExe
+          ? 'Downloaded Motel-Divine-Reception-Companion.exe — double-click to run and enter the credentials shown below.'
+          : 'Downloaded motel-divine-reception-agent.zip — extract and double-click install-and-run.bat.',
+      );
     } catch (err: any) {
       setNotice(err?.message || 'Could not download Reception App.');
     } finally {
@@ -142,11 +166,11 @@ export default function ReceptionLogsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             loading={downloadingAgent}
-            loadingText="Preparing .zip..."
+            loadingText="Downloading..."
             onClick={() => void handleDownloadAgent()}
           >
             <Download className="w-4 h-4" />
-            Download Reception App (.zip)
+            Download Reception App (.exe / .zip)
           </Button>
           <Button
             variant="outline"
@@ -159,6 +183,55 @@ export default function ReceptionLogsPage() {
           </Button>
         </div>
       </div>
+
+      {/* Desktop App Connection Credentials Card */}
+      <Card className="p-4 bg-[#F7F3EC] border-[#D4C0A5] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-[#49352A]" />
+            <h2 className="text-sm font-semibold text-[#34251E]">
+              Desktop App Connection Credentials
+            </h2>
+          </div>
+          <span className="text-xs text-[#958273]">
+            Copy &amp; paste these into your Reception Companion App settings
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div className="bg-white border border-[#D4C0A5] rounded px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-[#958273] font-semibold">
+                Backend URL
+              </p>
+              <code className="text-xs text-[#34251E] break-all">{displayBackendUrl}</code>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void copyCredential('url', displayBackendUrl)}
+            >
+              {copiedField === 'url' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedField === 'url' ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+          <div className="bg-white border border-[#D4C0A5] rounded px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-[#958273] font-semibold">
+                Your Business ID
+              </p>
+              <code className="text-xs text-[#34251E] break-all">{activeBusiness?.id ?? '—'}</code>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void copyCredential('biz', activeBusiness?.id ?? '')}
+            >
+              {copiedField === 'biz' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedField === 'biz' ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {/* Quick Test Check-In Bar */}
       <Card className="p-4">

@@ -101,6 +101,19 @@ router.get(
     ].join('\n');
     archive.append(prefilledEnv, { name: 'motel-divine-reception-agent/.env' });
 
+    const installBat = [
+      '@echo off',
+      'cd /d "%~dp0"',
+      'if not exist "node_modules" (',
+      '  echo Installing Motel Divine Reception Companion dependencies...',
+      '  call npm install',
+      ')',
+      'echo Starting Motel Divine Reception Companion...',
+      'call npm start',
+      '',
+    ].join('\r\n');
+    archive.append(installBat, { name: 'motel-divine-reception-agent/install-and-run.bat' });
+
     await archive.finalize();
   }),
 );

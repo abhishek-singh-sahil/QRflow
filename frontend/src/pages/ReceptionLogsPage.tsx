@@ -24,7 +24,42 @@ export default function ReceptionLogsPage() {
   const [simName, setSimName] = useState('');
   const [simPhone, setSimPhone] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [downloadingAgent, setDownloadingAgent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const handleDownloadAgent = async () => {
+    setDownloadingAgent(true);
+    setNotice(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (activeBusiness?.id) headers['X-Business-Id'] = activeBusiness.id;
+      const res = await fetch(`${getApiBaseUrl()}/logs/download-agent`, {
+        credentials: 'include',
+        headers,
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(
+          errData?.error?.message ||
+            `Download failed (HTTP ${res.status}). If backend is still deploying on Render, wait 1 minute and retry.`,
+        );
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'motel-divine-reception-agent.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setNotice('Downloaded motel-divine-reception-agent.zip — extract it and double-click install-and-run.bat.');
+    } catch (err: any) {
+      setNotice(err?.message || 'Could not download Reception App.');
+    } finally {
+      setDownloadingAgent(false);
+    }
+  };
 
   const logsQuery = useQuery({
     queryKey: ['reception-logs', activeBusiness?.id],
@@ -105,13 +140,14 @@ export default function ReceptionLogsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={`${getApiBaseUrl()}/logs/download-agent`}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded bg-[#49352A] text-white hover:bg-[#34251E] transition-colors"
+          <Button
+            loading={downloadingAgent}
+            loadingText="Preparing .zip..."
+            onClick={() => void handleDownloadAgent()}
           >
             <Download className="w-4 h-4" />
             Download Reception App (.zip)
-          </a>
+          </Button>
           <Button
             variant="outline"
             loading={logsQuery.isFetching}

@@ -16,11 +16,14 @@ import {
   Plus,
   ChevronDown,
   CheckCircle2,
+  Trash2,
+  Clock,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type {
+  AutoReplySequenceStep,
   WhatsAppConfigRecord,
   WhatsAppLeadRecord,
   WhatsAppStats,
@@ -40,6 +43,7 @@ export default function WhatsAppManagementPage() {
     'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
   );
   const [autoReplyButtonText, setAutoReplyButtonText] = useState('View Offer');
+  const [autoReplySequence, setAutoReplySequence] = useState<AutoReplySequenceStep[]>([]);
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
@@ -113,6 +117,7 @@ export default function WhatsAppManagementPage() {
         'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
     );
     setAutoReplyButtonText(cfg.autoReplyButtonText || 'View Offer');
+    setAutoReplySequence(Array.isArray(cfg.autoReplySequence) ? cfg.autoReplySequence : []);
     setPhoneNumberId(cfg.phoneNumberId ?? '');
     setWabaId(cfg.wabaId ?? '');
     setWebhookVerifyToken(cfg.webhookVerifyToken ?? '');
@@ -133,7 +138,8 @@ export default function WhatsAppManagementPage() {
           whatsappNumber,
           defaultMessage,
           autoReplyMessage,
-          autoReplyButtonText: autoReplyButtonText.trim() || 'Pay Now',
+          autoReplyButtonText: autoReplyButtonText.trim() || 'View Offer',
+          autoReplySequence: autoReplySequence.filter((s) => s.message.trim().length > 0),
           ...(webhookVerifyToken.trim().length >= 8
             ? { webhookVerifyToken: webhookVerifyToken.trim() }
             : {}),
@@ -465,6 +471,123 @@ export default function WhatsAppManagementPage() {
                       )}
                     </div>
                   )}
+                </div>
+
+                {/* Sequential Timed Follow-Up Replies */}
+                <div className="pt-3 border-t border-[#D4C0A5]/70 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-[#34251E] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5" />
+                        Sequential Timed Follow-Up Replies (Minutes / Hours)
+                      </h4>
+                      <p className="text-[11px] text-[#958273]">
+                        Schedule follow-up messages automatically after a guest messages (supports{' '}
+                        <code>{'{name}'}</code>, <code>{'{coupon}'}</code>, <code>{'{offer}'}</code>).
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!isOwner}
+                      onClick={() =>
+                        setAutoReplySequence((prev) => [
+                          ...prev,
+                          {
+                            delayValue: 5,
+                            delayUnit: 'MINUTES',
+                            message:
+                              'Hi {name}, your welcome offer ({offer}) coupon {coupon} is ready! Tap below to explore.',
+                            includeOfferLink: true,
+                          },
+                        ])
+                      }
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Timed Reply
+                    </Button>
+                  </div>
+
+                  {autoReplySequence.map((step, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-lg border border-[#D4C0A5] bg-white space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold text-[#34251E]">Send after</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1440}
+                            disabled={!isOwner}
+                            value={step.delayValue}
+                            onChange={(e) => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setAutoReplySequence((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, delayValue: val } : item)),
+                              );
+                            }}
+                            className="w-20 border border-[#D4C0A5] rounded px-2 py-1 text-xs"
+                          />
+                          <select
+                            disabled={!isOwner}
+                            value={step.delayUnit}
+                            onChange={(e) => {
+                              const unit = e.target.value === 'HOURS' ? 'HOURS' : 'MINUTES';
+                              setAutoReplySequence((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, delayUnit: unit } : item)),
+                              );
+                            }}
+                            className="border border-[#D4C0A5] rounded px-2 py-1 text-xs bg-white"
+                          >
+                            <option value="MINUTES">Minutes</option>
+                            <option value="HOURS">Hours</option>
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <label className="inline-flex items-center gap-1.5 text-xs text-[#34251E] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={!isOwner}
+                              checked={step.includeOfferLink}
+                              onChange={(e) =>
+                                setAutoReplySequence((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, includeOfferLink: e.target.checked } : item,
+                                  ),
+                                )
+                              }
+                            />
+                            Include Offer Link
+                          </label>
+                          <button
+                            type="button"
+                            disabled={!isOwner}
+                            onClick={() =>
+                              setAutoReplySequence((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#B94A48] hover:opacity-80 cursor-pointer"
+                            title="Remove step"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      <textarea
+                        rows={2}
+                        disabled={!isOwner}
+                        value={step.message}
+                        onChange={(e) =>
+                          setAutoReplySequence((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, message: e.target.value } : item)),
+                          )
+                        }
+                        className="w-full border border-[#D4C0A5] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#49352A]"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
 

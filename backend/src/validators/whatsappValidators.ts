@@ -27,6 +27,17 @@ export const updateWhatsAppConfigSchema = z
     autoReplyEnabled: z.boolean().optional(),
     autoReplyMessage: safeText(1, 1000).optional(),
     autoReplyButtonText: safeText(1, 20).optional(),
+    autoReplySequence: z
+      .array(
+        z.object({
+          delayValue: z.coerce.number().int().min(1).max(1440),
+          delayUnit: z.enum(['MINUTES', 'HOURS']).default('MINUTES'),
+          message: safeText(1, 1000),
+          includeOfferLink: z.boolean().default(true),
+        }),
+      )
+      .max(10)
+      .optional(),
     autoReplyCustomUrl: z
       .union([z.string().trim().url().max(500), z.literal(''), z.null()])
       .optional(),

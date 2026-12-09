@@ -9,6 +9,7 @@ import {
   Plus,
   CheckCircle2,
   Clock,
+  Download,
 } from 'lucide-react';
 import { apiRequest, getApiBaseUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -103,15 +104,24 @@ export default function ReceptionLogsPage() {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          loading={logsQuery.isFetching}
-          loadingText="Refreshing..."
-          onClick={() => void logsQuery.refetch()}
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`${getApiBaseUrl()}/logs/download-agent`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded bg-[#49352A] text-white hover:bg-[#34251E] transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            Download Reception App (.zip)
+          </a>
+          <Button
+            variant="outline"
+            loading={logsQuery.isFetching}
+            loadingText="Refreshing..."
+            onClick={() => void logsQuery.refetch()}
+          >
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Quick Test Check-In Bar */}

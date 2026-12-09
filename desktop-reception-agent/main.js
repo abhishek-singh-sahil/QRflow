@@ -1,7 +1,7 @@
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { io } = require('socket.io-client');
 const { ThermalPrinter, PrinterTypes } = require('node-thermal-printer');
 
@@ -203,6 +203,28 @@ function connectSocket() {
 
   socket.on('guest:print-slip', (payload) => {
     void printCouponSlip(payload);
+  });
+
+  socket.on('guest:confirm-reprint', async (payload) => {
+    logJob(
+      'DUPLICATE',
+      `Repeat check-in today for ${payload?.name || 'Guest'} (${payload?.phone || ''}) — awaiting confirmation`,
+      'error',
+    );
+    const res = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['Skip (Do Not Print)', 'Print Slip Again'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Same-Day Repeat Check-In',
+      message: `${payload?.name || 'Guest'} (${payload?.phone || ''}) already checked in today.`,
+      detail: `Coupon ${payload?.couponCode || ''} was already issued earlier today. Do you want to print the slip again?`,
+    });
+    if (res.response === 1) {
+      await printCouponSlip(payload);
+    } else {
+      logJob('DUPLICATE', `Skipped duplicate reprint for ${payload?.name || 'Guest'}`, 'ok');
+    }
   });
 }
 

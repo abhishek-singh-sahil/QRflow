@@ -133,8 +133,8 @@ const FLOW_TABS: Record<
     newRow: ['Abhishek S.', '+919117261314', 'Hello, I visited...', 'WhatsApp QR'],
     steps: [
       'Guest scans QR → WhatsApp opens directly (zero extra clicks)',
-      'Pre-filled message is ready — guest just taps Send',
-      'Meta Cloud API webhook logs Name, Number & Message to Sheets',
+      'Webhook logs Name & Phone to Google Sheets (once per day, anti-spam guarded)',
+      'Desktop speaks Welcome + prints 80mm coupon & sends timed follow-ups',
     ],
   },
 };
@@ -313,7 +313,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="text-base sm:text-lg text-indigo-100/90 leading-relaxed">
-              Capture guest feedback, UPI entry details, and WhatsApp leads automatically into Google Sheets in real time.
+              Capture guest feedback, WhatsApp check-ins, timed follow-ups, desktop voice welcome, 80mm thermal coupon printing, and external booking APIs in real time.
             </p>
 
             <div className="pt-2 flex items-center gap-3 text-xs uppercase tracking-[0.2em] text-indigo-200">
@@ -639,6 +639,54 @@ export default function LandingPage() {
                 <span>Idempotent deduplication prevents duplicate rows</span>
                 <span className="font-semibold text-[#16A34A]">Real-Time Outbox Sync</span>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* FULL-WIDTH RECEPTION AUTOMATION & DESKTOP COMPANION SHOWCASE */}
+      <section className="w-full bg-white py-16 sm:py-20 border-t border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 sm:px-10 space-y-10">
+          <div className="max-w-3xl space-y-2">
+            <p className="text-xs uppercase tracking-[0.18em] text-[#4F46E5] font-bold">
+              Built for Hotels, Motels &amp; Hospitality Reception
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1E1B4B]">
+              Hands-Free Reception Automation Suite
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600">
+              From the moment a guest scans your QR code on arrival, QRFlow handles check-in logging, desktop voice announcements, 80mm thermal coupon slips, and timed WhatsApp follow-ups automatically.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">01 · Voice Welcome</p>
+              <h3 className="font-bold text-[#1E1B4B] text-base">Instant Reception TTS</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Your Windows Reception Companion App speaks &ldquo;Welcome to Motel Divine, [Guest Name]&rdquo; the second their WhatsApp message arrives.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#16A34A]">02 · Thermal Coupons</p>
+              <h3 className="font-bold text-[#1E1B4B] text-base">Silent 80mm ESC/POS Print</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Configure day-wise Monday–Sunday offers and print delay. Same-day duplicate scans prompt reception before reprinting to stop paper waste.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">03 · Timed Follow-Ups</p>
+              <h3 className="font-bold text-[#1E1B4B] text-base">Sequential WhatsApp Replies</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Schedule automatic WhatsApp follow-up messages after X minutes or hours with personalized coupon codes and landing-page QR links.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#16A34A]">04 · External APIs</p>
+              <h3 className="font-bold text-[#1E1B4B] text-base">eSavenue &amp; Printable Reports</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Sync third-party booking APIs separately from Google Sheets, print clean reports, and message guests on WhatsApp in one click.
+              </p>
             </div>
           </div>
         </div>

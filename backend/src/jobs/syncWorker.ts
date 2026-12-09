@@ -13,7 +13,7 @@ import {
 } from '../models/index.js';
 import { appendRowToGoogleSheet, type SheetAppendInput } from '../integrations/googleSheets.js';
 import { processPendingPaymentSyncs } from '../services/paymentService.js';
-import { processPendingWhatsAppSyncs } from '../services/whatsappService.js';
+import { processPendingWhatsAppSyncs, processScheduledWhatsAppReplies } from '../services/whatsappService.js';
 import { processScheduledPrintJobs } from '../services/receptionAutomationService.js';
 
 export type SheetsAppendFn = (input: SheetAppendInput) => Promise<{ alreadyPresent: boolean }>;
@@ -332,6 +332,9 @@ export function startSyncWorker(): void {
     printCronHandle = cron.schedule('*/15 * * * * *', () => {
       void processScheduledPrintJobs().catch((err) => {
         logger.error({ err }, 'Scheduled print cron failed');
+      });
+      void processScheduledWhatsAppReplies().catch((err) => {
+        logger.error({ err }, 'Scheduled WhatsApp reply cron failed');
       });
     });
   }

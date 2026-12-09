@@ -13,6 +13,12 @@ export interface IWhatsAppConfig extends Document {
   autoReplyEnabled: boolean;
   autoReplyMessage: string;
   autoReplyButtonText: string;
+  autoReplySequence: Array<{
+    delayValue: number;
+    delayUnit: 'MINUTES' | 'HOURS';
+    message: string;
+    includeOfferLink: boolean;
+  }>;
   autoReplyCustomUrl: string | null;
   lastAutoReplyStatus: string | null;
   lastAutoReplyError: string | null;
@@ -59,6 +65,17 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       default: 'Pay Now',
       trim: true,
       maxlength: 20,
+    },
+    autoReplySequence: {
+      type: [
+        {
+          delayValue: { type: Number, required: true, min: 1, max: 1440 },
+          delayUnit: { type: String, enum: ['MINUTES', 'HOURS'], default: 'MINUTES' },
+          message: { type: String, required: true, trim: true, maxlength: 1000 },
+          includeOfferLink: { type: Boolean, default: true },
+        },
+      ],
+      default: [],
     },
     autoReplyCustomUrl: { type: String, default: null, trim: true, maxlength: 500 },
     lastAutoReplyStatus: { type: String, default: null },

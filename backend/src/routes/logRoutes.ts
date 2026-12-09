@@ -1,7 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 import { Router, type Request, type Response, type NextFunction } from 'express';
+
+const require = createRequire(import.meta.url);
+const archiver = require('archiver') as (
+  format: 'zip',
+  options?: { zlib?: { level: number } },
+) => import('archiver').Archiver;
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { AppModule } from '../types/enums.js';
+import { requireAuth, requireModule } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
@@ -40,6 +50,60 @@ function requireAuthOrDesktopKey(req: Request, res: Response, next: NextFunction
 }
 
 const router = Router();
+
+router.get(
+  '/download-agent',
+  requireAuth,
+  requireModule(AppModule.WHATSAPP),
+  asyncHandler(async (req, res) => {
+    const agentDir = path.resolve(process.cwd(), '../desktop-reception-agent');
+    if (!fs.existsSync(agentDir)) {
+      throw Errors.notFound('Desktop Reception Agent package not found on server');
+    }
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="motel-divine-reception-agent.zip"',
+    );
+
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    archive.on('error', (err: unknown) => {
+      throw err;
+    });
+    archive.pipe(res);
+
+    const filesToInclude = [
+      'package.json',
+      'main.js',
+      'preload.js',
+      'index.html',
+      'renderer.js',
+      '.env.example',
+      'README.md',
+    ];
+
+    for (const fname of filesToInclude) {
+      const fullPath = path.join(agentDir, fname);
+      if (fs.existsSync(fullPath)) {
+        archive.file(fullPath, { name: `motel-divine-reception-agent/${fname}` });
+      }
+    }
+
+    const prefilledEnv = [
+      `BACKEND_URL=${env.API_URL}`,
+      `BUSINESS_ID=${req.auth!.businessId}`,
+      `RECEPTION_DESKTOP_KEY=${env.RECEPTION_DESKTOP_KEY || ''}`,
+      'PRINTER_TYPE=epson',
+      'PRINTER_INTERFACE=//localhost/POS-80',
+      'CHARACTER_SET=SLOVENIA',
+      '',
+    ].join('\n');
+    archive.append(prefilledEnv, { name: 'motel-divine-reception-agent/.env' });
+
+    await archive.finalize();
+  }),
+);
 
 router.get(
   '/',

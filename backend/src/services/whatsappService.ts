@@ -8,6 +8,7 @@ import { sanitizeText } from '../utils/sanitize.js';
 import { SyncStatus } from '../types/enums.js';
 import {
   Business,
+  ScheduledWhatsAppReply,
   WhatsAppConfig,
   WhatsAppLead,
   parseObjectId,
@@ -21,7 +22,49 @@ import {
   validateModuleSpreadsheetAccess,
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
-import { triggerPostCaptureAutomation } from './receptionAutomationService.js';
+import {
+  handleRepeatCheckInToday,
+  triggerPostCaptureAutomation,
+} from './receptionAutomationService.js';
+
+const burstRateTracker = new Map<string, number[]>();
+
+function isSenderBurstLimited(businessId: string, fromId: string): boolean {
+  const key = `${businessId}:${fromId}`;
+  const now = Date.now();
+  const recent = (burstRateTracker.get(key) ?? []).filter((ts) => now - ts < 60_000);
+  if (recent.length >= 3) {
+    burstRateTracker.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  burstRateTracker.set(key, recent);
+  return false;
+}
+
+function getStartOfDayInTimezone(timezone = 'Asia/Kolkata'): Date {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) {
+      // Approximate start-of-day in UTC for IST (+05:30) or fallback
+      const localMidnight = new Date(`${y}-${m}-${d}T00:00:00+05:30`);
+      if (!Number.isNaN(localMidnight.getTime())) return localMidnight;
+    }
+  } catch {
+    // Fallback below
+  }
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
 
 export const WHATSAPP_SHEET_HEADERS = [
   'Customer Name',
@@ -151,6 +194,12 @@ export async function updateWhatsAppConfig(
     autoReplyEnabled?: boolean;
     autoReplyMessage?: string;
     autoReplyButtonText?: string;
+    autoReplySequence?: Array<{
+      delayValue: number;
+      delayUnit: 'MINUTES' | 'HOURS';
+      message: string;
+      includeOfferLink: boolean;
+    }>;
     autoReplyCustomUrl?: string | null;
     webhookVerifyToken?: string;
     phoneNumberId?: string | null;
@@ -187,6 +236,14 @@ export async function updateWhatsAppConfig(
   }
   if (input.autoReplyButtonText !== undefined) {
     config.autoReplyButtonText = sanitizeText(input.autoReplyButtonText).slice(0, 20) || 'Pay Now';
+  }
+  if (input.autoReplySequence !== undefined) {
+    config.autoReplySequence = input.autoReplySequence.map((step) => ({
+      delayValue: Math.max(1, Math.min(1440, Number(step.delayValue) || 5)),
+      delayUnit: step.delayUnit === 'HOURS' ? 'HOURS' : 'MINUTES',
+      message: sanitizeText(step.message),
+      includeOfferLink: Boolean(step.includeOfferLink),
+    }));
   }
   if (input.autoReplyCustomUrl !== undefined) {
     config.autoReplyCustomUrl = input.autoReplyCustomUrl ? input.autoReplyCustomUrl.trim() : null;
@@ -766,6 +823,13 @@ export async function processWhatsAppWebhookPayload(
           continue;
         }
 
+        const bizIdStr = String(config.businessId);
+        if (isSenderBurstLimited(bizIdStr, fromId)) {
+          logger.warn({ bizId: bizIdStr, fromId }, 'Ignored WhatsApp burst spam (>3 msgs/min)');
+          ignored++;
+          continue;
+        }
+
         const customerName = contactByWaId.get(fromId) || 'Unknown';
         const formattedPhone = /^\d+$/.test(fromId) ? `+${fromId}` : fromId;
         const incomingMessage = extractIncomingText(msg);
@@ -773,6 +837,25 @@ export async function processWhatsAppWebhookPayload(
         const messageTimestamp = Number.isFinite(tsSeconds) && tsSeconds > 0
           ? new Date(tsSeconds * 1000)
           : new Date();
+
+        // Same-day anti-duplicate protection: only 1 Google Sheet log & 1 auto-print per customer per day
+        const startOfToday = getStartOfDayInTimezone(timezone);
+        const alreadyLoggedToday = await WhatsAppLead.findOne({
+          businessId: config.businessId,
+          whatsappId: fromId,
+          receivedAt: { $gte: startOfToday },
+        }).select('_id');
+
+        if (alreadyLoggedToday) {
+          await handleRepeatCheckInToday({
+            businessId: bizIdStr,
+            name: customerName,
+            phone: formattedPhone,
+            startOfToday,
+          });
+          duplicates++;
+          continue;
+        }
 
         try {
           const lead = await WhatsAppLead.create({
@@ -791,7 +874,7 @@ export async function processWhatsAppWebhookPayload(
 
           await syncWhatsAppLeadToSheet(lead.id, config, timezone);
           const automation = await triggerPostCaptureAutomation({
-            businessId: String(config.businessId),
+            businessId: bizIdStr,
             name: customerName,
             phone: formattedPhone,
             source: lead.leadSource || 'WhatsApp QR',
@@ -806,6 +889,45 @@ export async function processWhatsAppWebhookPayload(
             couponCode: automation.log.couponCode,
             offerTitle: automation.log.offerTitle,
           });
+
+          // Queue sequential timed follow-up WhatsApp replies (minutes / hours)
+          const seq = Array.isArray(config.autoReplySequence) ? config.autoReplySequence : [];
+          if (seq.length > 0) {
+            const nowMs = Date.now();
+            const buttonUrl =
+              automation.activeOffer?.landingPageUrl?.startsWith('https://')
+                ? appendCustomerPrefill(
+                    automation.activeOffer.landingPageUrl,
+                    customerName,
+                    formattedPhone,
+                  )
+                : null;
+            const buttonText =
+              (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
+              'View Offer';
+
+            await ScheduledWhatsAppReply.insertMany(
+              seq.map((step: any) => {
+                const mult = step.delayUnit === 'HOURS' ? 3600_000 : 60_000;
+                const personalized = String(step.message || '')
+                  .replace(/\{name\}/gi, customerName)
+                  .replace(/\{coupon\}/gi, automation.log.couponCode)
+                  .replace(/\{offer\}/gi, automation.log.offerTitle);
+                return {
+                  businessId: config.businessId,
+                  whatsAppConfigId: config._id,
+                  toPhone: fromId.replace(/\D/g, ''),
+                  customerName,
+                  messageText: personalized,
+                  buttonText: step.includeOfferLink && buttonUrl ? buttonText : null,
+                  buttonUrl: step.includeOfferLink && buttonUrl ? buttonUrl : null,
+                  sendAt: new Date(nowMs + Math.max(1, Number(step.delayValue) || 1) * mult),
+                  status: 'PENDING',
+                };
+              }),
+            );
+          }
+
           processed++;
         } catch (err: any) {
           if (err?.code === 11000) {
@@ -1055,4 +1177,86 @@ export async function sendDirectWhatsAppMessage(params: {
   } catch (err: any) {
     return { sent: false, error: err?.message || 'Network error calling Meta Graph API' };
   }
+}
+
+export async function processScheduledWhatsAppReplies(): Promise<number> {
+  const now = new Date();
+  let sentCount = 0;
+
+  for (let i = 0; i < 20; i++) {
+    const job = await ScheduledWhatsAppReply.findOneAndUpdate(
+      { status: 'PENDING', sendAt: { $lte: now } },
+      { $set: { status: 'SENT', sentAt: now } },
+      { sort: { sendAt: 1 }, new: true },
+    );
+    if (!job) break;
+
+    const config = await WhatsAppConfig.findById(job.whatsAppConfigId);
+    const phoneNumberId = config?.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
+    const accessToken = config?.encryptedAccessToken
+      ? decryptSecret(config.encryptedAccessToken)
+      : env.WHATSAPP_ACCESS_TOKEN;
+
+    if (!phoneNumberId || !accessToken) {
+      await ScheduledWhatsAppReply.updateOne(
+        { _id: job._id },
+        { $set: { status: 'FAILED', error: 'Missing WhatsApp Phone Number ID or Access Token' } },
+      );
+      continue;
+    }
+
+    const payload =
+      job.buttonUrl && job.buttonText
+        ? {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: job.toPhone,
+            type: 'interactive',
+            interactive: {
+              type: 'cta_url',
+              body: { text: job.messageText },
+              action: {
+                name: 'cta_url',
+                parameters: {
+                  display_text: job.buttonText,
+                  url: job.buttonUrl,
+                },
+              },
+            },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: job.toPhone,
+            type: 'text',
+            text: { body: job.messageText },
+          };
+
+    try {
+      const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        await ScheduledWhatsAppReply.updateOne(
+          { _id: job._id },
+          { $set: { status: 'FAILED', error: `HTTP ${res.status}: ${errText.slice(0, 300)}` } },
+        );
+      } else {
+        sentCount++;
+      }
+    } catch (err: any) {
+      await ScheduledWhatsAppReply.updateOne(
+        { _id: job._id },
+        { $set: { status: 'FAILED', error: err?.message || 'Network error' } },
+      );
+    }
+  }
+
+  return sentCount;
 }

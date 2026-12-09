@@ -280,6 +280,13 @@ export interface PaymentStats {
   todayEntries: number;
 }
 
+export interface AutoReplySequenceStep {
+  delayValue: number;
+  delayUnit: 'MINUTES' | 'HOURS';
+  message: string;
+  includeOfferLink: boolean;
+}
+
 export interface WhatsAppConfigRecord {
   id: string;
   publicSlug: string;
@@ -290,6 +297,7 @@ export interface WhatsAppConfigRecord {
   autoReplyEnabled?: boolean;
   autoReplyMessage?: string;
   autoReplyButtonText?: string;
+  autoReplySequence?: AutoReplySequenceStep[];
   lastAutoReplyStatus?: string | null;
   lastAutoReplyError?: string | null;
   lastAutoReplyAt?: string | null;

@@ -20,4 +20,5 @@ export { ModuleAccessRequest } from './ModuleAccessRequest.js';
 export { DailyOffer } from './DailyOffer.js';
 export { CustomerLog } from './CustomerLog.js';
 export { ExternalApiLog } from './ExternalApiLog.js';
+export { ScheduledWhatsAppReply } from './ScheduledWhatsAppReply.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

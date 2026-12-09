@@ -135,6 +135,32 @@ export async function triggerPostCaptureAutomation(params: {
   return { log, activeOffer };
 }
 
+export async function handleRepeatCheckInToday(params: {
+  businessId: string;
+  name: string;
+  phone: string;
+  startOfToday: Date;
+}) {
+  const bizObjId = parseObjectId(params.businessId, 'businessId');
+  const existingLog = await CustomerLog.findOne({
+    businessId: bizObjId,
+    phone: params.phone,
+    checkInTime: { $gte: params.startOfToday },
+  }).sort({ checkInTime: -1 });
+
+  if (!existingLog) {
+    return null;
+  }
+
+  // Ask the reception desktop app before re-printing on same-day repeat scan
+  emitToBusiness(params.businessId, 'guest:confirm-reprint', {
+    ...buildPrintSlipPayload(existingLog),
+    repeatNotice: `${params.name || existingLog.name} (${params.phone}) already checked in today.`,
+  });
+
+  return existingLog;
+}
+
 export async function processScheduledPrintJobs(): Promise<number> {
   const now = new Date();
   let dispatched = 0;

@@ -1,11 +1,12 @@
 {
   "name": "motel-divine-reception-agent",
   "version": "1.0.0",
+  "author": "Motel Divine International",
   "description": "Hands-free Electron reception companion app for Motel Divine (TTS Welcome + Silent 80mm ESC/POS Thermal Printing)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win portable"
+    "build:win": "electron-builder --win nsis"
   },
   "build": {
     "appId": "com.moteldivine.receptionagent",
@@ -13,11 +14,19 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": ["x64"]
         }
       ],
       "artifactName": "Motel-Divine-Reception-Companion.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Motel Divine Reception Companion",
+      "runAfterFinish": true
     }
   },
   "dependencies": {

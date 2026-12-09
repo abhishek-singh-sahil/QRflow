@@ -65,7 +65,9 @@ export default function ReceptionLogsPage() {
         const data = (await res.json()) as { type?: string; url?: string };
         if (data.url) {
           window.location.assign(data.url);
-          setNotice('Downloading Motel-Divine-Reception-Companion.exe — run it and paste your credentials below.');
+          setNotice(
+            'Downloading Motel-Divine-Reception-Companion.exe — run the installer (if Windows shows "Windows protected your PC", click More info -> Run anyway) and paste your credentials below.',
+          );
           return;
         }
       }
@@ -84,7 +86,7 @@ export default function ReceptionLogsPage() {
       URL.revokeObjectURL(url);
       setNotice(
         isExe
-          ? 'Downloaded Motel-Divine-Reception-Companion.exe — double-click to run and enter the credentials shown below.'
+          ? 'Downloaded Motel-Divine-Reception-Companion.exe — double-click to install (if Windows SmartScreen appears, click More info -> Run anyway) and enter the credentials shown below.'
           : 'Downloaded motel-divine-reception-agent.zip — extract and double-click install-and-run.bat.',
       );
     } catch (err: any) {

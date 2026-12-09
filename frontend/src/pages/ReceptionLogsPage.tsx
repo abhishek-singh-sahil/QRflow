@@ -49,7 +49,7 @@ export default function ReceptionLogsPage() {
     try {
       const headers: Record<string, string> = {};
       if (activeBusiness?.id) headers['X-Business-Id'] = activeBusiness.id;
-      const res = await fetch(`${getApiBaseUrl()}/logs/download-agent`, {
+      const res = await fetch(`${getApiBaseUrl()}/logs/download-agent?resolve=1`, {
         credentials: 'include',
         headers,
       });
@@ -59,6 +59,15 @@ export default function ReceptionLogsPage() {
           errData?.error?.message ||
             `Download failed (HTTP ${res.status}). If backend is still deploying on Render, wait 1 minute and retry.`,
         );
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = (await res.json()) as { type?: string; url?: string };
+        if (data.url) {
+          window.location.assign(data.url);
+          setNotice('Downloading Motel-Divine-Reception-Companion.exe — run it and paste your credentials below.');
+          return;
+        }
       }
       const disposition = res.headers.get('content-disposition') || '';
       const isExe = disposition.includes('.exe') || res.url.endsWith('.exe');

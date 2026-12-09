@@ -57,6 +57,9 @@ router.get(
   requireModule(AppModule.WHATSAPP),
   asyncHandler(async (req, res) => {
     if (env.RECEPTION_EXE_URL) {
+      if (req.query.resolve === '1') {
+        return res.json({ type: 'redirect', url: env.RECEPTION_EXE_URL });
+      }
       return res.redirect(302, env.RECEPTION_EXE_URL);
     }
 

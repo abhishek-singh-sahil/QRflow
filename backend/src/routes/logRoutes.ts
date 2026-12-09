@@ -7,7 +7,13 @@ const require = createRequire(import.meta.url);
 const archiver = require('archiver') as (
   format: 'zip',
   options?: { zlib?: { level: number } },
-) => import('archiver').Archiver;
+) => {
+  on: (event: string, cb: (err: unknown) => void) => void;
+  pipe: (dest: unknown) => void;
+  file: (filePath: string, data: { name: string }) => void;
+  append: (source: string, data: { name: string }) => void;
+  finalize: () => Promise<void>;
+};
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppModule } from '../types/enums.js';

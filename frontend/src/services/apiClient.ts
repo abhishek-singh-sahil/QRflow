@@ -24,6 +24,24 @@ function normalizeApiBase(raw?: string): string {
 
 const API_BASE = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
 
+export const BACKEND_ORIGIN = (() => {
+  const envBase = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
+  if (envBase && /^https?:\/\//i.test(envBase.trim())) {
+    try {
+      return new URL(envBase.trim()).origin;
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+    return 'https://qrflow-cfme.onrender.com';
+  }
+  if (typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return 'https://qrflow-cfme.onrender.com';
+})();
+
 export class ApiError extends Error {
   public readonly status: number;
   public readonly code: string;

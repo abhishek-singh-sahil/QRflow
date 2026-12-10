@@ -20,7 +20,7 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
-import { apiRequest, ApiError } from '../services/apiClient';
+import { apiRequest, ApiError, BACKEND_ORIGIN } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Card, Input, SkeletonDashboard } from '../components/ui';
 import type {
@@ -136,10 +136,9 @@ export default function DashboardPage() {
   // Real-time Socket.io updates
   useEffect(() => {
     if (!activeBusiness?.id) return;
-    const apiBase = import.meta.env.VITE_API_URL || window.location.origin;
-    const socketUrl = apiBase.replace(/\/api\/?$/, '');
-    const socket = io(socketUrl, {
+    const socket = io(BACKEND_ORIGIN, {
       auth: { businessId: activeBusiness.id, role: 'dashboard' },
+      transports: ['websocket', 'polling'],
       withCredentials: true,
     });
 

@@ -18,7 +18,7 @@ import {
   Monitor,
   Check,
 } from 'lucide-react';
-import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
+import { apiRequest, ApiError, BACKEND_ORIGIN, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
 import type { WhatsAppConfigRecord } from '../types';
@@ -76,9 +76,7 @@ export default function IntegrationsPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadingApp, setDownloadingApp] = useState(false);
 
-  const backendSocketUrl = (
-    import.meta.env.VITE_API_URL || window.location.origin
-  ).replace(/\/api\/?$/, '');
+  const backendSocketUrl = BACKEND_ORIGIN;
 
   const handleCopy = (key: string, value: string) => {
     void navigator.clipboard?.writeText(value);

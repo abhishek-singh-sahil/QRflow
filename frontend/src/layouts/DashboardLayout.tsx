@@ -3,21 +3,18 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import {
   LayoutDashboard,
-  FileSpreadsheet,
-  Inbox,
   MapPin,
   Settings,
   LogOut,
   Menu,
   X,
   Building2,
-  IndianRupee,
   MessageSquare,
   ShieldCheck,
   Loader2,
   Tag,
-  Printer,
-  Database,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import type { ModuleKey } from '../types';
@@ -30,18 +27,30 @@ interface NavItem {
   adminOnly?: boolean;
 }
 
-const allNavItems: NavItem[] = [
-  { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-  { to: '/forms', label: 'Forms & QR', icon: FileSpreadsheet, module: 'form' },
-  { to: '/submissions', label: 'Submissions', icon: Inbox, module: 'form' },
-  { to: '/locations', label: 'Tables & Rooms', icon: MapPin, module: 'form' },
-  { to: '/payments', label: 'QR Payments', icon: IndianRupee, module: 'payment' },
-  { to: '/whatsapp', label: 'WhatsApp QR', icon: MessageSquare, module: 'whatsapp' },
-  { to: '/offers', label: 'Daily Offers', icon: Tag, module: 'whatsapp' },
-  { to: '/logs', label: 'Reception Logs', icon: Printer, module: 'whatsapp' },
-  { to: '/api-dashboard', label: 'External API Data', icon: Database, module: 'whatsapp' },
-  { to: '/integrations', label: 'Sheets & Settings', icon: Settings },
-  { to: '/admin', label: 'Owner Admin', icon: ShieldCheck, adminOnly: true },
+interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    id: 'operations',
+    label: 'Hotel Operations',
+    items: [
+      { to: '/locations', label: 'Rooms & Tables', icon: MapPin },
+      { to: '/offers', label: 'Daily Offers', icon: Tag, module: 'whatsapp' },
+      { to: '/whatsapp', label: 'WhatsApp Setup', icon: MessageSquare, module: 'whatsapp' },
+    ],
+  },
+  {
+    id: 'system',
+    label: 'System & Settings',
+    items: [
+      { to: '/integrations', label: 'Sheets & Settings', icon: Settings },
+      { to: '/admin', label: 'Owner Admin', icon: ShieldCheck, adminOnly: true },
+    ],
+  },
 ];
 
 export function DashboardLayout() {
@@ -50,19 +59,33 @@ export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switchingBiz, setSwitchingBiz] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    operations: true,
+    system: true,
+  });
+
   const isFetching = useIsFetching();
   const isMutating = useIsMutating();
   const networkBusy = isFetching > 0 || isMutating > 0 || switchingBiz;
 
-  const visibleNavItems = useMemo(
+  const visibleGroups = useMemo(
     () =>
-      allNavItems.filter((item) => {
-        if (item.adminOnly) return Boolean(user?.isPlatformAdmin);
-        if (item.module) return hasModuleAccess(item.module);
-        return true;
-      }),
+      navGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => {
+            if (item.adminOnly) return Boolean(user?.isPlatformAdmin);
+            if (item.module) return hasModuleAccess(item.module);
+            return true;
+          }),
+        }))
+        .filter((g) => g.items.length > 0),
     [user?.isPlatformAdmin, hasModuleAccess],
   );
+
+  const toggleGroup = (id: string) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleBusinessChange = async (bizId: string) => {
     setSwitchingBiz(true);
@@ -83,15 +106,78 @@ export function DashboardLayout() {
     }
   };
 
+  const renderSidebarNav = (onSelect?: () => void) => (
+    <nav className="flex-1 p-3 space-y-2 overflow-y-auto">
+      <NavLink
+        to="/dashboard"
+        onClick={onSelect}
+        className={({ isActive }) =>
+          `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+            isActive
+              ? 'bg-[#E8DCC8] text-[#34251E]'
+              : 'text-[#E8DCC8]/90 hover:bg-[#49352A] hover:text-white'
+          }`
+        }
+      >
+        <LayoutDashboard className="w-4 h-4 shrink-0" />
+        <span>Dashboard</span>
+      </NavLink>
+
+      {visibleGroups.map((group) => {
+        const isOpen = openGroups[group.id] ?? true;
+        return (
+          <div key={group.id} className="pt-1">
+            <button
+              type="button"
+              onClick={() => toggleGroup(group.id)}
+              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#D4C0A5] hover:text-white transition-colors"
+            >
+              <span>{group.label}</span>
+              {isOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
+            {isOpen && (
+              <div className="mt-1 space-y-1 pl-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={onSelect}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                          isActive
+                            ? 'bg-[#E8DCC8] text-[#34251E]'
+                            : 'text-[#E8DCC8]/85 hover:bg-[#49352A] hover:text-white'
+                        }`
+                      }
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="min-h-screen bg-[#F7F3EC] text-[#302720] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col bg-[#34251E] text-[#F7F3EC] border-r border-[#49352A] no-print">
         <div className="h-16 px-6 flex items-center gap-3 border-b border-[#49352A]">
           <div className="w-8 h-8 bg-[#E8DCC8] text-[#34251E] rounded flex items-center justify-center font-editorial font-bold">
-            Q
+            H
           </div>
-          <span className="font-semibold text-lg tracking-tight text-white">QRFlow</span>
+          <span className="font-semibold text-lg tracking-tight text-white">HotMag</span>
           {user?.isPlatformAdmin && (
             <span className="ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#47785B] text-white font-semibold">
               Owner
@@ -125,28 +211,7 @@ export function DashboardLayout() {
           </p>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 p-3 space-y-1">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[#E8DCC8] text-[#34251E]'
-                      : 'text-[#E8DCC8]/85 hover:bg-[#49352A] hover:text-white'
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
+        {renderSidebarNav()}
 
         {/* User Footer */}
         <div className="p-4 border-t border-[#49352A]">
@@ -155,79 +220,58 @@ export function DashboardLayout() {
             <p className="text-xs text-[#D4C0A5] truncate">{user?.email}</p>
           </div>
           <button
-            type="button"
+            onClick={() => void handleLogout()}
             disabled={signingOut}
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded border border-[#958273]/50 text-[#E8DCC8] hover:bg-[#49352A] hover:text-white transition-colors disabled:opacity-60 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded bg-[#49352A] hover:bg-[#6A5243] text-[#F7F3EC] transition-colors disabled:opacity-60"
           >
-            {signingOut ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
-            {signingOut ? 'Signing out...' : 'Sign Out'}
+            {signingOut ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <LogOut className="w-3.5 h-3.5" />
+            )}
+            {signingOut ? 'Signing Out...' : 'Sign Out'}
           </button>
         </div>
       </aside>
 
       {/* Mobile Header + Drawer */}
-      <div className="flex-1 flex flex-col min-w-0 relative">
-        {/* Global slim progress bar while any query/mutation is running */}
-        <div
-          aria-hidden="true"
-          className={`h-0.5 w-full bg-[#E8DCC8] overflow-hidden transition-opacity duration-200 no-print ${
-            networkBusy ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <div className="h-full w-1/3 bg-[#49352A] animate-[loading-bar_1.1s_ease-in-out_infinite]" />
-        </div>
-
+      <div className="flex-1 flex flex-col min-w-0">
+        {networkBusy && (
+          <div className="h-1 w-full bg-[#E8DCC8] overflow-hidden no-print">
+            <div className="h-full w-1/3 bg-[#47785B] animate-pulse rounded-r" />
+          </div>
+        )}
         <header className="md:hidden h-14 bg-[#34251E] text-white px-4 flex items-center justify-between no-print">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <div className="w-7 h-7 bg-[#E8DCC8] text-[#34251E] rounded flex items-center justify-center font-editorial font-bold text-sm">
-              Q
+              H
             </div>
-            <span className="font-semibold">QRFlow</span>
+            <span className="font-semibold">HotMag</span>
           </div>
           <button
-            type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            aria-label="Toggle navigation"
-            className="p-2 text-[#E8DCC8]"
+            className="p-2 rounded hover:bg-[#49352A]"
+            aria-label="Toggle menu"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </header>
 
         {mobileOpen && (
-          <div className="md:hidden bg-[#34251E] text-white px-4 pb-4 space-y-1 border-b border-[#49352A] no-print">
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded text-sm font-medium ${
-                      isActive ? 'bg-[#E8DCC8] text-[#34251E]' : 'text-[#E8DCC8]'
-                    }`
-                  }
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
+          <div className="md:hidden bg-[#34251E] text-white p-3 space-y-2 border-b border-[#49352A] no-print">
+            {renderSidebarNav(() => setMobileOpen(false))}
             <button
-              type="button"
+              onClick={() => void handleLogout()}
               disabled={signingOut}
-              onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded text-sm font-medium text-[#E8DCC8] disabled:opacity-60"
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[#D4C0A5] disabled:opacity-60"
             >
               {signingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-              {signingOut ? 'Signing out...' : 'Sign Out'}
+              {signingOut ? 'Signing Out...' : 'Sign Out'}
             </button>
           </div>
         )}
 
-        <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
       </div>

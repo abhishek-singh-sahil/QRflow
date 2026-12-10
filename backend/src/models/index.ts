@@ -21,4 +21,6 @@ export { DailyOffer } from './DailyOffer.js';
 export { CustomerLog } from './CustomerLog.js';
 export { ExternalApiLog } from './ExternalApiLog.js';
 export { ScheduledWhatsAppReply } from './ScheduledWhatsAppReply.js';
+export { RoomQueryLog } from './RoomQueryLog.js';
+export { FoodOrderLog } from './FoodOrderLog.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

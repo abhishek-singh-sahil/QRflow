@@ -402,13 +402,6 @@ export default function OffersPage() {
               <p className="text-[10px] text-slate-500">Valid: {validHours}</p>
             </div>
 
-            {qrPreviewUrl && (
-              <div className="text-center space-y-1 pt-1">
-                <img src={qrPreviewUrl} alt="Offer QR" className="w-28 h-28 mx-auto" />
-                <p className="text-[10px] text-slate-500">Scan to start your journey</p>
-              </div>
-            )}
-
             <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] text-slate-600 text-center">
               {termsAndConditions}
             </div>

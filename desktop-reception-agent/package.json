@@ -1,16 +1,16 @@
 {
-  "name": "motel-divine-reception-agent",
-  "version": "1.0.0",
-  "author": "Motel Divine International",
-  "description": "Hands-free Electron reception companion app for Motel Divine (TTS Welcome + Silent 80mm ESC/POS Thermal Printing)",
+  "name": "hotmag-reception",
+  "version": "1.1.0",
+  "author": "HotMag Hotel Management",
+  "description": "HotMag Reception Desktop Companion — Dual-Speaker Voice Alerts, Room Query Monitor & Silent 80mm Thermal Printing",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win nsis"
   },
   "build": {
-    "appId": "com.moteldivine.receptionagent",
-    "productName": "Motel Divine Reception Companion",
+    "appId": "com.hotmag.reception",
+    "productName": "HotMag Reception",
     "win": {
       "target": [
         {
@@ -18,14 +18,14 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "Motel-Divine-Reception-Companion.exe"
+      "artifactName": "HotMag-Reception.exe"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Motel Divine Reception Companion",
+      "shortcutName": "HotMag Reception",
       "runAfterFinish": true
     }
   },

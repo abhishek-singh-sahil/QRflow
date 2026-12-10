@@ -1,571 +1,901 @@
-import React, { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
 import {
-  Plus,
-  FileSpreadsheet,
-  QrCode,
-  CheckCircle2,
-  AlertTriangle,
-  ArrowRight,
-  Lock,
-  Clock,
-  IndianRupee,
   MessageSquare,
-  Send,
+  CalendarCheck2,
+  UtensilsCrossed,
+  BellRing,
+  Printer,
+  Volume2,
+  RefreshCw,
+  Download,
+  Lock,
   Phone,
+  CheckCircle2,
+  Plus,
+  Send,
 } from 'lucide-react';
-import { apiRequest } from '../services/apiClient';
+import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
-import { Button, Card, Badge, SkeletonDashboard } from '../components/ui';
+import { Badge, Button, Card, Input, SkeletonDashboard } from '../components/ui';
 import type {
-  FormRecord,
+  CustomerLogRecord,
+  ExternalApiLogRecord,
+  FoodOrderLogRecord,
   ModuleAccessRequestRecord,
-  ModuleKey,
-  ModulePermissions,
-  SubmissionRecord,
+  RoomQueryLogRecord,
+  RoomQueryStatus,
 } from '../types';
 
-interface DashboardStatsResponse {
-  stats: {
-    totalForms: number;
-    publishedForms: number;
-    totalSubmissions: number;
-    submissionsToday: number;
-    activeQrCodes: number;
-    sync: {
-      pending: number;
-      failed: number;
-      synced: number;
-    };
-  };
-  googleIntegration: {
-    connected: boolean;
-    status: string;
-    email: string | null;
-    lastError: string | null;
-  };
-  recentForms: FormRecord[];
-  recentSubmissions: SubmissionRecord[];
-}
-
-interface AccessStatusResponse {
-  modulePermissions: ModulePermissions;
-  isPlatformAdmin: boolean;
-  latestByModule: Partial<Record<ModuleKey, ModuleAccessRequestRecord>>;
-}
-
-const MODULE_CARDS: Array<{
-  key: ModuleKey;
-  title: string;
-  subtitle: string;
-  route: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  {
-    key: 'form',
-    title: 'Forms & QR Model',
-    subtitle:
-      'Create custom QR forms, table/room QR cards, and sync guest submissions to Google Sheets.',
-    route: '/forms',
-    icon: FileSpreadsheet,
-  },
-  {
-    key: 'payment',
-    title: 'QR Payments Model',
-    subtitle:
-      'Collect customer name & mobile before launching their UPI app with zero gateway fees.',
-    route: '/payments',
-    icon: IndianRupee,
-  },
-  {
-    key: 'whatsapp',
-    title: 'WhatsApp QR Model',
-    subtitle:
-      'Capture direct WhatsApp chat leads via QR scan and log them automatically to Sheets.',
-    route: '/whatsapp',
-    icon: MessageSquare,
-  },
-];
+type DashboardTab = 'whatsapp' | 'resavenue' | 'food' | 'room-query';
 
 export default function DashboardPage() {
-  const { user, activeBusiness, hasModuleAccess, refreshProfile } = useAuth();
+  const { activeBusiness, hasModuleAccess } = useAuth();
   const queryClient = useQueryClient();
-  const [notes, setNotes] = useState<Partial<Record<ModuleKey, string>>>({});
-  const [requestingModule, setRequestingModule] = useState<ModuleKey | null>(null);
-  const [requestFeedback, setRequestFeedback] = useState<string | null>(null);
-  const [requestError, setRequestError] = useState<string | null>(null);
+  const whatsappUnlocked = hasModuleAccess('whatsapp');
 
-  const formUnlocked = hasModuleAccess('form');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('whatsapp');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [downloadingApp, setDownloadingApp] = useState(false);
 
-  const accessQuery = useQuery({
-    queryKey: ['my-access-requests', user?.id],
-    queryFn: () => apiRequest<AccessStatusResponse>('/access/my-requests'),
-    enabled: Boolean(user?.id),
+  // Printable full-sheet state for ResAvenue Booking or Food Order (normal printer, NOT live thermal)
+  const [printBooking, setPrintBooking] = useState<ExternalApiLogRecord | null>(null);
+  const [printFoodOrder, setPrintFoodOrder] = useState<FoodOrderLogRecord | null>(null);
+
+  // Quick test modals/forms
+  const [showAddBooking, setShowAddBooking] = useState(false);
+  const [bookingForm, setBookingForm] = useState({
+    guestName: '',
+    phone: '',
+    bookingRef: '',
+    amount: 2500,
+    provider: 'ResAvenue',
+  });
+  const [showAddFood, setShowAddFood] = useState(false);
+  const [foodForm, setFoodForm] = useState({
+    platform: 'Zomato',
+    orderId: '',
+    customerName: '',
+    phone: '',
+    itemsSummary: '',
+    totalAmount: 450,
   });
 
-  const statsQuery = useQuery({
-    queryKey: ['dashboard-stats', activeBusiness?.id],
-    queryFn: () => apiRequest<DashboardStatsResponse>('/dashboard/stats'),
+  const logsQuery = useQuery({
+    queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id],
+    queryFn: () => apiRequest<{ logs: CustomerLogRecord[] }>('/logs?limit=100'),
+    enabled: Boolean(activeBusiness?.id) && whatsappUnlocked,
+  });
+
+  const bookingsQuery = useQuery({
+    queryKey: ['dashboard-resavenue-logs', activeBusiness?.id],
+    queryFn: () => apiRequest<{ items: ExternalApiLogRecord[] }>('/external-logs'),
     enabled: Boolean(activeBusiness?.id),
   });
 
-  const activityQuery = useQuery({
-    queryKey: ['dashboard-activity', activeBusiness?.id],
-    queryFn: () =>
-      apiRequest<{ activity: Array<{ date: string; count: number }> }>(
-        '/dashboard/activity?days=14',
-      ),
-    enabled: Boolean(activeBusiness?.id) && formUnlocked,
+  const foodOrdersQuery = useQuery({
+    queryKey: ['dashboard-food-orders', activeBusiness?.id],
+    queryFn: () => apiRequest<{ items: FoodOrderLogRecord[] }>('/food-orders'),
+    enabled: Boolean(activeBusiness?.id),
   });
 
-  const requestMutation = useMutation({
-    mutationFn: async (module: ModuleKey) => {
-      setRequestingModule(module);
-      setRequestError(null);
-      setRequestFeedback(null);
-      return apiRequest('/access/request', {
+  const roomQueriesQuery = useQuery({
+    queryKey: ['dashboard-room-queries', activeBusiness?.id],
+    queryFn: () => apiRequest<{ items: RoomQueryLogRecord[] }>('/room-queries'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const accessQuery = useQuery({
+    queryKey: ['access-requests', activeBusiness?.id],
+    queryFn: () => apiRequest<{ requests: ModuleAccessRequestRecord[] }>('/access'),
+    enabled: Boolean(activeBusiness?.id) && !whatsappUnlocked,
+  });
+
+  // Real-time Socket.io updates
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    const apiBase = import.meta.env.VITE_API_URL || window.location.origin;
+    const socketUrl = apiBase.replace(/\/api\/?$/, '');
+    const socket = io(socketUrl, {
+      auth: { businessId: activeBusiness.id, role: 'dashboard' },
+      withCredentials: true,
+    });
+
+    const refreshAll = () => {
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', activeBusiness.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', activeBusiness.id] });
+    };
+
+    socket.on('log:created', refreshAll);
+    socket.on('log:updated', refreshAll);
+    socket.on('room:query-created', refreshAll);
+    socket.on('room:query-updated', refreshAll);
+    socket.on('food:order-created', refreshAll);
+    socket.on('food:order-updated', refreshAll);
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [activeBusiness?.id, queryClient]);
+
+  const handleRequestAccess = async () => {
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest('/access/request', {
+        method: 'POST',
+        body: JSON.stringify({ module: 'whatsapp', note: 'Requesting HotMag Hotel Suite access' }),
+      });
+      setNotice('Access request sent to owner.');
+      await queryClient.invalidateQueries({ queryKey: ['access-requests', activeBusiness?.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send request');
+    }
+  };
+
+  const handleReprintWhatsApp = async (logId: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest(`/logs/${logId}/reprint`, { method: 'POST' });
+      setNotice('Print job sent to HotMag Reception app.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to dispatch reprint');
+    }
+  };
+
+  const handleReplayRoomVoice = async (queryId: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest(`/room-queries/${queryId}/replay-voice`, { method: 'POST' });
+      setNotice('Voice announcement sent to HotMag Reception speaker.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to replay voice');
+    }
+  };
+
+  const handleRoomStatusChange = async (queryId: string, status: RoomQueryStatus) => {
+    try {
+      await apiRequest(`/room-queries/${queryId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', activeBusiness?.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to update status');
+    }
+  };
+
+  const handlePrintBookingSheet = (booking: ExternalApiLogRecord) => {
+    setPrintFoodOrder(null);
+    setPrintBooking(booking);
+    setTimeout(() => window.print(), 120);
+  };
+
+  const handlePrintFoodSheet = (order: FoodOrderLogRecord) => {
+    setPrintBooking(null);
+    setPrintFoodOrder(order);
+    setTimeout(() => window.print(), 120);
+  };
+
+  const handleSendBookingWhatsApp = async (bookingId: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest(`/external-logs/${bookingId}/send-whatsapp`, { method: 'POST' });
+      setNotice('WhatsApp message sent to guest.');
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send WhatsApp');
+    }
+  };
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/external-logs/ingest', {
         method: 'POST',
         body: JSON.stringify({
-          module,
-          note: notes[module]?.trim() || undefined,
+          provider: bookingForm.provider,
+          guestName: bookingForm.guestName,
+          phone: bookingForm.phone,
+          bookingRef: bookingForm.bookingRef || `RES-${Date.now().toString().slice(-6)}`,
+          amount: Number(bookingForm.amount),
+          status: 'CONFIRMED',
         }),
       });
-    },
-    onSuccess: (_data, module) => {
-      setRequestFeedback(
-        `Access request for ${MODULE_CARDS.find((m) => m.key === module)?.title} sent to the owner for approval.`,
-      );
-      setNotes((prev) => ({ ...prev, [module]: '' }));
-      void queryClient.invalidateQueries({ queryKey: ['my-access-requests'] });
-      void refreshProfile();
-    },
-    onError: (err: any) => {
-      setRequestError(err?.message || 'Could not submit access request.');
-    },
-    onSettled: () => {
-      setRequestingModule(null);
-    },
-  });
+      setBookingForm({ guestName: '', phone: '', bookingRef: '', amount: 2500, provider: 'ResAvenue' });
+      setShowAddBooking(false);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not add booking');
+    }
+  };
 
-  if (statsQuery.isLoading || accessQuery.isLoading) {
+  const handleCreateFoodOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/food-orders/ingest', {
+        method: 'POST',
+        body: JSON.stringify({
+          platform: foodForm.platform,
+          orderId: foodForm.orderId || `ORD-${Date.now().toString().slice(-6)}`,
+          customerName: foodForm.customerName,
+          phone: foodForm.phone,
+          itemsSummary: foodForm.itemsSummary,
+          totalAmount: Number(foodForm.totalAmount),
+          status: 'NEW',
+        }),
+      });
+      setFoodForm({ platform: 'Zomato', orderId: '', customerName: '', phone: '', itemsSummary: '', totalAmount: 450 });
+      setShowAddFood(false);
+      await queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', activeBusiness?.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not add food order');
+    }
+  };
+
+  const handleDownloadDesktopApp = async () => {
+    setDownloadingApp(true);
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const token = localStorage.getItem('qrflow_access_token') || localStorage.getItem('accessToken') || '';
+      const res = await fetch(`${apiBase}/logs/download-agent?resolve=1`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Download unavailable');
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = (await res.json()) as { url?: string };
+        if (data.url) {
+          window.location.assign(data.url);
+          setNotice(
+            'Downloading HotMag Reception installer — if Windows shows "Windows protected your PC", click More info -> Run anyway.',
+          );
+          return;
+        }
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'HotMag-Reception.exe';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.message || 'Could not download HotMag Reception');
+    } finally {
+      setDownloadingApp(false);
+    }
+  };
+
+  if (bookingsQuery.isLoading && foodOrdersQuery.isLoading && roomQueriesQuery.isLoading) {
     return <SkeletonDashboard />;
   }
 
-  const todayStr = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const whatsappLogs = logsQuery.data?.logs ?? [];
+  const bookings = bookingsQuery.data?.items ?? [];
+  const foodOrders = foodOrdersQuery.data?.items ?? [];
+  const roomQueries = roomQueriesQuery.data?.items ?? [];
+  const pendingAccess = (accessQuery.data?.requests ?? []).some((r) => r.status === 'PENDING');
 
-  const data = statsQuery.data;
-  const activity = activityQuery.data?.activity ?? [];
-  const maxCount = Math.max(1, ...activity.map((a) => a.count));
-  const latestByModule = accessQuery.data?.latestByModule ?? {};
-  const allUnlocked =
-    hasModuleAccess('form') && hasModuleAccess('payment') && hasModuleAccess('whatsapp');
+  const tabs: Array<{
+    id: DashboardTab;
+    label: string;
+    count: number;
+    icon: React.ComponentType<{ className?: string }>;
+    accent: string;
+  }> = [
+    {
+      id: 'whatsapp',
+      label: 'WhatsApp Log',
+      count: whatsappLogs.length,
+      icon: MessageSquare,
+      accent: 'from-[#1B7B47] to-[#14532D]',
+    },
+    {
+      id: 'resavenue',
+      label: 'Booking Log (ResAvenue)',
+      count: bookings.length,
+      icon: CalendarCheck2,
+      accent: 'from-[#34251E] to-[#5C4033]',
+    },
+    {
+      id: 'food',
+      label: 'Online Food Order',
+      count: foodOrders.length,
+      icon: UtensilsCrossed,
+      accent: 'from-[#B45309] to-[#78350F]',
+    },
+    {
+      id: 'room-query',
+      label: 'Room Query Log',
+      count: roomQueries.length,
+      icon: BellRing,
+      accent: 'from-[#1D4ED8] to-[#1E3A8A]',
+    },
+  ];
 
   return (
-    <div className="space-y-8">
-      {/* Top Greeting Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D4C0A5] pb-5">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D4C0A5] pb-4 no-print">
         <div>
-          <p className="text-xs uppercase tracking-[0.15em] text-[#958273] font-medium">
-            {todayStr}
-          </p>
-          <h1 className="font-editorial text-3xl font-semibold text-[#34251E] mt-1">
-            Welcome back, {user?.fullName?.split(' ')[0]}
+          <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
+            {activeBusiness?.name || 'HotMag'} Dashboard
           </h1>
-          <p className="text-sm text-[#49352A]/80 mt-0.5">
-            {activeBusiness?.name} · Workspace Overview
+          <p className="text-sm text-[#958273] mt-0.5">
+            Manage WhatsApp check-ins, ResAvenue bookings, online food orders, and live room queries.
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          {user?.isPlatformAdmin && (
-            <Link to="/admin">
-              <Button variant="secondary">Owner Admin Panel</Button>
-            </Link>
-          )}
-          {formUnlocked && (
-            <Link to="/forms?create=true">
-              <Button>
-                <Plus className="w-4 h-4" />
-                Create New Form
-              </Button>
-            </Link>
-          )}
-        </div>
+        {whatsappUnlocked && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={downloadingApp}
+              onClick={() => void handleDownloadDesktopApp()}
+            >
+              <Download className="w-4 h-4" />
+              HotMag Reception (.exe)
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Module Access Cards (shown prominently when any model is locked, or compactly if all unlocked) */}
-      {!allUnlocked && (
-        <section className="space-y-4">
-          <div>
-            <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-              Request Access to QRFlow Data Models
-            </h2>
-            <p className="text-sm text-[#958273] mt-0.5">
-              Choose which customer-capture models you want enabled for your business. Once approved by the owner, they appear in your sidebar automatically.
+      {/* Contact / Approval Banner if locked */}
+      {!whatsappUnlocked && (
+        <Card className="p-5 bg-[#FFFDF9] border-[#D4C0A5] flex flex-wrap items-center justify-between gap-4 no-print">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[#34251E] font-semibold">
+              <Lock className="w-4 h-4 text-[#B45309]" />
+              <span>Reception Automation &amp; Desktop App Locked</span>
+            </div>
+            <p className="text-sm text-[#6A5243]">
+              Contact <strong className="text-[#34251E]">Abhishek Singh Sahil</strong> at{' '}
+              <strong className="text-[#1B7B47]">+91 6204635073</strong> for activation.
             </p>
           </div>
-
-          <Card className="p-5 sm:p-6 bg-[#34251E] text-[#F7F3EC] border-[#49352A] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <p className="text-xs uppercase tracking-[0.16em] text-[#D4C0A5] font-semibold">
-                Contact Owner for Pricing &amp; Instant Permission Grants
-              </p>
-              <p className="font-editorial text-2xl sm:text-3xl font-bold text-white">
-                Abhishek Singh Sahil
-              </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-[#E8DCC8] tracking-wide tabular-nums">
-                <a href="tel:+916204635073" className="hover:underline">
-                  +91 6204635073
-                </a>
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <a
-                href="tel:+916204635073"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#E8DCC8] text-[#34251E] font-semibold text-sm hover:bg-white transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-                Call Now
-              </a>
-              <a
-                href="https://wa.me/916204635073"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#47785B] text-white font-semibold text-sm hover:bg-[#3a634b] transition-colors"
-              >
-                <MessageSquare className="w-4 h-4" />
-                WhatsApp Owner
-              </a>
-            </div>
-          </Card>
-
-          {requestFeedback && (
-            <div className="p-3.5 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B]">
-              {requestFeedback}
-            </div>
-          )}
-          {requestError && (
-            <div className="p-3.5 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 text-sm text-[#B94A48]">
-              {requestError}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {MODULE_CARDS.map((mod) => {
-              const Icon = mod.icon;
-              const unlocked = hasModuleAccess(mod.key);
-              const latestReq = latestByModule[mod.key];
-              const isPending = !unlocked && latestReq?.status === 'PENDING';
-              const isRejected = !unlocked && latestReq?.status === 'REJECTED';
-
-              return (
-                <Card key={mod.key} className="p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="w-10 h-10 rounded-lg bg-[#F7F3EC] border border-[#D4C0A5] flex items-center justify-center text-[#49352A]">
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      {unlocked ? (
-                        <Badge tone="success">Unlocked</Badge>
-                      ) : isPending ? (
-                        <Badge tone="warning">Pending Approval</Badge>
-                      ) : isRejected ? (
-                        <Badge tone="error">Rejected</Badge>
-                      ) : (
-                        <Badge tone="neutral">Locked</Badge>
-                      )}
-                    </div>
-
-                    <div>
-                      <h3 className="font-semibold text-[#34251E] text-base">{mod.title}</h3>
-                      <p className="text-xs text-[#958273] mt-1 leading-relaxed">{mod.subtitle}</p>
-                    </div>
-                  </div>
-
-                  {unlocked ? (
-                    <Link to={mod.route}>
-                      <Button variant="outline" className="w-full">
-                        Open {mod.title.replace(' Model', '')}
-                        <ArrowRight className="w-4 h-4" />
-                      </Button>
-                    </Link>
-                  ) : isPending ? (
-                    <div className="flex items-center gap-2 text-xs text-[#49352A] bg-[#F7F3EC] border border-[#D4C0A5] rounded px-3 py-2.5">
-                      <Clock className="w-4 h-4 shrink-0 text-[#958273]" />
-                      <span>Waiting for owner approval</span>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <input
-                        type="text"
-                        placeholder="Optional note (e.g. Hotel reception)"
-                        value={notes[mod.key] ?? ''}
-                        onChange={(e) =>
-                          setNotes((prev) => ({ ...prev, [mod.key]: e.target.value }))
-                        }
-                        className="w-full bg-[#F7F3EC] border border-[#D4C0A5] rounded px-3 py-2 text-xs text-[#302720] placeholder-[#958273] focus:outline-none focus:border-[#49352A]"
-                      />
-                      <Button
-                        className="w-full"
-                        loading={requestingModule === mod.key}
-                        loadingText="Sending request..."
-                        onClick={() => requestMutation.mutate(mod.key)}
-                      >
-                        {isRejected ? <Send className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        {isRejected ? 'Request Again' : 'Request Access'}
-                      </Button>
-                    </div>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Sync Warning Banner if needed */}
-      {formUnlocked && data && data.stats.sync.failed > 0 && (
-        <div className="p-4 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 text-sm text-[#B94A48]">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <span>
-              {data.stats.sync.failed} submission(s) could not sync to Google Sheets yet. Guest entries remain safely saved in MongoDB.
-            </span>
-          </div>
-          <Link to="/submissions?syncStatus=FAILED">
-            <Button size="sm" variant="outline">
-              Review Failed Syncs
+          {pendingAccess ? (
+            <Badge tone="neutral">Request Pending Approval</Badge>
+          ) : (
+            <Button size="sm" onClick={() => void handleRequestAccess()}>
+              <Phone className="w-4 h-4" />
+              Request Access
             </Button>
-          </Link>
+          )}
+        </Card>
+      )}
+
+      {notice && (
+        <div className="p-3 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B] no-print">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="p-3 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 text-sm text-[#B94A48] no-print">
+          {error}
         </div>
       )}
 
-      {/* KPI Grid (only full form KPIs if Form module unlocked) */}
-      {formUnlocked && (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card className="p-5">
-            <p className="text-xs text-[#958273] uppercase tracking-wider">Total Forms</p>
-            <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-              {data?.stats.totalForms ?? '—'}
-            </p>
-            <p className="text-xs text-[#958273] mt-1">
-              {data?.stats.publishedForms ?? 0} published
-            </p>
-          </Card>
+      {/* 4 Cool Dashboard Buttons */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`group relative overflow-hidden rounded-2xl p-5 text-left transition-all cursor-pointer border ${
+                isActive
+                  ? `bg-gradient-to-br ${tab.accent} text-white border-transparent shadow-lg scale-[1.01]`
+                  : 'bg-white text-[#34251E] border-[#D4C0A5] hover:border-[#34251E] hover:shadow-md'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-[#F7F3EC] text-[#34251E]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span
+                  className={`text-2xl font-bold tabular-nums ${
+                    isActive ? 'text-white' : 'text-[#34251E]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </div>
+              <p className="mt-4 font-semibold text-base tracking-tight">{tab.label}</p>
+            </button>
+          );
+        })}
+      </div>
 
-          <Card className="p-5">
-            <p className="text-xs text-[#958273] uppercase tracking-wider">Total Submissions</p>
-            <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-              {data?.stats.totalSubmissions ?? '—'}
-            </p>
-            <p className="text-xs text-[#47785B] mt-1">
-              {data?.stats.sync.synced ?? 0} synced to Sheets
-            </p>
-          </Card>
-
-          <Card className="p-5">
-            <p className="text-xs text-[#958273] uppercase tracking-wider">Submissions Today</p>
-            <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-              {data?.stats.submissionsToday ?? '—'}
-            </p>
-            <p className="text-xs text-[#958273] mt-1">Since midnight</p>
-          </Card>
-
-          <Card className="p-5">
-            <p className="text-xs text-[#958273] uppercase tracking-wider">Active QR Codes</p>
-            <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-              {data?.stats.activeQrCodes ?? '—'}
-            </p>
-            <p className="text-xs text-[#958273] mt-1">Across tables &amp; rooms</p>
-          </Card>
-
-          <Card className="p-5 col-span-2 lg:col-span-1">
-            <p className="text-xs text-[#958273] uppercase tracking-wider">Google Sheets</p>
-            <div className="mt-2 flex items-center gap-2">
-              {data?.googleIntegration.connected ? (
-                <Badge tone="success">Connected</Badge>
-              ) : (
-                <Badge tone="warning">Not Connected</Badge>
-              )}
-            </div>
-            <p className="text-xs text-[#958273] mt-2 truncate">
-              {data?.googleIntegration.email ?? 'Connect in Settings'}
-            </p>
-          </Card>
-        </div>
-      )}
-
-      {/* Activity Chart & Google Integration Card */}
-      <div className="grid lg:grid-cols-12 gap-6">
-        {formUnlocked && (
-          <Card className="lg:col-span-8 p-6">
-            <div className="flex items-center justify-between mb-6">
+      {/* Active Section Content */}
+      <div className="no-print">
+        {/* 1. WHATSAPP LOG */}
+        {activeTab === 'whatsapp' && (
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
               <div>
                 <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                  14-Day Submission Activity
+                  WhatsApp Check-In Log
                 </h2>
-                <p className="text-xs text-[#958273]">Daily guest responses received</p>
+                <p className="text-xs text-[#958273]">
+                  Name, phone number, date &amp; time of reception QR scans. Use Reprint if a slip failed to print.
+                </p>
               </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void queryClient.invalidateQueries({
+                    queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id],
+                  })
+                }
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </Button>
             </div>
-
-            <div className="h-44 flex items-end gap-2 pt-4 border-b border-[#E8DCC8] pb-2">
-              {activity.map((day) => {
-                const heightPct = Math.max(4, Math.round((day.count / maxCount) * 100));
-                return (
-                  <div
-                    key={day.date}
-                    className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full group"
-                    title={`${day.date}: ${day.count} submissions`}
-                  >
-                    <span className="text-[10px] text-[#958273] opacity-0 group-hover:opacity-100 tabular-nums">
-                      {day.count}
-                    </span>
-                    <div
-                      style={{ height: `${heightPct}%` }}
-                      className={`w-full rounded-t transition-colors ${
-                        day.count > 0 ? 'bg-[#49352A]' : 'bg-[#E8DCC8]'
-                      }`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex justify-between text-[11px] text-[#958273] mt-2">
-              <span>{activity[0]?.date ?? ''}</span>
-              <span>{activity[activity.length - 1]?.date ?? ''}</span>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
+                  <tr>
+                    <th className="px-4 py-3">Guest Name</th>
+                    <th className="px-4 py-3">Phone Number</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Time</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8DCC8]">
+                  {whatsappLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[#958273]">
+                        No WhatsApp check-ins logged yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    whatsappLogs.map((log) => {
+                      const dt = new Date(log.checkInTime);
+                      return (
+                        <tr key={log.id} className="hover:bg-[#F7F3EC]/50">
+                          <td className="px-4 py-3 font-medium text-[#34251E]">{log.name}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{log.phone}</td>
+                          <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleDateString()}</td>
+                          <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => void handleReprintWhatsApp(log.id)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Reprint
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
           </Card>
         )}
 
-        <Card className={`${formUnlocked ? 'lg:col-span-4' : 'lg:col-span-12'} p-6 flex flex-col justify-between`}>
-          <div className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <FileSpreadsheet className="w-5 h-5 text-[#49352A]" />
-              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                Google Sheets Sync
-              </h2>
-            </div>
-            {data?.googleIntegration.connected ? (
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-[#47785B] font-medium">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Connected to {data.googleIntegration.email}
-                </div>
+        {/* 2. BOOKING LOG (RESAVENUE) - NORMAL SHEET PRINT ONLY */}
+        {activeTab === 'resavenue' && (
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
+              <div>
+                <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                  Booking Log (ResAvenue)
+                </h2>
                 <p className="text-xs text-[#958273]">
-                  Pending queue: {data.stats.sync.pending} · Synced: {data.stats.sync.synced}
+                  ResAvenue bookings with standard A4/Letter sheet printing (not connected to thermal printer).
                 </p>
               </div>
-            ) : (
-              <p className="text-sm text-[#958273]">
-                Connect your Google account to automatically stream every submission into a selected or newly created spreadsheet.
-              </p>
-            )}
-          </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setShowAddBooking(!showAddBooking)}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Booking
+                </Button>
+              </div>
+            </div>
 
-          <Link to="/integrations" className="mt-6 block">
-            <Button variant="outline" className="w-full">
-              {data?.googleIntegration.connected ? 'Manage Sheets Integration' : 'Connect Google Sheets'}
-              <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
-        </Card>
+            {showAddBooking && (
+              <form
+                onSubmit={handleCreateBooking}
+                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-5 gap-3 items-end"
+              >
+                <Input
+                  label="Guest Name"
+                  required
+                  value={bookingForm.guestName}
+                  onChange={(e) => setBookingForm({ ...bookingForm, guestName: e.target.value })}
+                />
+                <Input
+                  label="Phone"
+                  required
+                  value={bookingForm.phone}
+                  onChange={(e) => setBookingForm({ ...bookingForm, phone: e.target.value })}
+                />
+                <Input
+                  label="Booking Ref"
+                  placeholder="Auto"
+                  value={bookingForm.bookingRef}
+                  onChange={(e) => setBookingForm({ ...bookingForm, bookingRef: e.target.value })}
+                />
+                <Input
+                  label="Amount (₹)"
+                  type="number"
+                  value={bookingForm.amount}
+                  onChange={(e) => setBookingForm({ ...bookingForm, amount: Number(e.target.value) })}
+                />
+                <Button type="submit" size="sm">
+                  Save Booking
+                </Button>
+              </form>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
+                  <tr>
+                    <th className="px-4 py-3">Booking Ref</th>
+                    <th className="px-4 py-3">Guest Name</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8DCC8]">
+                  {bookings.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
+                        No ResAvenue bookings recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    bookings.map((b) => (
+                      <tr key={b.id} className="hover:bg-[#F7F3EC]/50">
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#34251E]">
+                          {b.bookingRef}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-[#34251E]">{b.guestName}</td>
+                        <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{b.phone}</td>
+                        <td className="px-4 py-3 font-medium">₹{b.amount}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone="success">{b.status}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#6A5243]">
+                          {new Date(b.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handlePrintBookingSheet(b)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Print Sheet
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleSendBookingWhatsApp(b.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#D4C0A5] text-[#34251E] hover:bg-[#F7F3EC] cursor-pointer"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              WhatsApp
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {/* 3. ONLINE FOOD ORDER */}
+        {activeTab === 'food' && (
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
+              <div>
+                <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                  Online Food Orders
+                </h2>
+                <p className="text-xs text-[#958273]">
+                  Orders collected from aggregator mid-manager with full-sheet order printing.
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => setShowAddFood(!showAddFood)}>
+                <Plus className="w-3.5 h-3.5" />
+                Log Order
+              </Button>
+            </div>
+
+            {showAddFood && (
+              <form
+                onSubmit={handleCreateFoodOrder}
+                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-6 gap-3 items-end"
+              >
+                <Input
+                  label="Platform"
+                  value={foodForm.platform}
+                  onChange={(e) => setFoodForm({ ...foodForm, platform: e.target.value })}
+                />
+                <Input
+                  label="Customer"
+                  required
+                  value={foodForm.customerName}
+                  onChange={(e) => setFoodForm({ ...foodForm, customerName: e.target.value })}
+                />
+                <Input
+                  label="Phone"
+                  value={foodForm.phone}
+                  onChange={(e) => setFoodForm({ ...foodForm, phone: e.target.value })}
+                />
+                <Input
+                  label="Items"
+                  required
+                  placeholder="2x Paneer Tikka, 3x Naan"
+                  value={foodForm.itemsSummary}
+                  onChange={(e) => setFoodForm({ ...foodForm, itemsSummary: e.target.value })}
+                />
+                <Input
+                  label="Total (₹)"
+                  type="number"
+                  value={foodForm.totalAmount}
+                  onChange={(e) => setFoodForm({ ...foodForm, totalAmount: Number(e.target.value) })}
+                />
+                <Button type="submit" size="sm">
+                  Save Order
+                </Button>
+              </form>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
+                  <tr>
+                    <th className="px-4 py-3">Order ID</th>
+                    <th className="px-4 py-3">Platform</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Items</th>
+                    <th className="px-4 py-3">Total</th>
+                    <th className="px-4 py-3">Time</th>
+                    <th className="px-4 py-3 text-right">Print</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8DCC8]">
+                  {foodOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
+                        No online food orders logged yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    foodOrders.map((order) => (
+                      <tr key={order.id} className="hover:bg-[#F7F3EC]/50">
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#34251E]">
+                          {order.orderId}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone="neutral">{order.platform}</Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-[#34251E]">{order.customerName}</div>
+                          {order.phone && <div className="text-xs text-[#958273]">{order.phone}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-[#6A5243] max-w-xs truncate">
+                          {order.itemsSummary || '—'}
+                        </td>
+                        <td className="px-4 py-3 font-medium">₹{order.totalAmount}</td>
+                        <td className="px-4 py-3 text-xs text-[#6A5243]">
+                          {new Date(order.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handlePrintFoodSheet(order)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            Print
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {/* 4. ROOM QUERY LOG */}
+        {activeTab === 'room-query' && (
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
+              <div>
+                <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                  Room Query Log
+                </h2>
+                <p className="text-xs text-[#958273]">
+                  Live requests from Room QR codes (Room Service, Housekeeping, Maintenance, Reception).
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void queryClient.invalidateQueries({
+                    queryKey: ['dashboard-room-queries', activeBusiness?.id],
+                  })
+                }
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh
+              </Button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
+                  <tr>
+                    <th className="px-4 py-3">Room</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3">Request Details</th>
+                    <th className="px-4 py-3">Time</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8DCC8]">
+                  {roomQueries.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
+                        No room queries received yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    roomQueries.map((q) => (
+                      <tr key={q.id} className="hover:bg-[#F7F3EC]/50">
+                        <td className="px-4 py-3 font-semibold text-[#1B7B47]">{q.roomNumber}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone="neutral">{q.category}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-[#34251E] max-w-md">{q.message}</td>
+                        <td className="px-4 py-3 text-xs text-[#6A5243]">
+                          {new Date(q.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={q.status}
+                            onChange={(e) =>
+                              void handleRoomStatusChange(q.id, e.target.value as RoomQueryStatus)
+                            }
+                            className="bg-white border border-[#D4C0A5] rounded px-2 py-1 text-xs font-medium"
+                          >
+                            <option value="NEW">New</option>
+                            <option value="IN_PROGRESS">In Progress</option>
+                            <option value="COMPLETED">Completed</option>
+                          </select>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleReplayRoomVoice(q.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              Announce
+                            </button>
+                            {q.status !== 'COMPLETED' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleRoomStatusChange(q.id, 'COMPLETED')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#47785B]/40 text-[#47785B] hover:bg-[#47785B]/10 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Done
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
       </div>
 
-      {/* Recent Forms & Recent Submissions */}
-      {formUnlocked && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                Recent Forms
-              </h2>
-              <Link to="/forms" className="text-xs font-medium text-[#49352A] hover:underline">
-                View all
-              </Link>
+      {/* Standard Full-Sheet Print Layout (Only visible during window.print()) */}
+      {printBooking && (
+        <div className="hidden print:block p-8 bg-white text-black max-w-2xl mx-auto">
+          <div className="border-b-2 border-black pb-4 mb-6 flex justify-between items-start">
+            <div>
+              <h1 className="text-2xl font-bold uppercase">{activeBusiness?.name || 'Hotel Booking Sheet'}</h1>
+              <p className="text-sm text-gray-600">Booking Confirmation Sheet · {printBooking.provider}</p>
             </div>
+            <div className="text-right text-xs">
+              <p>Date: {new Date(printBooking.createdAt).toLocaleDateString()}</p>
+              <p>Ref: {printBooking.bookingRef}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4 text-sm border border-gray-300 p-4 rounded mb-6">
+            <div>
+              <p className="text-xs uppercase text-gray-500">Guest Name</p>
+              <p className="font-semibold text-base">{printBooking.guestName}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-gray-500">Phone Number</p>
+              <p className="font-semibold text-base">{printBooking.phone}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-gray-500">Booking Amount</p>
+              <p className="font-semibold text-base">₹{printBooking.amount}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-gray-500">Status</p>
+              <p className="font-semibold text-base">{printBooking.status}</p>
+            </div>
+          </div>
+          <div className="pt-8 border-t border-gray-300 flex justify-between text-xs text-gray-600">
+            <span>Guest Signature: ______________________</span>
+            <span>Receptionist Signature: ______________________</span>
+          </div>
+        </div>
+      )}
 
-            <div className="divide-y divide-[#E8DCC8]">
-              {(data?.recentForms ?? []).length === 0 ? (
-                <p className="text-sm text-[#958273] py-6">
-                  No forms yet. Create your first hospitality feedback form to generate a QR code.
-                </p>
-              ) : (
-                data?.recentForms.map((form) => (
-                  <div key={form.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link
-                        to={`/forms/${form.id}/builder`}
-                        className="text-sm font-medium text-[#34251E] hover:underline truncate block"
-                      >
-                        {form.title}
-                      </Link>
-                      <p className="text-xs text-[#958273]">
-                        {form._count?.submissions ?? 0} submissions · {form._count?.qrCodes ?? 0} QR codes
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge tone={form.status === 'PUBLISHED' ? 'success' : 'neutral'}>
-                        {form.status}
-                      </Badge>
-                      <Link to={`/forms/${form.id}/qr`} title="QR Studio">
-                        <QrCode className="w-4 h-4 text-[#49352A]" />
-                      </Link>
-                    </div>
-                  </div>
-                ))
-              )}
+      {printFoodOrder && (
+        <div className="hidden print:block p-8 bg-white text-black max-w-2xl mx-auto">
+          <div className="border-b-2 border-black pb-4 mb-6 flex justify-between items-start">
+            <div>
+              <h1 className="text-2xl font-bold uppercase">{activeBusiness?.name || 'Online Food Order'}</h1>
+              <p className="text-sm text-gray-600">Platform: {printFoodOrder.platform}</p>
             </div>
-          </Card>
-
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                Recent Submissions
-              </h2>
-              <Link to="/submissions" className="text-xs font-medium text-[#49352A] hover:underline">
-                View all
-              </Link>
+            <div className="text-right text-xs">
+              <p>Order ID: {printFoodOrder.orderId}</p>
+              <p>Time: {new Date(printFoodOrder.createdAt).toLocaleString()}</p>
             </div>
-
-            <div className="divide-y divide-[#E8DCC8]">
-              {(data?.recentSubmissions ?? []).length === 0 ? (
-                <p className="text-sm text-[#958273] py-6">
-                  Guest submissions will appear here immediately after scanning a QR code.
-                </p>
-              ) : (
-                data?.recentSubmissions.map((sub) => (
-                  <div key={sub.id} className="py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#34251E] truncate">
-                        {sub.form?.title ?? 'Form Submission'}
-                      </p>
-                      <p className="text-xs text-[#958273]">
-                        {sub.locationLabel ? `${sub.locationLabel} · ` : ''}
-                        {new Date(sub.submittedAt).toLocaleString()}
-                      </p>
-                    </div>
-                    <Badge
-                      tone={
-                        sub.syncStatus === 'SYNCED'
-                          ? 'success'
-                          : sub.syncStatus === 'FAILED'
-                            ? 'error'
-                            : 'neutral'
-                      }
-                    >
-                      {sub.syncStatus}
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
+          </div>
+          <div className="space-y-3 text-sm border border-gray-300 p-4 rounded">
+            <p><strong>Customer:</strong> {printFoodOrder.customerName} ({printFoodOrder.phone || 'N/A'})</p>
+            <p><strong>Items:</strong> {printFoodOrder.itemsSummary || '—'}</p>
+            <p className="text-lg font-bold pt-2 border-t border-gray-200">
+              Total Amount: ₹{printFoodOrder.totalAmount}
+            </p>
+          </div>
         </div>
       )}
     </div>

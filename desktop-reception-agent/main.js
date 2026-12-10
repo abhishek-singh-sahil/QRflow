@@ -28,13 +28,15 @@ function loadConfig() {
     backendUrl: (process.env.BACKEND_URL || 'https://qrflow-cfme.onrender.com').replace(/\/$/, ''),
     businessId: (process.env.BUSINESS_ID || '').trim(),
     receptionKey: (process.env.RECEPTION_DESKTOP_KEY || '').trim(),
-    printerMode: 'lan',
+    printerMode: 'simulator',
     printerIp: '192.168.1.100',
     printerPort: 9100,
     printerShare: 'POS-80',
     printerType: 'epson',
-    voiceLang: 'hi-IN',
-    voiceTemplate: '{name} ji, Motel Divine International Hotel mein aapka swagat hai',
+    voiceTemplate: 'Welcome to Motel Divine, {name}',
+    roomVoiceTemplate: 'Attention reception. Room {room}, {category}. {message}',
+    welcomeSpeakerId: 'default',
+    roomSpeakerId: 'default',
     autoStart: false,
   };
   try {
@@ -139,24 +141,55 @@ function speakWelcome(name) {
     (currentConfig.voiceTemplate && String(currentConfig.voiceTemplate).trim()) ||
     'Welcome to Motel Divine, {name}';
   const spokenText = tpl.replace(/\{name\}/gi, guestName);
-  const lang = currentConfig.voiceLang || 'hi-IN';
   logJob('VOICE', spokenText, 'ok');
+  sendToUi('agent:speak-job', { channel: 'welcome', text: spokenText });
+}
 
-  if (lang === 'hi-IN') {
-    // Web Speech API supports hi-IN voices directly in Chromium/Electron
-    sendToUi('agent:speak-fallback', { text: spokenText, lang: 'hi-IN' });
-    return;
-  }
+function speakRoomQuery(payload) {
+  const room = payload?.roomNumber || 'Room';
+  const category = payload?.category || 'Request';
+  const message = payload?.message || '';
+  const tpl =
+    (currentConfig.roomVoiceTemplate && String(currentConfig.roomVoiceTemplate).trim()) ||
+    'Attention reception. {room}, {category}. {message}';
+  const spokenText = tpl
+    .replace(/\{room\}/gi, room)
+    .replace(/\{category\}/gi, category)
+    .replace(/\{message\}/gi, message);
+  logJob('ROOM', spokenText, 'ok');
+  sendToUi('agent:speak-job', { channel: 'room', text: spokenText });
+}
 
-  if (sayLib && typeof sayLib.speak === 'function') {
-    sayLib.speak(spokenText, undefined, 1.0, (err) => {
-      if (err) {
-        sendToUi('agent:speak-fallback', { text: spokenText, lang: 'en-IN' });
-      }
-    });
-  } else {
-    sendToUi('agent:speak-fallback', { text: spokenText, lang: 'en-IN' });
-  }
+function synthesizeSpeechWav(text) {
+  return new Promise((resolve) => {
+    const tmpFile = path.join(os.tmpdir(), `hotmag-tts-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+    const safeText = String(text || '').replace(/'/g, "''");
+    const psScript = [
+      'Add-Type -AssemblyName System.Speech;',
+      '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+      `$s.SetOutputToWaveFile('${tmpFile.replace(/'/g, "''")}');`,
+      `$s.Speak('${safeText}');`,
+      '$s.Dispose();',
+    ].join(' ');
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', psScript],
+      { timeout: 10000 },
+      (err) => {
+        if (err) {
+          resolve(null);
+          return;
+        }
+        try {
+          const buf = fs.readFileSync(tmpFile);
+          fs.unlinkSync(tmpFile);
+          resolve(`data:audio/wav;base64,${buf.toString('base64')}`);
+        } catch {
+          resolve(null);
+        }
+      },
+    );
+  });
 }
 
 async function renderSimulatedPdfSlip(slip) {
@@ -262,15 +295,6 @@ async function printCouponSlip(slip) {
     printer.setTextNormal();
     printer.newLine();
 
-    if (slip.landingPageUrl) {
-      await printer.printQR(slip.landingPageUrl, {
-        cellSize: 6,
-        correction: 'M',
-        model: 2,
-      });
-      printer.println('Scan QR to start your journey');
-    }
-
     printer.drawLine();
     if (slip.termsAndConditions) {
       printer.println(slip.termsAndConditions);
@@ -347,7 +371,8 @@ function connectSocket() {
       connected: true,
       label: `Connected (${currentConfig.backendUrl})`,
     });
-    logJob('SOCKET', 'Connected to QRFlow backend', 'ok');
+    logJob('SOCKET', 'Connected to HotMag backend', 'ok');
+    sendToUi('agent:data-refresh', {});
   });
 
   socket.on('disconnect', (reason) => {
@@ -368,7 +393,19 @@ function connectSocket() {
   socket.on('guest:welcome-voice', (payload) => {
     if (isDuplicateEvent('voice', payload?.id)) return;
     speakWelcome(payload?.name);
+    sendToUi('agent:data-refresh', {});
   });
+
+  socket.on('log:created', () => sendToUi('agent:data-refresh', {}));
+  socket.on('log:updated', () => sendToUi('agent:data-refresh', {}));
+
+  socket.on('room:query-voice', (payload) => {
+    if (isDuplicateEvent('room-voice', payload?.id)) return;
+    speakRoomQuery(payload);
+    sendToUi('agent:data-refresh', {});
+  });
+  socket.on('room:query-created', () => sendToUi('agent:data-refresh', {}));
+  socket.on('room:query-updated', () => sendToUi('agent:data-refresh', {}));
 
   socket.on('guest:print-slip', (payload) => {
     if (isDuplicateEvent('print', payload?.logId)) return;
@@ -490,9 +527,10 @@ async function autoDetectPrinters() {
 function createWindow() {
   currentConfig = loadConfig();
   mainWindow = new BrowserWindow({
-    width: 920,
-    height: 760,
-    title: 'Motel Divine — Reception Companion',
+    width: 1020,
+    height: 780,
+    backgroundColor: '#0b0f17',
+    title: 'HotMag Reception',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -519,8 +557,12 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
     printerIp: String(next.printerIp || '').trim(),
     printerPort: Number(next.printerPort) || 9100,
     printerShare: String(next.printerShare || '').trim(),
-    voiceLang: next.voiceLang === 'en-US' ? 'en-US' : 'hi-IN',
-    voiceTemplate: String(next.voiceTemplate || '').trim() || '{name} ji, Motel Divine International Hotel mein aapka swagat hai',
+    voiceTemplate: String(next.voiceTemplate || '').trim() || 'Welcome to Motel Divine, {name}',
+    roomVoiceTemplate:
+      String(next.roomVoiceTemplate || '').trim() ||
+      'Attention reception. {room}, {category}. {message}',
+    welcomeSpeakerId: String(next.welcomeSpeakerId || 'default'),
+    roomSpeakerId: String(next.roomSpeakerId || 'default'),
     autoStart: Boolean(next.autoStart),
   };
   saveConfigToDisk(currentConfig);
@@ -531,6 +573,60 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
   connectSocket();
   await checkPrinterHealth();
   return currentConfig;
+});
+
+ipcMain.handle('agent:synthesize-speech', async (_e, text) => {
+  return synthesizeSpeechWav(text);
+});
+
+ipcMain.handle('agent:test-room-voice', () => {
+  speakRoomQuery({
+    roomNumber: 'Room 203',
+    category: 'Room Service',
+    message: 'Please send two bottles of water.',
+  });
+  return { ok: true };
+});
+
+async function fetchBackendJson(urlPath, options = {}) {
+  if (!currentConfig.backendUrl || !currentConfig.businessId) {
+    throw new Error('Configure Backend URL & Business ID first');
+  }
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (currentConfig.receptionKey) {
+    headers['x-reception-key'] = currentConfig.receptionKey;
+  }
+  const sep = urlPath.includes('?') ? '&' : '?';
+  const fullUrl = `${currentConfig.backendUrl}${urlPath}${sep}businessId=${encodeURIComponent(currentConfig.businessId)}`;
+  const res = await fetch(fullUrl, { ...options, headers });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`HTTP ${res.status}: ${txt.slice(0, 120)}`);
+  }
+  return res.json();
+}
+
+ipcMain.handle('agent:fetch-dashboard', async () => {
+  const [waRes, roomRes] = await Promise.all([
+    fetchBackendJson('/api/logs?limit=50'),
+    fetchBackendJson('/api/room-queries'),
+  ]);
+  return {
+    whatsappLogs: waRes.logs || [],
+    roomQueries: roomRes.items || [],
+  };
+});
+
+ipcMain.handle('agent:reprint-log', async (_e, logId) => {
+  await fetchBackendJson(`/api/logs/${encodeURIComponent(logId)}/reprint`, { method: 'POST' });
+  return { ok: true };
+});
+
+ipcMain.handle('agent:replay-room-query', async (_e, queryId) => {
+  await fetchBackendJson(`/api/room-queries/${encodeURIComponent(queryId)}/replay-voice`, {
+    method: 'POST',
+  });
+  return { ok: true };
 });
 
 ipcMain.handle('agent:auto-detect-printers', async () => {

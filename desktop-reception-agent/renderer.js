@@ -1,177 +1,323 @@
-const serverStatusEl = document.getElementById('serverStatus');
-const printerStatusEl = document.getElementById('printerStatus');
-const logBoxEl = document.getElementById('logBox');
+const el = (id) => document.getElementById(id);
 
-const backendUrlEl = document.getElementById('backendUrl');
-const businessIdEl = document.getElementById('businessId');
-const receptionKeyEl = document.getElementById('receptionKey');
-const printerModeEl = document.getElementById('printerMode');
-const printerIpEl = document.getElementById('printerIp');
-const printerPortEl = document.getElementById('printerPort');
-const printerShareEl = document.getElementById('printerShare');
-const voiceLangEl = document.getElementById('voiceLang');
-const voiceTemplateEl = document.getElementById('voiceTemplate');
-const autoStartEl = document.getElementById('autoStart');
-const detectedBoxEl = document.getElementById('detectedBox');
-const detectedListEl = document.getElementById('detectedList');
-const infoModalEl = document.getElementById('infoModal');
+let currentConfig = {};
+let roomQueriesCache = [];
 
-function syncPrinterModeFields() {
-  const mode = printerModeEl.value;
-  document.querySelectorAll('.lan-only').forEach((el) => {
-    el.style.display = mode === 'lan' ? 'block' : 'none';
-  });
-  document.querySelectorAll('.usb-only').forEach((el) => {
-    el.style.display = mode === 'usb' ? 'block' : 'none';
-  });
+// 5-Second Sequential Announcement Queue
+const speechQueue = [];
+let isSpeaking = false;
+
+function updateQueueBadge() {
+  const pill = el('queuePill');
+  const count = el('queueCount');
+  if (speechQueue.length > 0 || isSpeaking) {
+    pill.classList.remove('hidden');
+    count.textContent = String(speechQueue.length + (isSpeaking ? 1 : 0));
+  } else {
+    pill.classList.add('hidden');
+  }
 }
 
-function appendLog(entry) {
-  const row = document.createElement('div');
-  row.className = 'log-row';
-  row.textContent = `[${entry.time}] [${entry.type}] ${entry.message}`;
-  if (entry.status === 'error') row.style.color = '#B94A48';
-  logBoxEl.prepend(row);
+function enqueueSpeech(job) {
+  speechQueue.push(job);
+  updateQueueBadge();
+  if (!isSpeaking) {
+    void processSpeechQueue();
+  }
 }
+
+async function playSpeechJob(job) {
+  const speakerId =
+    job.channel === 'room'
+      ? currentConfig.roomSpeakerId || 'default'
+      : currentConfig.welcomeSpeakerId || 'default';
+
+  const wavDataUrl = await window.receptionAgent.synthesizeSpeech(job.text);
+  if (wavDataUrl) {
+    await new Promise((resolve) => {
+      const audio = new Audio(wavDataUrl);
+      const finish = () => resolve();
+      audio.onended = finish;
+      audio.onerror = finish;
+      (async () => {
+        try {
+          if (speakerId && speakerId !== 'default' && typeof audio.setSinkId === 'function') {
+            await audio.setSinkId(speakerId);
+          }
+          await audio.play();
+        } catch {
+          finish();
+        }
+      })();
+    });
+    return;
+  }
+
+  // Fallback to browser SpeechSynthesis
+  if ('speechSynthesis' in window) {
+    await new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance(job.text);
+      u.lang = 'en-IN';
+      u.onend = () => resolve();
+      u.onerror = () => resolve();
+      window.speechSynthesis.speak(u);
+    });
+  }
+}
+
+async function processSpeechQueue() {
+  isSpeaking = true;
+  updateQueueBadge();
+  while (speechQueue.length > 0) {
+    const job = speechQueue.shift();
+    updateQueueBadge();
+    await playSpeechJob(job);
+    if (speechQueue.length > 0) {
+      // 5-second gap between queued announcements
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+  isSpeaking = false;
+  updateQueueBadge();
+}
+
+function togglePrinterModeUI() {
+  const mode = el('printerMode').value;
+  el('lanFields').classList.toggle('hidden', mode !== 'lan');
+  el('usbFields').classList.toggle('hidden', mode !== 'usb');
+}
+
+async function populateSpeakers() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter((d) => d.kind === 'audiooutput');
+    for (const selId of ['welcomeSpeakerId', 'roomSpeakerId']) {
+      const sel = el(selId);
+      const prev = sel.value || currentConfig[selId] || 'default';
+      sel.innerHTML = '<option value="default">System Default Speaker</option>';
+      outputs.forEach((d, idx) => {
+        if (!d.deviceId || d.deviceId === 'default') return;
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Speaker ${idx + 1}`;
+        sel.appendChild(opt);
+      });
+      sel.value = prev;
+    }
+  } catch {
+    // ignore permission errors
+  }
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function refreshDashboard() {
+  try {
+    const data = await window.receptionAgent.fetchDashboard();
+    const waRows = data.whatsappLogs || [];
+    const roomRows = data.roomQueries || [];
+    roomQueriesCache = roomRows;
+
+    const waTbody = el('waTbody');
+    if (waRows.length === 0) {
+      waTbody.innerHTML =
+        '<tr><td colspan="4" style="color:#6b7280;text-align:center;padding:20px;">No WhatsApp check-ins yet.</td></tr>';
+    } else {
+      waTbody.innerHTML = waRows
+        .map((r) => {
+          const dt = new Date(r.checkInTime);
+          return `<tr>
+            <td><strong>${escapeHtml(r.name)}</strong></td>
+            <td class="mono">${escapeHtml(r.phone)}</td>
+            <td style="color:#9ca3af;font-size:12px;">${escapeHtml(dt.toLocaleDateString())} · ${escapeHtml(dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td>
+            <td style="text-align:right;"><button class="btn" data-reprint="${escapeHtml(r.id)}">Reprint</button></td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    const roomTbody = el('roomTbody');
+    if (roomRows.length === 0) {
+      roomTbody.innerHTML =
+        '<tr><td colspan="5" style="color:#6b7280;text-align:center;padding:20px;">No room queries yet.</td></tr>';
+    } else {
+      roomTbody.innerHTML = roomRows
+        .map((q) => {
+          const dt = new Date(q.createdAt);
+          return `<tr>
+            <td><span class="badge-room">${escapeHtml(q.roomNumber)}</span></td>
+            <td style="font-size:12px;color:#cbd5e1;">${escapeHtml(q.category)}</td>
+            <td>${escapeHtml(q.message)}</td>
+            <td style="color:#9ca3af;font-size:12px;">${escapeHtml(dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td>
+            <td style="text-align:right;"><button class="btn" data-replay-room="${escapeHtml(q.id)}">Announce</button></td>
+          </tr>`;
+        })
+        .join('');
+    }
+  } catch (err) {
+    el('waTbody').innerHTML = `<tr><td colspan="4" style="color:#f87171;text-align:center;padding:18px;">${escapeHtml(err?.message || 'Configure Business ID in Setup')}</td></tr>`;
+  }
+}
+
+// Tab switching
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    ['whatsapp', 'room', 'activity', 'setup'].forEach((t) => {
+      el(`tab-${t}`).classList.toggle('hidden', t !== tab);
+    });
+  });
+});
+
+// Delegated clicks for Reprint and Announce
+el('waTbody').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-reprint]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-reprint');
+  btn.disabled = true;
+  try {
+    await window.receptionAgent.reprintLog(id);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+el('roomTbody').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-replay-room]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-replay-room');
+  btn.disabled = true;
+  try {
+    await window.receptionAgent.replayRoomQuery(id);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+el('btnRepeatLastRoom').addEventListener('click', async () => {
+  const latest = roomQueriesCache[0];
+  if (!latest) return;
+  await window.receptionAgent.replayRoomQuery(latest.id);
+});
+
+el('btnRefreshWa').addEventListener('click', () => void refreshDashboard());
+el('btnRefreshRoom').addEventListener('click', () => void refreshDashboard());
+el('btnRefreshSpeakers').addEventListener('click', () => void populateSpeakers());
+el('printerMode').addEventListener('change', togglePrinterModeUI);
+
+el('btnSave').addEventListener('click', async () => {
+  currentConfig = await window.receptionAgent.saveConfig({
+    backendUrl: el('backendUrl').value,
+    businessId: el('businessId').value,
+    receptionKey: el('receptionKey').value,
+    printerMode: el('printerMode').value,
+    printerIp: el('printerIp').value,
+    printerPort: Number(el('printerPort').value) || 9100,
+    printerShare: el('printerShare').value,
+    welcomeSpeakerId: el('welcomeSpeakerId').value,
+    roomSpeakerId: el('roomSpeakerId').value,
+    voiceTemplate: el('voiceTemplate').value,
+    roomVoiceTemplate: el('roomVoiceTemplate').value,
+    autoStart: el('autoStart').checked,
+  });
+  void refreshDashboard();
+});
+
+el('btnAutoDetect').addEventListener('click', async () => {
+  const box = el('detectedBox');
+  box.classList.remove('hidden');
+  box.textContent = 'Scanning LAN & Windows printers...';
+  const res = await window.receptionAgent.autoDetectPrinters();
+  box.innerHTML = '';
+  if (!res.lanPrinters.length && !res.usbPrinters.length) {
+    box.textContent = 'No printers found. Use Virtual PDF Preview to test without hardware.';
+    return;
+  }
+  res.lanPrinters.forEach((p) => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.style.marginRight = '6px';
+    b.textContent = `Use LAN ${p.ip}:${p.port}`;
+    b.onclick = () => {
+      el('printerMode').value = 'lan';
+      el('printerIp').value = p.ip;
+      el('printerPort').value = p.port;
+      togglePrinterModeUI();
+    };
+    box.appendChild(b);
+  });
+  res.usbPrinters.forEach((name) => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    b.style.marginRight = '6px';
+    b.textContent = `Use USB: ${name}`;
+    b.onclick = () => {
+      el('printerMode').value = 'usb';
+      el('printerShare').value = name;
+      togglePrinterModeUI();
+    };
+    box.appendChild(b);
+  });
+});
+
+el('btnTestVoice').addEventListener('click', () => void window.receptionAgent.testVoice());
+el('btnTestRoomVoice').addEventListener('click', () => void window.receptionAgent.testRoomVoice());
+el('btnTestPrint').addEventListener('click', () => void window.receptionAgent.testPrint());
+el('btnInfo').addEventListener('click', () => el('infoModal').classList.remove('hidden'));
+el('btnCloseInfo').addEventListener('click', () => el('infoModal').classList.add('hidden'));
+
+window.receptionAgent.onServerStatus((s) => {
+  el('serverDot').classList.toggle('ok', Boolean(s.connected));
+  el('serverLabel').textContent = s.connected ? 'Server Online' : 'Connecting...';
+});
+
+window.receptionAgent.onPrinterStatus((p) => {
+  el('printerDot').classList.toggle('ok', Boolean(p.ready));
+  el('printerLabel').textContent = p.ready ? 'Printer Ready' : 'Printer Offline';
+});
+
+window.receptionAgent.onLog((entry) => {
+  const div = document.createElement('div');
+  div.className = `log-row ${entry.status === 'error' ? 'log-err' : 'log-ok'}`;
+  div.textContent = `[${entry.time}] [${entry.type}] ${entry.message}`;
+  const box = el('logBox');
+  box.prepend(div);
+  while (box.children.length > 60) box.removeChild(box.lastChild);
+});
+
+window.receptionAgent.onSpeakJob((job) => {
+  if (job?.text) enqueueSpeech(job);
+});
+
+window.receptionAgent.onDataRefresh(() => {
+  void refreshDashboard();
+});
 
 async function init() {
-  const cfg = await window.receptionAgent.getConfig();
-  if (cfg) {
-    backendUrlEl.value = cfg.backendUrl || '';
-    businessIdEl.value = cfg.businessId || '';
-    receptionKeyEl.value = cfg.receptionKey || '';
-    printerModeEl.value = cfg.printerMode || 'lan';
-    printerIpEl.value = cfg.printerIp || '192.168.1.100';
-    printerPortEl.value = String(cfg.printerPort || 9100);
-    printerShareEl.value = cfg.printerShare || 'POS-80';
-    voiceLangEl.value = cfg.voiceLang || 'hi-IN';
-    voiceTemplateEl.value =
-      cfg.voiceTemplate || '{name} ji, Motel Divine International Hotel mein aapka swagat hai';
-    autoStartEl.checked = Boolean(cfg.autoStart);
-    syncPrinterModeFields();
-  }
+  currentConfig = await window.receptionAgent.getConfig();
+  el('backendUrl').value = currentConfig.backendUrl || '';
+  el('businessId').value = currentConfig.businessId || '';
+  el('receptionKey').value = currentConfig.receptionKey || '';
+  el('printerMode').value = currentConfig.printerMode || 'simulator';
+  el('printerIp').value = currentConfig.printerIp || '192.168.1.100';
+  el('printerPort').value = currentConfig.printerPort || 9100;
+  el('printerShare').value = currentConfig.printerShare || 'POS-80';
+  el('voiceTemplate').value = currentConfig.voiceTemplate || 'Welcome to Motel Divine, {name}';
+  el('roomVoiceTemplate').value =
+    currentConfig.roomVoiceTemplate || 'Attention reception. {room}, {category}. {message}';
+  el('autoStart').checked = Boolean(currentConfig.autoStart);
+  togglePrinterModeUI();
+  await populateSpeakers();
+  if (currentConfig.welcomeSpeakerId) el('welcomeSpeakerId').value = currentConfig.welcomeSpeakerId;
+  if (currentConfig.roomSpeakerId) el('roomSpeakerId').value = currentConfig.roomSpeakerId;
+  await refreshDashboard();
 }
-
-printerModeEl.addEventListener('change', syncPrinterModeFields);
-
-document.getElementById('btnSaveConfig').addEventListener('click', async () => {
-  const btn = document.getElementById('btnSaveConfig');
-  btn.disabled = true;
-  btn.textContent = 'Saving...';
-  try {
-    await window.receptionAgent.saveConfig({
-      backendUrl: backendUrlEl.value,
-      businessId: businessIdEl.value,
-      receptionKey: receptionKeyEl.value,
-      printerMode: printerModeEl.value,
-      printerIp: printerIpEl.value,
-      printerPort: Number(printerPortEl.value) || 9100,
-      printerShare: printerShareEl.value,
-      voiceLang: voiceLangEl.value,
-      voiceTemplate: voiceTemplateEl.value,
-      autoStart: autoStartEl.checked,
-    });
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Save & Connect';
-  }
-});
-
-document.getElementById('btnAutoDetect').addEventListener('click', async () => {
-  const btn = document.getElementById('btnAutoDetect');
-  btn.disabled = true;
-  btn.textContent = 'Scanning Network...';
-  detectedBoxEl.style.display = 'none';
-  detectedListEl.innerHTML = '';
-
-  try {
-    const res = await window.receptionAgent.autoDetectPrinters();
-    detectedBoxEl.style.display = 'block';
-
-    if (res.lanPrinters.length === 0 && res.usbPrinters.length === 0) {
-      detectedListEl.innerHTML = `<span style="font-size:12px;color:#958273">No LAN (port 9100) or Windows printers found. PC IP(s): ${(res.localIps || []).join(', ') || 'none'}. Click Setup &amp; Printer Guide for help.</span>`;
-      return;
-    }
-
-    for (const lp of res.lanPrinters) {
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'pill';
-      pill.textContent = `LAN: ${lp.ip}:${lp.port}`;
-      pill.addEventListener('click', () => {
-        printerModeEl.value = 'lan';
-        printerIpEl.value = lp.ip;
-        printerPortEl.value = String(lp.port);
-        syncPrinterModeFields();
-      });
-      detectedListEl.appendChild(pill);
-    }
-
-    for (const up of res.usbPrinters) {
-      const target = up.shareName || up.name;
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = 'pill';
-      pill.textContent = `Windows: ${up.name}${up.shareName ? ` (Share: ${up.shareName})` : ''}`;
-      pill.addEventListener('click', () => {
-        printerModeEl.value = 'usb';
-        printerShareEl.value = target;
-        syncPrinterModeFields();
-      });
-      detectedListEl.appendChild(pill);
-    }
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Auto-Detect Printers (LAN & USB)';
-  }
-});
-
-document.getElementById('btnInfo').addEventListener('click', () => {
-  infoModalEl.classList.add('open');
-});
-document.getElementById('btnCloseInfo').addEventListener('click', () => {
-  infoModalEl.classList.remove('open');
-});
-infoModalEl.addEventListener('click', (e) => {
-  if (e.target === infoModalEl) infoModalEl.classList.remove('open');
-});
-
-window.receptionAgent.onServerStatus((data) => {
-  serverStatusEl.textContent = data.label;
-  serverStatusEl.className = `status ${data.connected ? 'ok' : 'err'}`;
-});
-
-window.receptionAgent.onPrinterStatus((data) => {
-  printerStatusEl.textContent = data.label;
-  printerStatusEl.className = `status ${data.ready ? 'ok' : 'err'}`;
-});
-
-window.receptionAgent.onLog(appendLog);
-
-window.receptionAgent.onSpeakFallback((payload) => {
-  if ('speechSynthesis' in window) {
-    const text = typeof payload === 'string' ? payload : payload?.text || '';
-    const lang = typeof payload === 'string' ? 'hi-IN' : payload?.lang || 'hi-IN';
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang;
-    utter.rate = 0.94;
-    const voices = window.speechSynthesis.getVoices();
-    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
-    if (matched) utter.voice = matched;
-    window.speechSynthesis.speak(utter);
-  }
-});
-
-document.getElementById('btnVoice').addEventListener('click', () => {
-  void window.receptionAgent.testVoice();
-});
-
-document.getElementById('btnPrint').addEventListener('click', () => {
-  void window.receptionAgent.testPrint();
-});
-
-document.getElementById('btnCheckPrinter').addEventListener('click', () => {
-  void window.receptionAgent.checkPrinter();
-});
 
 void init();

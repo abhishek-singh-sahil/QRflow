@@ -13,13 +13,10 @@ import { generalApiLimiter } from './middleware/rateLimit.js';
 import { csrfOriginGuard } from './middleware/csrf.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
-import formRoutes from './routes/formRoutes.js';
 import locationRoutes from './routes/locationRoutes.js';
-import submissionRoutes from './routes/submissionRoutes.js';
 import publicRoutes from './routes/publicRoutes.js';
 import googleRoutes from './routes/googleRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
-import paymentRoutes from './routes/paymentRoutes.js';
 import whatsappRoutes from './routes/whatsappRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import accessRoutes from './routes/accessRoutes.js';
@@ -27,6 +24,8 @@ import adminRoutes from './routes/adminRoutes.js';
 import offerRoutes from './routes/offerRoutes.js';
 import logRoutes from './routes/logRoutes.js';
 import externalLogRoutes from './routes/externalLogRoutes.js';
+import roomQueryRoutes from './routes/roomQueryRoutes.js';
+import foodOrderRoutes from './routes/foodOrderRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -148,13 +147,10 @@ export function createApp() {
   app.use(csrfOriginGuard);
 
   app.use('/api/auth', authRoutes);
-  app.use('/api/forms', formRoutes);
   app.use('/api/locations', locationRoutes);
-  app.use('/api/submissions', submissionRoutes);
   app.use('/api/public', publicRoutes);
   app.use('/api/integrations', googleRoutes);
   app.use('/api/dashboard', dashboardRoutes);
-  app.use('/api/payments', paymentRoutes);
   app.use('/api/whatsapp', whatsappRoutes);
   app.use('/api/webhooks', webhookRoutes);
   app.use('/api/access', accessRoutes);
@@ -162,6 +158,8 @@ export function createApp() {
   app.use('/api/offers', offerRoutes);
   app.use('/api/logs', logRoutes);
   app.use('/api/external-logs', externalLogRoutes);
+  app.use('/api/room-queries', roomQueryRoutes);
+  app.use('/api/food-orders', foodOrderRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

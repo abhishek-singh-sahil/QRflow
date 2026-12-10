@@ -1,183 +1,459 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>Motel Divine — Reception Companion</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { font-family: 'Segoe UI', sans-serif; background: #F7F3EC; color: #302720; margin: 0; padding: 20px; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #D4C0A5; padding-bottom: 12px; margin-bottom: 16px; gap: 12px; }
-    h1 { margin: 0; font-size: 21px; color: #34251E; }
-    .sub { font-size: 12px; color: #958273; margin-top: 2px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-    .card { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #958273; font-weight: 600; }
-    .status { margin-top: 5px; font-weight: 600; font-size: 13px; word-break: break-word; }
-    .ok { color: #47785B; }
-    .err { color: #B94A48; }
-    .field { margin-bottom: 10px; }
-    .field label { display: block; font-size: 12px; font-weight: 600; color: #34251E; margin-bottom: 4px; }
-    .field input, .field select { width: 100%; border: 1px solid #D4C0A5; border-radius: 5px; padding: 8px 10px; font-size: 13px; background: #fff; color: #302720; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button { background: #49352A; color: #fff; border: none; border-radius: 6px; padding: 9px 14px; font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-    button:hover { background: #34251E; }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    button.sec { background: #E8DCC8; color: #34251E; }
-    button.sec:hover { background: #D4C0A5; }
-    button.info-btn { background: #fff; color: #34251E; border: 1px solid #D4C0A5; }
-    .pill { display: inline-block; padding: 5px 10px; border-radius: 999px; border: 1px solid #47785B; background: #47785B15; color: #34251E; font-size: 12px; cursor: pointer; margin: 4px 6px 0 0; }
-    .pill:hover { background: #47785B30; }
-    .logs { background: #fff; border: 1px solid #D4C0A5; border-radius: 8px; padding: 12px; height: 175px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; }
-    .log-row { padding: 3px 0; border-bottom: 1px solid #F7F3EC; }
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(30,20,15,0.55); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
-    .modal-backdrop.open { display: flex; }
-    .modal { background: #fff; border: 1px solid #D4C0A5; border-radius: 10px; max-width: 660px; width: 100%; max-height: 85vh; overflow-y: auto; padding: 20px 24px; line-height: 1.5; font-size: 13px; }
-    .modal h2 { margin-top: 0; color: #34251E; font-size: 18px; border-bottom: 1px solid #E8DCC8; padding-bottom: 8px; }
-    .modal h3 { margin: 14px 0 6px; color: #49352A; font-size: 14px; }
-    .modal code { background: #F7F3EC; padding: 2px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <h1>Motel Divine — Reception Companion</h1>
-      <div class="sub">Hands-free Voice Welcome &amp; Silent 80mm ESC/POS Printing</div>
-    </div>
-    <button id="btnInfo" class="info-btn" type="button">&#9432; Setup &amp; Printer Guide</button>
-  </div>
-
-  <div class="grid-2">
-    <div class="card" style="margin-bottom:0">
-      <div class="label">Backend Socket.io</div>
-      <div id="serverStatus" class="status">Checking configuration...</div>
-    </div>
-    <div class="card" style="margin-bottom:0">
-      <div class="label">80mm Thermal Printer</div>
-      <div id="printerStatus" class="status">Checking...</div>
-    </div>
-  </div>
-
-  <div class="card" style="margin-top:14px">
-    <div class="row" style="justify-content:space-between; margin-bottom:10px">
-      <div class="label">1. Backend Credentials &amp; Startup</div>
-      <label class="row" style="font-size:12px; cursor:pointer">
-        <input type="checkbox" id="autoStart" />
-        Start automatically with Windows
-      </label>
-    </div>
-    <div class="grid-3">
-      <div class="field">
-        <label for="backendUrl">Backend URL</label>
-        <input id="backendUrl" type="text" placeholder="https://qrflow-cfme.onrender.com" />
+  <head>
+    <meta charset="UTF-8" />
+    <title>HotMag Reception</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        background: #0b0f17;
+        color: #e5e7eb;
+        overflow-x: hidden;
+      }
+      @keyframes pulseGlow {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.55; transform: scale(0.92); }
+      }
+      @keyframes fadeSlide {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-in {
+        animation: fadeSlide 0.2s ease-out;
+      }
+      .shell {
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 18px 20px 28px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        background: #121826;
+        border: 1px solid #1f2937;
+        border-radius: 14px;
+        margin-bottom: 14px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand-badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #fff;
+        font-weight: 800;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+      }
+      .brand h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: #f9fafb;
+      }
+      .status-strip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: #0f172a;
+        border: 1px solid #263144;
+        color: #cbd5e1;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #ef4444;
+      }
+      .dot.ok {
+        background: #10b981;
+        animation: pulseGlow 2.2s infinite;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tab-btn {
+        background: #121826;
+        color: #9ca3af;
+        border: 1px solid #1f2937;
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .tab-btn:hover {
+        border-color: #374151;
+        color: #f3f4f6;
+      }
+      .tab-btn.active {
+        background: #1e293b;
+        color: #ffffff;
+        border-color: #10b981;
+        box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        background: #161e2e;
+        color: #e5e7eb;
+        border: 1px solid #2b364a;
+        border-radius: 9px;
+        padding: 7px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .btn:hover {
+        background: #1f293d;
+        border-color: #4b5563;
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: #059669;
+        border-color: #10b981;
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: #047857;
+      }
+      .btn-accent {
+        background: #1d4ed8;
+        border-color: #3b82f6;
+        color: #fff;
+      }
+      .btn-accent:hover {
+        background: #1e40af;
+      }
+      .card {
+        background: #121826;
+        border: 1px solid #1f2937;
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .card-title {
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #9ca3af;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th {
+        text-align: left;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #6b7280;
+        padding: 9px 10px;
+        border-bottom: 1px solid #1f2937;
+      }
+      td {
+        padding: 10px;
+        border-bottom: 1px solid #182030;
+        color: #e5e7eb;
+      }
+      tr:hover td {
+        background: rgba(255, 255, 255, 0.02);
+      }
+      .mono {
+        font-family: Consolas, monospace;
+        font-size: 12px;
+        color: #93c5fd;
+      }
+      .badge-room {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        color: #9ca3af;
+        margin-bottom: 4px;
+      }
+      input, select {
+        width: 100%;
+        background: #0b0f17;
+        color: #f3f4f6;
+        border: 1px solid #263144;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12px;
+        outline: none;
+      }
+      input:focus, select:focus {
+        border-color: #10b981;
+      }
+      .logs-box {
+        max-height: 320px;
+        overflow-y: auto;
+        font-family: Consolas, monospace;
+        font-size: 11px;
+        background: #090d14;
+        border: 1px solid #1f2937;
+        border-radius: 10px;
+        padding: 10px;
+      }
+      .log-row {
+        padding: 4px 0;
+        border-bottom: 1px solid #141b28;
+      }
+      .log-ok { color: #34d399; }
+      .log-err { color: #f87171; }
+      .hidden { display: none !important; }
+      .modal-bg {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 50;
+      }
+      .modal-card {
+        background: #121826;
+        border: 1px solid #2b364a;
+        border-radius: 14px;
+        max-width: 540px;
+        width: 92%;
+        padding: 18px 20px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #d1d5db;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <!-- Top Bar -->
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-badge">H</div>
+          <h1>HotMag Reception</h1>
+        </div>
+        <div class="status-strip">
+          <span class="pill"><span id="serverDot" class="dot"></span><span id="serverLabel">Connecting...</span></span>
+          <span class="pill"><span id="printerDot" class="dot"></span><span id="printerLabel">Printer</span></span>
+          <span id="queuePill" class="pill hidden">Queue: <strong id="queueCount">0</strong></span>
+        </div>
       </div>
-      <div class="field">
-        <label for="businessId">Business ID (from QRFlow)</label>
-        <input id="businessId" type="text" placeholder="Paste Business ID" />
+
+      <!-- Navigation & Quick Controls -->
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="whatsapp">WhatsApp Logs</button>
+          <button class="tab-btn" data-tab="room">Room Query</button>
+          <button class="tab-btn" data-tab="activity">Activity</button>
+          <button class="tab-btn" data-tab="setup">Setup</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btnTestVoice">Test Greet</button>
+          <button class="btn" id="btnTestRoomVoice">Test Room Voice</button>
+          <button class="btn" id="btnTestPrint">Test Print</button>
+          <button class="btn" id="btnInfo" title="Setup Guide">ⓘ</button>
+        </div>
       </div>
-      <div class="field">
-        <label for="receptionKey">Reception Key (Optional)</label>
-        <input id="receptionKey" type="password" placeholder="Optional secret" />
+
+      <!-- TAB 1: WHATSAPP LOGS -->
+      <div id="tab-whatsapp" class="card animate-in">
+        <div class="card-head">
+          <span class="card-title">WhatsApp Check-In Logs</span>
+          <button class="btn" id="btnRefreshWa">Refresh</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Guest Name</th>
+              <th>Phone</th>
+              <th>Date &amp; Time</th>
+              <th style="text-align:right">Print</th>
+            </tr>
+          </thead>
+          <tbody id="waTbody">
+            <tr><td colspan="4" style="color:#6b7280;text-align:center;padding:20px;">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- TAB 2: ROOM QUERY -->
+      <div id="tab-room" class="card animate-in hidden">
+        <div class="card-head">
+          <span class="card-title">Room Query Alerts</span>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-accent" id="btnRepeatLastRoom">Repeat Last</button>
+            <button class="btn" id="btnRefreshRoom">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Room</th>
+              <th>Category</th>
+              <th>Request</th>
+              <th>Time</th>
+              <th style="text-align:right">Voice</th>
+            </tr>
+          </thead>
+          <tbody id="roomTbody">
+            <tr><td colspan="5" style="color:#6b7280;text-align:center;padding:20px;">No room queries yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- TAB 3: LIVE ACTIVITY -->
+      <div id="tab-activity" class="card animate-in hidden">
+        <div class="card-head">
+          <span class="card-title">Live Event Log</span>
+        </div>
+        <div id="logBox" class="logs-box"></div>
+      </div>
+
+      <!-- TAB 4: SETUP -->
+      <div id="tab-setup" class="card animate-in hidden">
+        <div class="card-head">
+          <span class="card-title">Connection, Speakers &amp; Printer</span>
+          <button class="btn" id="btnAutoDetect">Auto-Detect Printers</button>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label>Backend URL</label>
+            <input id="backendUrl" placeholder="https://qrflow-cfme.onrender.com" />
+          </div>
+          <div>
+            <label>Business ID</label>
+            <input id="businessId" placeholder="Paste Business ID" />
+          </div>
+          <div>
+            <label>Desktop Key</label>
+            <input id="receptionKey" placeholder="Optional key" />
+          </div>
+          <div>
+            <label>Printer Mode</label>
+            <select id="printerMode">
+              <option value="simulator">Virtual PDF Preview (No Printer)</option>
+              <option value="lan">Network / LAN Printer</option>
+              <option value="usb">USB / Shared Windows Printer</option>
+            </select>
+          </div>
+          <div id="lanFields">
+            <label>Printer IP : Port</label>
+            <div style="display:flex;gap:6px;">
+              <input id="printerIp" placeholder="192.168.1.100" />
+              <input id="printerPort" type="number" value="9100" style="width:90px;" />
+            </div>
+          </div>
+          <div id="usbFields" class="hidden">
+            <label>Windows Printer Share Name</label>
+            <input id="printerShare" placeholder="POS-80" />
+          </div>
+          <div>
+            <label>Speaker 1 — Welcome Greets</label>
+            <select id="welcomeSpeakerId"><option value="default">System Default Speaker</option></select>
+          </div>
+          <div>
+            <label>Speaker 2 — Room Queries</label>
+            <select id="roomSpeakerId"><option value="default">System Default Speaker</option></select>
+          </div>
+          <div>
+            <label>Welcome Voice Template</label>
+            <input id="voiceTemplate" placeholder="Welcome to Motel Divine, {name}" />
+          </div>
+          <div>
+            <label>Room Query Voice Template</label>
+            <input id="roomVoiceTemplate" placeholder="Attention reception. {room}, {category}. {message}" />
+          </div>
+        </div>
+
+        <div id="detectedBox" class="hidden" style="margin-top:10px;padding:10px;border-radius:8px;background:#0b0f17;border:1px solid #263144;font-size:12px;"></div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+              <input type="checkbox" id="autoStart" style="width:auto;" /> Start on Windows login
+            </label>
+            <button class="btn" id="btnRefreshSpeakers">Refresh Speakers</button>
+          </div>
+          <button class="btn btn-primary" id="btnSave">Save &amp; Connect</button>
+        </div>
       </div>
     </div>
 
-    <div class="label" style="margin: 8px 0 8px">2. 80mm Thermal Printer Connection</div>
-    <div class="grid-3">
-      <div class="field">
-        <label for="printerMode">Connection Type</label>
-        <select id="printerMode">
-          <option value="lan">LAN / Ethernet (IP Address)</option>
-          <option value="usb">USB / Windows Shared Printer</option>
-          <option value="simulator">Virtual Test / PDF Preview (No Printer)</option>
-        </select>
-      </div>
-      <div class="field lan-only">
-        <label for="printerIp">Printer LAN IP</label>
-        <input id="printerIp" type="text" placeholder="192.168.1.100" />
-      </div>
-      <div class="field lan-only">
-        <label for="printerPort">LAN Port (Usually 9100)</label>
-        <input id="printerPort" type="number" value="9100" />
-      </div>
-      <div class="field usb-only" style="display:none; grid-column: span 2;">
-        <label for="printerShare">Windows Shared Printer Name</label>
-        <input id="printerShare" type="text" placeholder="POS-80 (or //localhost/POS-80)" />
+    <!-- Setup Guide Modal -->
+    <div id="infoModal" class="modal-bg hidden">
+      <div class="modal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:14px;color:#fff;">HotMag Reception — Quick Guide</strong>
+          <button class="btn" id="btnCloseInfo">Close</button>
+        </div>
+        <p><strong>1. Dual Speakers:</strong> Connect two speakers (e.g. PC speaker + Bluetooth speaker), click <em>Refresh Speakers</em> in Setup, and assign Speaker 1 for Welcome Greets and Speaker 2 for Room Queries. Overlapping announcements automatically wait 5 seconds between each other.</p>
+        <p><strong>2. Thermal Printer (80mm):</strong> Select LAN mode and click <em>Auto-Detect Printers</em>, or use <em>Virtual PDF Preview</em> to test without a printer (saves PDFs to <code>Documents\MotelDivineReceipts</code>).</p>
+        <p><strong>3. 2nd Laptop Test:</strong> Run <code>node -e "require('net').createServer(s=>s.on('data',d=>console.log(d.toString('utf8')))).listen(9100)"</code> on Laptop 2 and point LAN Printer IP to Laptop 2.</p>
       </div>
     </div>
 
-    <div class="label" style="margin: 8px 0 8px">3. Voice Welcome Language &amp; Greeting</div>
-    <div class="grid-3">
-      <div class="field">
-        <label for="voiceLang">Voice Language</label>
-        <select id="voiceLang">
-          <option value="hi-IN">Hindi (हिन्दी)</option>
-          <option value="en-US">English</option>
-        </select>
-      </div>
-      <div class="field" style="grid-column: span 2;">
-        <label for="voiceTemplate">Greeting Message (use {name} for guest name)</label>
-        <input id="voiceTemplate" type="text" placeholder="{name} ji, Motel Divine International Hotel mein aapka swagat hai" />
-      </div>
-    </div>
-
-    <div class="row" style="margin-top:6px">
-      <button id="btnSaveConfig" type="button">Save &amp; Connect</button>
-      <button id="btnAutoDetect" class="sec" type="button">Auto-Detect Printers (LAN &amp; USB)</button>
-      <button id="btnVoice" class="sec" type="button">Test Voice</button>
-      <button id="btnPrint" class="sec" type="button">Test Thermal Print</button>
-      <button id="btnCheckPrinter" class="sec" type="button">Re-check Printer</button>
-    </div>
-
-    <div id="detectedBox" style="margin-top:10px; display:none;">
-      <div class="label" style="margin-bottom:4px">Detected Printers (Click to Select)</div>
-      <div id="detectedList"></div>
-    </div>
-  </div>
-
-  <div class="logs" id="logBox">
-    <div class="log-row">Agent initialized. Enter credentials or click Auto-Detect Printers.</div>
-  </div>
-
-  <!-- Info / Setup Guide Modal -->
-  <div id="infoModal" class="modal-backdrop">
-    <div class="modal">
-      <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0; border:none; padding:0">Reception Setup &amp; Printer Connection Guide</h2>
-        <button id="btnCloseInfo" class="sec" type="button">Close</button>
-      </div>
-
-      <h3>Step 1: Enter Backend Credentials</h3>
-      <p>Log into <strong>qrformflow.vercel.app → Reception Logs</strong>. Copy your <strong>Backend URL</strong> and <strong>Business ID</strong> from the credentials box on that page, paste them here, and click <strong>Save &amp; Connect</strong>.</p>
-
-      <h3>Step 2A: Connect a LAN / Ethernet Thermal Printer</h3>
-      <ol>
-        <li>Plug the printer's Ethernet cable into the same Wi-Fi router / network switch as this Windows PC.</li>
-        <li><strong>Find the Printer's IP Address:</strong> Turn OFF the printer, hold down the <strong>FEED</strong> button, and turn it ON for 3 seconds — it prints a <strong>Self-Test Page</strong> showing its IP (e.g. <code>192.168.1.100</code>) and Port (<code>9100</code>).</li>
-        <li><strong>Verify Same Network (<code>ipconfig</code>):</strong> Open Command Prompt (<code>cmd</code>) and run <code>ipconfig</code>. Your PC's IPv4 (e.g. <code>192.168.1.45</code>) must share the same first 3 numbers (<code>192.168.1.x</code>) as the printer.</li>
-        <li>Click <strong>Auto-Detect Printers</strong> in this app — any printer listening on port <code>9100</code> will appear automatically for 1-click selection!</li>
-      </ol>
-
-      <h3>Step 2B: Connect a USB Thermal Printer</h3>
-      <ol>
-        <li>Install the printer's Windows driver and connect it via USB.</li>
-        <li>Open <strong>Control Panel → Devices and Printers → Right-click your printer → Printer Properties → Sharing</strong>.</li>
-        <li>Check <strong>Share this printer</strong> and set the Share Name to <code>POS-80</code>.</li>
-        <li>Select <strong>USB / Windows Shared Printer</strong> above (or click <strong>Auto-Detect Printers</strong>) and click <strong>Test Thermal Print</strong>.</li>
-      </ol>
-
-      <h3>Step 2C: Test Printing Without a Thermal Printer (2nd Laptop or PDF)</h3>
-      <ol>
-        <li><strong>Easiest (1 Laptop):</strong> Select <strong>Virtual Test / PDF Preview</strong> in Connection Type and click <strong>Test Thermal Print</strong> — opens a receipt window and saves a PDF in <code>Documents\MotelDivineReceipts</code>.</li>
-        <li><strong>2nd Laptop over LAN (Port 9100 Test):</strong> Connect both laptops to the same Wi-Fi/LAN. On the 2nd laptop run:<br/>
-        <code>node -e "require('net').createServer(s=&gt;s.on('data',d=&gt;console.log(d.toString('utf8')))).listen(9100,()=&gt;console.log('Virtual Printer Ready'))"</code><br/>
-        Then click <strong>Auto-Detect Printers</strong> here — it will find the 2nd laptop's IP on port <code>9100</code> and print the live receipt directly in its terminal!</li>
-      </ol>
-
-      <h3>Step 3: Morning Test &amp; Auto-Start</h3>
-      <p>Check <strong>Start automatically with Windows</strong> and click <strong>Save &amp; Connect</strong>. Use <strong>Test Voice</strong> and <strong>Test Thermal Print</strong> once each morning.</p>
-    </div>
-  </div>
-
-  <script src="./renderer.js"></script>
-</body>
+    <script src="renderer.js"></script>
+  </body>
 </html>

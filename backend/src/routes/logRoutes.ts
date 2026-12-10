@@ -71,10 +71,10 @@ router.get(
 
     const exePath = path.resolve(
       process.cwd(),
-      '../desktop-reception-agent/dist/Motel-Divine-Reception-Companion.exe',
+      '../desktop-reception-agent/dist/HotMag-Reception.exe',
     );
     if (fs.existsSync(exePath)) {
-      return res.download(exePath, 'Motel-Divine-Reception-Companion.exe');
+      return res.download(exePath, 'HotMag-Reception.exe');
     }
 
     const agentDir = path.resolve(process.cwd(), '../desktop-reception-agent');
@@ -139,11 +139,21 @@ router.get(
   }),
 );
 
+function resolveBusinessId(req: Request): string {
+  const candidate =
+    req.auth?.businessId ||
+    (typeof req.query.businessId === 'string' ? req.query.businessId.trim() : '') ||
+    (typeof req.headers['x-business-id'] === 'string' ? req.headers['x-business-id'].trim() : '');
+  if (!candidate) throw Errors.badRequest('businessId is required');
+  return candidate;
+}
+
 router.get(
   '/',
-  requireAuth,
+  requireAuthOrDesktopKey,
   asyncHandler(async (req, res) => {
-    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const businessId = resolveBusinessId(req);
+    const bizObjId = parseObjectId(businessId, 'businessId');
     const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 50));
     const logs = await CustomerLog.find({ businessId: bizObjId })
       .sort({ checkInTime: -1 })
@@ -203,15 +213,16 @@ router.post(
 
 router.post(
   '/:id/reprint',
-  requireAuth,
+  requireAuthOrDesktopKey,
   validate({ params: idParamSchema }),
   asyncHandler(async (req, res) => {
-    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const businessId = resolveBusinessId(req);
+    const bizObjId = parseObjectId(businessId, 'businessId');
     const logId = parseObjectId(String(req.params.id), 'logId');
     const log = await CustomerLog.findOne({ _id: logId, businessId: bizObjId });
     if (!log) throw Errors.notFound('Customer log not found');
 
-    emitToBusiness(req.auth!.businessId, 'guest:print-slip', buildPrintSlipPayload(log));
+    emitToBusiness(businessId, 'guest:print-slip', buildPrintSlipPayload(log));
     res.json({ dispatched: true, logId: log.id });
   }),
 );

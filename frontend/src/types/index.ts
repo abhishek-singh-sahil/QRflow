@@ -401,3 +401,40 @@ export interface ExternalApiLogRecord {
   whatsappError?: string | null;
   createdAt: string;
 }
+
+export type RoomQueryCategory =
+  | 'Room Service'
+  | 'Housekeeping'
+  | 'Maintenance'
+  | 'Reception'
+  | 'General';
+
+export type RoomQueryStatus = 'NEW' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface RoomQueryLogRecord {
+  id: string;
+  businessId: string;
+  locationId?: string | null;
+  roomNumber: string;
+  category: RoomQueryCategory;
+  message: string;
+  guestName?: string | null;
+  guestPhone?: string | null;
+  voiceAnnounced: boolean;
+  status: RoomQueryStatus;
+  createdAt: string;
+}
+
+export interface FoodOrderLogRecord {
+  id: string;
+  businessId: string;
+  platform: string;
+  orderId: string;
+  customerName: string;
+  phone: string;
+  itemsSummary: string;
+  items: unknown[];
+  totalAmount: number;
+  status: string;
+  createdAt: string;
+}

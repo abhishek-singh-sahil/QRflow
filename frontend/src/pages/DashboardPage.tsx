@@ -648,6 +648,7 @@ export default function DashboardPage() {
                 <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
                   <tr>
                     <th className="px-4 py-3">Booking Ref</th>
+                    <th className="px-4 py-3">Booking Date</th>
                     <th className="px-4 py-3">Guest &amp; Stay</th>
                     <th className="px-4 py-3">Phone</th>
                     <th className="px-4 py-3">Assign Room (QR Lock)</th>
@@ -658,7 +659,7 @@ export default function DashboardPage() {
                 <tbody className="divide-y divide-[#E8DCC8]">
                   {bookings.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
                         No ResAvenue bookings found.
                       </td>
                     </tr>
@@ -668,6 +669,17 @@ export default function DashboardPage() {
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-[#34251E]">
                           <div>{b.bookingRef}</div>
                           <span className="text-[10px] font-normal text-[#958273]">{b.status}</span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#6A5243]">
+                          {b.bookingDate
+                            ? new Date(b.bookingDate.replace(' ', 'T')).toLocaleString([], {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              })
+                            : new Date(b.createdAt).toLocaleString([], {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              })}
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-[#34251E]">{b.guestName}</div>
@@ -910,7 +922,7 @@ export default function DashboardPage() {
                 <tbody className="divide-y divide-[#E8DCC8]">
                   {roomQueries.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
+                      <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
                         No room queries received yet.
                       </td>
                     </tr>
@@ -982,7 +994,10 @@ export default function DashboardPage() {
               <p className="text-sm text-gray-600">Booking Confirmation Sheet · {printBooking.provider}</p>
             </div>
             <div className="text-right text-xs">
-              <p>Date: {new Date(printBooking.createdAt).toLocaleDateString()}</p>
+              <p>
+                Booking Date:{' '}
+                {printBooking.bookingDate || new Date(printBooking.createdAt).toLocaleString()}
+              </p>
               <p>Ref: {printBooking.bookingRef}</p>
             </div>
           </div>

@@ -400,6 +400,7 @@ export interface ExternalApiLogRecord {
   bookingRef: string;
   amount: number;
   status: string;
+  bookingDate?: string | null;
   checkIn?: string | null;
   checkOut?: string | null;
   roomType?: string | null;

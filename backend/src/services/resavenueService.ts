@@ -30,6 +30,7 @@ export interface ParsedResAvenueBooking {
   phone: string;
   email: string;
   roomType: string;
+  bookingDate: string;
   checkIn: string;
   checkOut: string;
   amount: number;
@@ -62,6 +63,10 @@ export function parseOtaHotelResNotifXml(xml: string): ParsedResAvenueBooking {
   const phone = getAttr(xml, 'Telephone', 'PhoneNumber') || '';
   const email = getTagText(xml, 'Email') || '';
   const roomType = getAttr(xml, 'RoomDescription', 'Name') || '';
+  const bookingDate =
+    getAttr(xml, 'HotelReservation', 'CreateDateTime') ||
+    getAttr(xml, 'OTA_HotelResNotifRQ', 'TimeStamp') ||
+    '';
   const checkIn = getAttr(xml, 'TimeSpan', 'Start') || '';
   const checkOut = getAttr(xml, 'TimeSpan', 'End') || '';
 
@@ -86,6 +91,7 @@ export function parseOtaHotelResNotifXml(xml: string): ParsedResAvenueBooking {
     phone,
     email,
     roomType,
+    bookingDate,
     checkIn,
     checkOut,
     amount,
@@ -106,6 +112,7 @@ export async function getOrCreateResAvenueConfig(businessId: string) {
 
 const RESAVENUE_SHEET_HEADERS = [
   'Booking Ref',
+  'Booking Date',
   'Guest Name',
   'Phone',
   'Email',
@@ -168,6 +175,7 @@ export async function handleResAvenueWebhook(
         phone: parsed.phone || 'N/A',
         amount: parsed.amount,
         status: statusLabel,
+        bookingDate: parsed.bookingDate || null,
         checkIn: parsed.checkIn || null,
         checkOut: parsed.checkOut || null,
         roomType: parsed.roomType || null,
@@ -192,6 +200,7 @@ export async function handleResAvenueWebhook(
         headers: RESAVENUE_SHEET_HEADERS,
         rowValues: [
           parsed.bookingRef,
+          parsed.bookingDate || new Date().toISOString(),
           parsed.guestName,
           parsed.phone || '',
           parsed.email || '',

@@ -13,11 +13,15 @@ import {
   Upload,
   ExternalLink,
   RefreshCw,
+  Download,
+  Copy,
+  Monitor,
+  Check,
 } from 'lucide-react';
 import { apiRequest, ApiError, resolveApiAssetUrl } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Card, Input, Badge, SkeletonWorkspaceSplit } from '../components/ui';
-import type { FormRecord, PaymentConfigRecord, WhatsAppConfigRecord } from '../types';
+import type { WhatsAppConfigRecord } from '../types';
 
 interface GoogleStatusResponse {
   configured: boolean;
@@ -61,6 +65,59 @@ export default function IntegrationsPage() {
   const [waTabInput, setWaTabInput] = useState('WhatsApp Leads');
 
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [downloadingApp, setDownloadingApp] = useState(false);
+
+  const backendSocketUrl = (
+    import.meta.env.VITE_API_URL || window.location.origin
+  ).replace(/\/api\/?$/, '');
+
+  const handleCopy = (key: string, value: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const handleDownloadDesktopApp = async () => {
+    setDownloadingApp(true);
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const token =
+        localStorage.getItem('qrflow_access_token') ||
+        localStorage.getItem('accessToken') ||
+        '';
+      const res = await fetch(`${apiBase}/logs/download-agent?resolve=1`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Download unavailable');
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = (await res.json()) as { url?: string };
+        if (data.url) {
+          window.location.assign(data.url);
+          setNotice({
+            type: 'success',
+            text: 'Downloading HotMag-Reception.exe — if Windows SmartScreen appears, click More info -> Run anyway.',
+          });
+          return;
+        }
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'HotMag-Reception.exe';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Could not download HotMag Reception.' });
+    } finally {
+      setDownloadingApp(false);
+    }
+  };
 
   useEffect(() => {
     if (searchParams.get('googleConnected') === 'true') {
@@ -87,30 +144,11 @@ export default function IntegrationsPage() {
     enabled: Boolean(activeBusiness?.id),
   });
 
-  const formsQuery = useQuery({
-    queryKey: ['forms', activeBusiness?.id],
-    queryFn: () => apiRequest<{ forms: FormRecord[] }>('/forms'),
-    enabled: Boolean(activeBusiness?.id),
-  });
-
-  const paymentConfigQuery = useQuery({
-    queryKey: ['payment-config', activeBusiness?.id],
-    queryFn: () => apiRequest<{ config: PaymentConfigRecord }>('/payments/config'),
-    enabled: Boolean(activeBusiness?.id),
-  });
-
   const whatsAppConfigQuery = useQuery({
     queryKey: ['whatsapp-config', activeBusiness?.id],
     queryFn: () => apiRequest<{ config: WhatsAppConfigRecord }>('/whatsapp/config'),
     enabled: Boolean(activeBusiness?.id),
   });
-
-  useEffect(() => {
-    if (paymentConfigQuery.data?.config) {
-      setPaySheetInput(paymentConfigQuery.data.config.spreadsheetId ?? '');
-      setPayTabInput(paymentConfigQuery.data.config.sheetName || 'Entry Payments');
-    }
-  }, [paymentConfigQuery.data]);
 
   useEffect(() => {
     if (whatsAppConfigQuery.data?.config) {
@@ -419,67 +457,95 @@ export default function IntegrationsPage() {
     }
   };
 
-  const handleCreateAndLinkFormSheet = async () => {
-    if (!selectedFormId) {
-      setNotice({ type: 'error', text: 'Select a form first.' });
-      return;
-    }
-    const formObj = forms.find((f) => f.id === selectedFormId);
-    const title = `${activeBusiness?.name || 'QRFlow'} — ${formObj?.title || 'Form'} Responses`;
-    try {
-      const created = await apiRequest<{
-        spreadsheet: { spreadsheetId: string; title: string; url: string | null; sheetName: string };
-      }>('/integrations/google/spreadsheets', {
-        method: 'POST',
-        body: JSON.stringify({ title, sheetName: 'Submissions' }),
-      });
-      await apiRequest(`/forms/${selectedFormId}/sync-settings`, {
-        method: 'POST',
-        body: JSON.stringify({
-          spreadsheetId: created.spreadsheet.spreadsheetId,
-          spreadsheetTitle: created.spreadsheet.title,
-          spreadsheetUrl: created.spreadsheet.url,
-          sheetName: created.spreadsheet.sheetName,
-          isActive: true,
-        }),
-      });
-      setSelectedSpreadsheetId(created.spreadsheet.spreadsheetId);
-      setSelectedSpreadsheetTitle(created.spreadsheet.title);
-      setSelectedSpreadsheetUrl(created.spreadsheet.url);
-      setSheetName(created.spreadsheet.sheetName);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['forms'] }),
-        queryClient.invalidateQueries({ queryKey: ['google-spreadsheets'] }),
-      ]);
-      setNotice({
-        type: 'success',
-        text: `Created "${created.spreadsheet.title}" and linked it to "${formObj?.title}".`,
-      });
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Could not create & link form sheet',
-      });
-    }
-  };
-
   if (googleStatusQuery.isLoading) {
     return <SkeletonWorkspaceSplit />;
   }
 
   const gStatus = googleStatusQuery.data;
-  const forms = formsQuery.data?.forms ?? [];
 
   return (
     <div className="space-y-8">
       <div className="border-b border-[#D4C0A5] pb-4">
         <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
-          Google Sheets &amp; Property Settings
+          Sheets &amp; Reception Settings
         </h1>
         <p className="text-sm text-[#958273] mt-0.5">
-          Connect Google Sheets, map forms to spreadsheets, and manage property branding &amp; staff.
+          Download HotMag Reception (.exe), copy your Business ID &amp; credentials, connect Google Sheets, and manage property staff.
         </p>
       </div>
+
+      {/* HotMag Reception Desktop App (.exe) & Credentials */}
+      <Card className="p-6 space-y-5 bg-[#FFFDF9] border-[#D4C0A5]">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8DCC8] pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#34251E] text-[#E8DCC8] flex items-center justify-center shrink-0">
+              <Monitor className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                HotMag Reception Desktop App (.exe)
+              </h2>
+              <p className="text-xs text-[#958273] mt-0.5">
+                Install on your reception Windows PC for dual-speaker voice alerts, Room Query monitor, and silent 80mm thermal printing.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            loading={downloadingApp}
+            onClick={() => void handleDownloadDesktopApp()}
+          >
+            <Download className="w-4 h-4" />
+            Download HotMag-Reception.exe
+          </Button>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-4">
+          {[
+            { key: 'bizId', label: 'Business ID (Required in App)', value: activeBusiness?.id || '' },
+            { key: 'backendUrl', label: 'Backend URL (Required in App)', value: backendSocketUrl },
+            { key: 'desktopKey', label: 'Desktop Key (Optional)', value: 'hotmag_reception_2026' },
+          ].map((item) => (
+            <div
+              key={item.key}
+              className="p-3.5 rounded-xl bg-[#F7F3EC] border border-[#E8DCC8] space-y-1.5"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#958273]">
+                  {item.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(item.key, item.value)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#34251E] hover:text-[#47785B] cursor-pointer"
+                >
+                  {copiedKey === item.key ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#47785B]" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="font-mono text-xs text-[#34251E] break-all select-all">
+                {item.value || '—'}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#F7F3EC]/60 border border-[#E8DCC8] text-xs text-[#6A5243] space-y-1">
+          <p className="font-semibold text-[#34251E]">Quick Setup Steps:</p>
+          <p>1. Run <code>HotMag-Reception.exe</code> (if Windows SmartScreen shows &ldquo;Windows protected your PC&rdquo;, click <strong>More info → Run anyway</strong>).</p>
+          <p>2. Open the <strong>Setup</strong> tab in the app, paste your <strong>Backend URL</strong> and <strong>Business ID</strong> above, then click <strong>Save &amp; Connect</strong>.</p>
+          <p>3. Assign <strong>Speaker 1 (Welcome Greets)</strong> &amp; <strong>Speaker 2 (Room Queries)</strong>, and choose your 80mm thermal printer (or <em>Virtual PDF Preview</em> to test without hardware).</p>
+        </div>
+      </Card>
 
       {notice && (
         <div
@@ -545,7 +611,7 @@ export default function IntegrationsPage() {
         )}
 
         {gStatus?.connected && (
-          <div className="grid lg:grid-cols-2 gap-6">
+          <div className="grid lg:grid-cols-1 gap-6">
             <form onSubmit={handleCreateSpreadsheet} className="space-y-3 p-4 rounded border border-[#E8DCC8] bg-[#F7F3EC]/50">
               <h3 className="text-sm font-semibold text-[#34251E]">
                 Create a New Google Spreadsheet
@@ -554,7 +620,7 @@ export default function IntegrationsPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Grand Hotel Guest Feedback 2026"
+                  placeholder="e.g. Motel Divine Guest Check-ins 2026"
                   value={newSheetTitle}
                   onChange={(e) => setNewSheetTitle(e.target.value)}
                   className="flex-1 bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
@@ -565,235 +631,21 @@ export default function IntegrationsPage() {
                 </Button>
               </div>
             </form>
-
-            <form onSubmit={handleLinkFormToSheet} className="space-y-3 p-4 rounded border border-[#E8DCC8]">
-              <h3 className="text-sm font-semibold text-[#34251E]">
-                Link Form to Spreadsheet &amp; Tab
-              </h3>
-              <select
-                required
-                value={selectedFormId}
-                onChange={(e) => setSelectedFormId(e.target.value)}
-                className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-              >
-                <option value="">Select a form...</option>
-                {forms.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.title}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={
-                  (spreadsheetsQuery.data?.spreadsheets ?? []).some(
-                    (s) => s.id === selectedSpreadsheetId,
-                  )
-                    ? selectedSpreadsheetId
-                    : ''
-                }
-                onChange={(e) => void handleSelectSpreadsheet(e.target.value)}
-                className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-              >
-                <option value="">Pick from your Google Spreadsheets...</option>
-                {(spreadsheetsQuery.data?.spreadsheets ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-
-              <Input
-                label="Or Paste Spreadsheet ID / URL"
-                required
-                placeholder="Paste Google Sheets URL or Spreadsheet ID"
-                value={selectedSpreadsheetId}
-                onChange={(e) => setSelectedSpreadsheetId(e.target.value)}
-              />
-
-              {tabs.length > 0 ? (
-                <select
-                  value={sheetName}
-                  onChange={(e) => setSheetName(e.target.value)}
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-sm"
-                >
-                  {tabs.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <Input
-                  label="Worksheet / Tab Name"
-                  value={sheetName}
-                  onChange={(e) => setSheetName(e.target.value)}
-                />
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void handleCreateAndLinkFormSheet()}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  1-Click Create &amp; Link Sheet
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleValidateSpreadsheet(selectedSpreadsheetId, sheetName)}
-                >
-                  Test Access
-                </Button>
-                <Button type="submit" size="sm">
-                  Save Sync Mapping
-                </Button>
-              </div>
-            </form>
           </div>
         )}
 
-        {forms.some((f) => f.spreadsheetConnection) && (
-          <div className="pt-3 border-t border-[#E8DCC8] space-y-2">
-            <p className="text-xs uppercase tracking-wider font-semibold text-[#958273]">
-              Active Form → Google Sheet Mappings
-            </p>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {forms
-                .filter((f) => f.spreadsheetConnection)
-                .map((f) => (
-                  <div
-                    key={f.id}
-                    className="p-3 rounded border border-[#E8DCC8] bg-[#F7F3EC]/40 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#34251E] truncate">{f.title}</p>
-                      <p className="text-[#958273] truncate">
-                        {f.spreadsheetConnection!.spreadsheetTitle} · Tab:{' '}
-                        <span className="text-[#34251E]">{f.spreadsheetConnection!.sheetName}</span>
-                      </p>
-                    </div>
-                    <a
-                      href={
-                        f.spreadsheetConnection!.spreadsheetUrl ||
-                        `https://docs.google.com/spreadsheets/d/${f.spreadsheetConnection!.spreadsheetId}/edit`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 shrink-0 text-[#47785B] font-medium underline"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open
-                    </a>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-
-        {/* Module Spreadsheets (QR Payment & WhatsApp Leads) */}
+        {/* WhatsApp Leads Sheet */}
         <div className="pt-4 border-t border-[#E8DCC8] space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-[#34251E]">
-              Module Spreadsheets (QR Payments &amp; WhatsApp Leads)
+              WhatsApp Check-In Leads Spreadsheet
             </h3>
             <p className="text-xs text-[#958273]">
-              Configure separate Google Sheets spreadsheets for entry fee payments and WhatsApp lead capture, and validate access.
+              Link the Google Sheet where WhatsApp reception check-in names, phone numbers, and timestamps are logged.
             </p>
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="p-4 rounded border border-[#E8DCC8] space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-[#34251E]">QR Payment Records Sheet</p>
-                <Badge tone={paySheetInput ? 'success' : 'neutral'}>
-                  {paySheetInput ? 'Configured' : 'Not Linked'}
-                </Badge>
-              </div>
-              {gStatus?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) setPaySheetInput(e.target.value);
-                  }}
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-xs"
-                >
-                  <option value="">Pick from your Google Spreadsheets...</option>
-                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <Input
-                label="Spreadsheet ID or URL"
-                placeholder="Paste Google Sheets URL or ID"
-                value={paySheetInput}
-                onChange={(e) => setPaySheetInput(e.target.value)}
-              />
-              <Input
-                label="Worksheet / Tab Name"
-                value={payTabInput}
-                onChange={(e) => setPayTabInput(e.target.value)}
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void handleCreateModuleSheet('payments')}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Create New Sheet
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleValidateSpreadsheet(paySheetInput, payTabInput)}
-                >
-                  Test Access
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void handleSaveModuleSheet('payments', paySheetInput, payTabInput)}
-                >
-                  Save Payment Sheet
-                </Button>
-                {paymentConfigQuery.data?.config?.spreadsheetId && (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void handleSyncModuleNow('payments')}
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Sync Pending
-                    </Button>
-                    <a
-                      href={
-                        paymentConfigQuery.data.config.spreadsheetUrl ||
-                        `https://docs.google.com/spreadsheets/d/${paymentConfigQuery.data.config.spreadsheetId}/edit`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#47785B] underline"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Open Sheet
-                    </a>
-                  </>
-                )}
-              </div>
-            </div>
-
+          <div className="grid lg:grid-cols-1 gap-6">
             <div className="p-4 rounded border border-[#E8DCC8] space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[#34251E]">WhatsApp Leads Sheet</p>

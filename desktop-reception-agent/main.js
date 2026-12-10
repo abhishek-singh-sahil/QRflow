@@ -318,10 +318,10 @@ async function printCouponSlip(slip) {
 
 async function acknowledgeLog(logId) {
   try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (currentConfig.receptionKey) {
-      headers['x-reception-key'] = currentConfig.receptionKey;
-    }
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-reception-key': currentConfig.receptionKey || 'hotmag_reception_2026',
+    };
     const res = await fetch(
       `${currentConfig.backendUrl}/api/logs/${encodeURIComponent(logId)}/ack`,
       {
@@ -592,10 +592,11 @@ async function fetchBackendJson(urlPath, options = {}) {
   if (!currentConfig.backendUrl || !currentConfig.businessId) {
     throw new Error('Configure Backend URL & Business ID first');
   }
-  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
-  if (currentConfig.receptionKey) {
-    headers['x-reception-key'] = currentConfig.receptionKey;
-  }
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-reception-key': currentConfig.receptionKey || 'hotmag_reception_2026',
+    ...(options.headers || {}),
+  };
   const sep = urlPath.includes('?') ? '&' : '?';
   const fullUrl = `${currentConfig.backendUrl}${urlPath}${sep}businessId=${encodeURIComponent(currentConfig.businessId)}`;
   const res = await fetch(fullUrl, { ...options, headers });

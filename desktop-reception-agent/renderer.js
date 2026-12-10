@@ -318,6 +318,9 @@ async function init() {
   if (currentConfig.welcomeSpeakerId) el('welcomeSpeakerId').value = currentConfig.welcomeSpeakerId;
   if (currentConfig.roomSpeakerId) el('roomSpeakerId').value = currentConfig.roomSpeakerId;
   await refreshDashboard();
+  setInterval(() => {
+    void refreshDashboard();
+  }, 30000);
 }
 
 void init();

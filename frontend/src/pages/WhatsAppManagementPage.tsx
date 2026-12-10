@@ -44,6 +44,9 @@ export default function WhatsAppManagementPage() {
   );
   const [autoReplyButtonText, setAutoReplyButtonText] = useState('View Offer');
   const [autoReplySequence, setAutoReplySequence] = useState<AutoReplySequenceStep[]>([]);
+  const [provider, setProvider] = useState<'META' | 'DOTPE'>('META');
+  const [dotpeWabaNumber, setDotpeWabaNumber] = useState('');
+  const [dotpeApiKey, setDotpeApiKey] = useState('');
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('');
@@ -118,6 +121,8 @@ export default function WhatsAppManagementPage() {
     );
     setAutoReplyButtonText(cfg.autoReplyButtonText || 'View Offer');
     setAutoReplySequence(Array.isArray(cfg.autoReplySequence) ? cfg.autoReplySequence : []);
+    setProvider(cfg.cloudIntegration?.provider || 'META');
+    setDotpeWabaNumber(cfg.cloudIntegration?.dotpeWabaNumber ?? '');
     setPhoneNumberId(cfg.phoneNumberId ?? '');
     setWabaId(cfg.wabaId ?? '');
     setWebhookVerifyToken(cfg.webhookVerifyToken ?? '');
@@ -143,6 +148,9 @@ export default function WhatsAppManagementPage() {
           ...(webhookVerifyToken.trim().length >= 8
             ? { webhookVerifyToken: webhookVerifyToken.trim() }
             : {}),
+          provider,
+          dotpeWabaNumber: dotpeWabaNumber.trim() || null,
+          ...(dotpeApiKey.trim() ? { dotpeApiKey: dotpeApiKey.trim() } : {}),
           phoneNumberId: phoneNumberId.trim() || null,
           wabaId: wabaId.trim() || null,
           ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
@@ -153,6 +161,7 @@ export default function WhatsAppManagementPage() {
       });
       setAppSecret('');
       setAccessToken('');
+      setDotpeApiKey('');
       if (spreadsheetIdOrUrl.trim()) {
         await apiRequest('/whatsapp/sync-unsynced', {
           method: 'POST',
@@ -836,6 +845,62 @@ export default function WhatsAppManagementPage() {
                   />
                 </div>
 
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-[#34251E]">
+                    WhatsApp API Provider
+                  </label>
+                  <select
+                    disabled={!isOwner}
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value as 'META' | 'DOTPE')}
+                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                  >
+                    <option value="META">Meta WhatsApp Cloud API</option>
+                    <option value="DOTPE">DotPe WhatsApp API (Recommended for Motel Divine)</option>
+                  </select>
+                </div>
+
+                {provider === 'DOTPE' && (
+                  <div className="p-4 rounded-lg bg-[#ECFDF3]/70 border border-[#86EFAC] space-y-3">
+                    <p className="text-xs font-semibold text-[#166534]">
+                      DotPe WhatsApp Credentials (use Callback URL above in DotPe Merchant Panel → API → Webhook)
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <Input
+                        label="DotPe WABA Number (with 91)"
+                        placeholder="e.g. 917060111542"
+                        disabled={!isOwner}
+                        value={dotpeWabaNumber}
+                        onChange={(e) => setDotpeWabaNumber(e.target.value)}
+                      />
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-sm font-medium text-[#34251E]">
+                            DotPe API Key (Dotpe-Api-Key)
+                          </label>
+                          {cfg?.cloudIntegration.dotpeApiKeyConfigured && (
+                            <Badge tone="success">
+                              Saved{cfg.cloudIntegration.dotpeApiKeyHint ? ` ••••${cfg.cloudIntegration.dotpeApiKeyHint}` : ''}
+                            </Badge>
+                          )}
+                        </div>
+                        <input
+                          type="password"
+                          disabled={!isOwner}
+                          value={dotpeApiKey}
+                          onChange={(e) => setDotpeApiKey(e.target.value)}
+                          placeholder={
+                            cfg?.cloudIntegration.dotpeApiKeyConfigured
+                              ? 'Leave blank to keep saved DotPe API key'
+                              : 'Paste dpmat-... API key'
+                          }
+                          className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid sm:grid-cols-2 gap-4">
                   <Input
                     label="Meta Phone Number ID"
@@ -852,6 +917,62 @@ export default function WhatsAppManagementPage() {
                     onChange={(e) => setWabaId(e.target.value)}
                   />
                 </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-[#34251E]">
+                    WhatsApp API Provider
+                  </label>
+                  <select
+                    disabled={!isOwner}
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value as 'META' | 'DOTPE')}
+                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                  >
+                    <option value="META">Meta WhatsApp Cloud API</option>
+                    <option value="DOTPE">DotPe WhatsApp API (Recommended for Motel Divine)</option>
+                  </select>
+                </div>
+
+                {provider === 'DOTPE' && (
+                  <div className="p-4 rounded-lg bg-[#ECFDF3]/70 border border-[#86EFAC] space-y-3">
+                    <p className="text-xs font-semibold text-[#166534]">
+                      DotPe WhatsApp Credentials (use Callback URL above in DotPe Merchant Panel → API → Webhook)
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <Input
+                        label="DotPe WABA Number (with 91)"
+                        placeholder="e.g. 917060111542"
+                        disabled={!isOwner}
+                        value={dotpeWabaNumber}
+                        onChange={(e) => setDotpeWabaNumber(e.target.value)}
+                      />
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-sm font-medium text-[#34251E]">
+                            DotPe API Key (Dotpe-Api-Key)
+                          </label>
+                          {cfg?.cloudIntegration.dotpeApiKeyConfigured && (
+                            <Badge tone="success">
+                              Saved{cfg.cloudIntegration.dotpeApiKeyHint ? ` ••••${cfg.cloudIntegration.dotpeApiKeyHint}` : ''}
+                            </Badge>
+                          )}
+                        </div>
+                        <input
+                          type="password"
+                          disabled={!isOwner}
+                          value={dotpeApiKey}
+                          onChange={(e) => setDotpeApiKey(e.target.value)}
+                          placeholder={
+                            cfg?.cloudIntegration.dotpeApiKeyConfigured
+                              ? 'Leave blank to keep saved DotPe API key'
+                              : 'Paste dpmat-... API key'
+                          }
+                          className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">

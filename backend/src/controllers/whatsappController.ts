@@ -110,7 +110,11 @@ export async function receiveWebhook(req: Request, res: Response) {
     payload,
   );
 
-  if (!whatsappService.verifyWhatsAppSignature(rawBody, sigStr, secret)) {
+  const isDotPePayload =
+    scopedConfig?.provider === 'DOTPE' ||
+    (payload?.object !== 'whatsapp_business_account' && !sigStr);
+
+  if (!isDotPePayload && !whatsappService.verifyWhatsAppSignature(rawBody, sigStr, secret)) {
     throw Errors.forbidden('Invalid WhatsApp webhook signature');
   }
 

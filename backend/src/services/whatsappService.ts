@@ -172,6 +172,10 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     sharedWebhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
     webhookVerifyToken: config.webhookVerifyToken,
     cloudIntegration: {
+      provider: config.provider || 'META',
+      dotpeWabaNumber: config.dotpeWabaNumber ?? null,
+      dotpeApiKeyConfigured: Boolean(config.encryptedDotpeApiKey),
+      dotpeApiKeyHint: config.dotpeApiKeyHint ?? null,
       webhookVerifyTokenConfigured: Boolean(config.webhookVerifyToken || env.whatsappWebhookConfigured),
       appSecretConfigured: Boolean(config.encryptedAppSecret),
       appSecretHint: config.appSecretHint ?? null,
@@ -204,6 +208,10 @@ export async function updateWhatsAppConfig(
     webhookVerifyToken?: string;
     phoneNumberId?: string | null;
     wabaId?: string | null;
+    provider?: 'META' | 'DOTPE';
+    dotpeWabaNumber?: string | null;
+    dotpeApiKey?: string | null;
+    clearDotpeApiKey?: boolean;
     appSecret?: string | null;
     accessToken?: string | null;
     clearAppSecret?: boolean;
@@ -250,6 +258,25 @@ export async function updateWhatsAppConfig(
   }
   if (input.webhookVerifyToken !== undefined) {
     config.webhookVerifyToken = sanitizeText(input.webhookVerifyToken);
+  }
+  if (input.provider !== undefined) {
+    config.provider = input.provider;
+  }
+  if (input.dotpeWabaNumber !== undefined) {
+    const digits = input.dotpeWabaNumber ? input.dotpeWabaNumber.replace(/\D/g, '') : '';
+    config.dotpeWabaNumber = digits
+      ? digits.length === 10
+        ? `91${digits}`
+        : digits
+      : null;
+  }
+  if (input.clearDotpeApiKey || input.dotpeApiKey === null) {
+    config.encryptedDotpeApiKey = null;
+    config.dotpeApiKeyHint = null;
+  } else if (typeof input.dotpeApiKey === 'string' && input.dotpeApiKey.trim().length > 0) {
+    const cleanKey = input.dotpeApiKey.trim();
+    config.encryptedDotpeApiKey = encryptSecret(cleanKey);
+    config.dotpeApiKeyHint = cleanKey.slice(-4);
   }
   if (input.phoneNumberId !== undefined) {
     config.phoneNumberId = input.phoneNumberId ? input.phoneNumberId.trim() : null;
@@ -606,6 +633,60 @@ function appendCustomerPrefill(rawUrl: string, customerName: string, formattedPh
   }
 }
 
+async function sendDotPeFreeFormMessage(params: {
+  wabaNumber: string;
+  apiKey: string;
+  toPhone: string;
+  bodyText: string;
+}): Promise<{ sent: boolean; messageId?: string; error?: string }> {
+  const rawWaba = params.wabaNumber.replace(/\D/g, '');
+  const wabaNumber = rawWaba.length === 10 ? `91${rawWaba}` : rawWaba;
+  const rawRecipient = params.toPhone.replace(/\D/g, '');
+  const recipient = rawRecipient.length === 10 ? `91${rawRecipient}` : rawRecipient;
+
+  try {
+    const res = await fetch('https://api.dotpe.in/api/comm/public/enterprise/v1/wa/send/free-form', {
+      method: 'POST',
+      headers: {
+        'Dotpe-Api-Key': params.apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        wabaNumber,
+        recipient,
+        source: 'hotmag',
+        clientRefId: `hm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: 'text',
+        text: {
+          preview_url: true,
+          body: params.bodyText,
+        },
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      status?: boolean;
+      jobId?: number | string;
+      message?: string;
+      error?: string;
+    };
+
+    if (!res.ok || data.status === false) {
+      return {
+        sent: false,
+        error: `DotPe HTTP ${res.status}: ${data.error || data.message || 'Send failed'}`,
+      };
+    }
+
+    return {
+      sent: true,
+      messageId: data.jobId ? `dotpe-${data.jobId}` : undefined,
+    };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Network error calling DotPe API' };
+  }
+}
+
 async function sendWhatsAppAutoReply(params: {
   config: any;
   toWaId: string;
@@ -646,6 +727,32 @@ async function sendWhatsAppAutoReply(params: {
     'View Offer';
 
   const recipientDigits = toWaId.replace(/\D/g, '');
+
+  if (config.provider === 'DOTPE') {
+    const dotpeWaba = config.dotpeWabaNumber || config.whatsappNumber?.replace(/\D/g, '') || '';
+    const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
+    if (!dotpeWaba || !dotpeKey) return;
+
+    const fullText = targetUrl ? `${bodyText}\n\n${buttonText}: ${targetUrl}` : bodyText;
+    const dotpeRes = await sendDotPeFreeFormMessage({
+      wabaNumber: dotpeWaba,
+      apiKey: dotpeKey,
+      toPhone: recipientDigits,
+      bodyText: fullText,
+    });
+    await WhatsAppConfig.updateOne(
+      { _id: config._id },
+      {
+        $set: {
+          lastAutoReplyStatus: dotpeRes.sent ? 'SENT' : 'FAILED',
+          lastAutoReplyError: dotpeRes.sent ? null : dotpeRes.error || 'DotPe send failed',
+          lastAutoReplyAt: new Date(),
+        },
+      },
+    ).catch(() => undefined);
+    return;
+  }
+
   const messagePayload = targetUrl
     ? {
         messaging_product: 'whatsapp',
@@ -728,7 +835,56 @@ export async function processWhatsAppWebhookPayload(
   payload: Record<string, any>,
   options?: { scopedConfig?: any | null },
 ) {
-  if (payload?.object !== 'whatsapp_business_account' || !Array.isArray(payload.entry)) {
+  // Handle DotPe DLR delivery status events cleanly
+  if (payload?.status?.jobid && payload?.metadata) {
+    return { processed: 0, duplicates: 0, ignored: 1 };
+  }
+
+  // Normalize DotPe inbound_messages webhook payload into the shared Meta-compatible structure
+  let normalizedPayload = payload;
+  let dotpeDisplayPhone = '';
+  if (payload?.object !== 'whatsapp_business_account' && payload?.message?.from) {
+    const dpMsg = payload.message;
+    const dpMeta = payload.metadata || {};
+    dotpeDisplayPhone = dpMeta.wabaDisplayPhone ? String(dpMeta.wabaDisplayPhone).replace(/\D/g, '') : '';
+    const fromDigits = String(dpMsg.from).replace(/\D/g, '');
+    const msgId = `dotpe-${payload.timestamp || Date.now()}-${fromDigits}-${Math.random().toString(36).slice(2, 6)}`;
+    const textBody = dpMsg.body || dpMsg.button?.text || dpMsg.button?.payload || '';
+    normalizedPayload = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: {
+                  phone_number_id: dotpeDisplayPhone || String(dpMeta.wabaId || ''),
+                },
+                contacts: [
+                  {
+                    wa_id: fromDigits,
+                    profile: { name: dpMsg.profileName || 'Guest' },
+                  },
+                ],
+                messages: [
+                  {
+                    id: msgId,
+                    from: fromDigits,
+                    timestamp: payload.timestamp ? String(payload.timestamp) : undefined,
+                    type: 'text',
+                    text: { body: String(textBody) },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (normalizedPayload?.object !== 'whatsapp_business_account' || !Array.isArray(normalizedPayload.entry)) {
     return { processed: 0, duplicates: 0, ignored: 0 };
   }
 
@@ -736,7 +892,7 @@ export async function processWhatsAppWebhookPayload(
   let duplicates = 0;
   let ignored = 0;
 
-  for (const entry of payload.entry) {
+  for (const entry of normalizedPayload.entry) {
     const changes = Array.isArray(entry?.changes) ? entry.changes : [];
     for (const change of changes) {
       if (change?.field !== 'messages' || !change?.value) continue;
@@ -781,9 +937,16 @@ export async function processWhatsAppWebhookPayload(
           config = sc;
         }
       } else {
-        config = phoneNumberId
-          ? await WhatsAppConfig.findOne({ phoneNumberId, enabled: true })
-          : null;
+        if (dotpeDisplayPhone) {
+          config = await WhatsAppConfig.findOne({
+            provider: 'DOTPE',
+            dotpeWabaNumber: dotpeDisplayPhone,
+            enabled: true,
+          });
+        }
+        if (!config && phoneNumberId) {
+          config = await WhatsAppConfig.findOne({ phoneNumberId, enabled: true });
+        }
 
         if (!config && env.WHATSAPP_PHONE_NUMBER_ID && phoneNumberId === env.WHATSAPP_PHONE_NUMBER_ID) {
           config = await WhatsAppConfig.findOne({ enabled: true }).sort({ updatedAt: -1 });
@@ -1139,6 +1302,21 @@ export async function sendDirectWhatsAppMessage(params: {
 }): Promise<{ sent: boolean; messageId?: string; error?: string }> {
   const bizObjId = parseObjectId(params.businessId, 'businessId');
   const config = await WhatsAppConfig.findOne({ businessId: bizObjId });
+
+  if (config?.provider === 'DOTPE') {
+    const dotpeWaba = config.dotpeWabaNumber || config.whatsappNumber?.replace(/\D/g, '') || '';
+    const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
+    if (!dotpeWaba || !dotpeKey) {
+      return { sent: false, error: 'DotPe WABA Number or API Key is not configured.' };
+    }
+    return sendDotPeFreeFormMessage({
+      wabaNumber: dotpeWaba,
+      apiKey: dotpeKey,
+      toPhone: params.toPhone,
+      bodyText: params.messageText,
+    });
+  }
+
   const phoneNumberId = config?.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
   const accessToken = config?.encryptedAccessToken
     ? decryptSecret(config.encryptedAccessToken)
@@ -1192,6 +1370,38 @@ export async function processScheduledWhatsAppReplies(): Promise<number> {
     if (!job) break;
 
     const config = await WhatsAppConfig.findById(job.whatsAppConfigId);
+
+    if (config?.provider === 'DOTPE') {
+      const dotpeWaba = config.dotpeWabaNumber || config.whatsappNumber?.replace(/\D/g, '') || '';
+      const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
+      if (!dotpeWaba || !dotpeKey) {
+        await ScheduledWhatsAppReply.updateOne(
+          { _id: job._id },
+          { $set: { status: 'FAILED', error: 'Missing DotPe WABA Number or API Key' } },
+        );
+        continue;
+      }
+      const fullText =
+        job.buttonUrl && job.buttonText
+          ? `${job.messageText}\n\n${job.buttonText}: ${job.buttonUrl}`
+          : job.messageText;
+      const dotpeRes = await sendDotPeFreeFormMessage({
+        wabaNumber: dotpeWaba,
+        apiKey: dotpeKey,
+        toPhone: job.toPhone,
+        bodyText: fullText,
+      });
+      if (!dotpeRes.sent) {
+        await ScheduledWhatsAppReply.updateOne(
+          { _id: job._id },
+          { $set: { status: 'FAILED', error: dotpeRes.error || 'DotPe send failed' } },
+        );
+      } else {
+        sentCount++;
+      }
+      continue;
+    }
+
     const phoneNumberId = config?.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
     const accessToken = config?.encryptedAccessToken
       ? decryptSecret(config.encryptedAccessToken)

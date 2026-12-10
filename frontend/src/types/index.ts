@@ -321,6 +321,10 @@ export interface WhatsAppConfigRecord {
   sharedWebhookUrl?: string;
   webhookVerifyToken?: string | null;
   cloudIntegration: {
+    provider?: 'META' | 'DOTPE';
+    dotpeWabaNumber?: string | null;
+    dotpeApiKeyConfigured?: boolean;
+    dotpeApiKeyHint?: string | null;
     webhookVerifyTokenConfigured: boolean;
     appSecretConfigured: boolean;
     appSecretHint?: string | null;

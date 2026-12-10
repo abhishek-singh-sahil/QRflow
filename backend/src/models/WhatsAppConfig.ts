@@ -24,6 +24,10 @@ export interface IWhatsAppConfig extends Document {
   lastAutoReplyError: string | null;
   lastAutoReplyAt: Date | null;
   qrToken: string;
+  provider: 'META' | 'DOTPE';
+  dotpeWabaNumber: string | null;
+  encryptedDotpeApiKey: string | null;
+  dotpeApiKeyHint: string | null;
   webhookVerifyToken: string | null;
   phoneNumberId: string | null;
   wabaId: string | null;
@@ -82,6 +86,10 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
     lastAutoReplyError: { type: String, default: null },
     lastAutoReplyAt: { type: Date, default: null },
     qrToken: { type: String, required: true, trim: true },
+    provider: { type: String, enum: ['META', 'DOTPE'], default: 'META' },
+    dotpeWabaNumber: { type: String, default: null, trim: true, maxlength: 24 },
+    encryptedDotpeApiKey: { type: String, default: null },
+    dotpeApiKeyHint: { type: String, default: null, trim: true },
     webhookVerifyToken: { type: String, default: null, trim: true, maxlength: 128 },
     phoneNumberId: { type: String, default: null, trim: true },
     wabaId: { type: String, default: null, trim: true },

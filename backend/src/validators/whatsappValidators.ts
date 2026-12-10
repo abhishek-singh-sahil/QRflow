@@ -41,6 +41,10 @@ export const updateWhatsAppConfigSchema = z
     autoReplyCustomUrl: z
       .union([z.string().trim().url().max(500), z.literal(''), z.null()])
       .optional(),
+    provider: z.enum(['META', 'DOTPE']).optional(),
+    dotpeWabaNumber: z.string().trim().max(24).nullable().optional(),
+    dotpeApiKey: z.string().trim().max(512).nullable().optional(),
+    clearDotpeApiKey: z.boolean().optional(),
     webhookVerifyToken: safeText(8, 128).optional(),
     phoneNumberId: z.string().trim().max(80).nullable().optional(),
     wabaId: z.string().trim().max(80).nullable().optional(),

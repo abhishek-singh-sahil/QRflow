@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { io } from 'socket.io-client';
 import {
@@ -18,6 +18,7 @@ import {
   Search,
   KeyRound,
   LogOut,
+  X,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -40,8 +41,33 @@ export default function DashboardPage() {
   const whatsappUnlocked = hasModuleAccess('whatsapp');
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('whatsapp');
+  const activeTabRef = useRef<DashboardTab>('whatsapp');
+  const [unreadTabs, setUnreadTabs] = useState<Record<DashboardTab, number>>({
+    whatsapp: 0,
+    resavenue: 0,
+    food: 0,
+    'room-query': 0,
+  });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  const handleSelectTab = (tabId: DashboardTab) => {
+    setActiveTab(tabId);
+    activeTabRef.current = tabId;
+    setUnreadTabs((prev) => ({ ...prev, [tabId]: 0 }));
+  };
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(''), 5000);
+    return () => clearTimeout(t);
+  }, [error]);
   const [downloadingApp, setDownloadingApp] = useState(false);
 
   // Printable full-sheet state for ResAvenue Booking or Food Order (normal printer, NOT live thermal)
@@ -124,12 +150,30 @@ export default function DashboardPage() {
       void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', activeBusiness.id] });
     };
 
-    socket.on('log:created', refreshAll);
+    const markUnread = (tab: DashboardTab) => {
+      if (activeTabRef.current !== tab) {
+        setUnreadTabs((prev) => ({ ...prev, [tab]: (prev[tab] || 0) + 1 }));
+      }
+    };
+
+    socket.on('log:created', () => {
+      markUnread('whatsapp');
+      refreshAll();
+    });
     socket.on('log:updated', refreshAll);
-    socket.on('resavenue:booking-created', refreshAll);
-    socket.on('room:query-created', refreshAll);
+    socket.on('resavenue:booking-created', () => {
+      markUnread('resavenue');
+      refreshAll();
+    });
+    socket.on('room:query-created', () => {
+      markUnread('room-query');
+      refreshAll();
+    });
     socket.on('room:query-updated', refreshAll);
-    socket.on('food:order-created', refreshAll);
+    socket.on('food:order-created', () => {
+      markUnread('food');
+      refreshAll();
+    });
     socket.on('food:order-updated', refreshAll);
 
     return () => {
@@ -450,13 +494,29 @@ export default function DashboardPage() {
       )}
 
       {notice && (
-        <div className="p-3 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B] no-print">
-          {notice}
+        <div className="p-3 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B] flex items-center justify-between gap-3 no-print">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-[#47785B]/20 text-[#47785B] cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
       {error && (
-        <div className="p-3 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 text-sm text-[#B94A48] no-print">
-          {error}
+        <div className="p-3 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 text-sm text-[#B94A48] flex items-center justify-between gap-3 no-print">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            aria-label="Dismiss error"
+            className="p-1 rounded hover:bg-[#B94A48]/20 text-[#B94A48] cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -465,17 +525,29 @@ export default function DashboardPage() {
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
+          const unreadCount = unreadTabs[tab.id] || 0;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               className={`group relative overflow-hidden rounded-2xl p-5 text-left transition-all cursor-pointer border ${
                 isActive
                   ? `bg-gradient-to-br ${tab.accent} text-white border-transparent shadow-lg scale-[1.01]`
                   : 'bg-white text-[#34251E] border-[#D4C0A5] hover:border-[#34251E] hover:shadow-md'
               }`}
             >
+              {unreadCount > 0 && (
+                <span className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white leading-none">
+                    {unreadCount}
+                  </span>
+                </span>
+              )}
               <div className="flex items-center justify-between">
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center ${

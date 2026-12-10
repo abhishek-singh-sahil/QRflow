@@ -6,8 +6,10 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
 import { idParamSchema } from '../validators/formValidators.js';
-import { ExternalApiLog, parseObjectId } from '../models/index.js';
+import { ExternalApiLog, ResAvenueConfig, parseObjectId } from '../models/index.js';
 import { sendDirectWhatsAppMessage } from '../services/whatsappService.js';
+import { getOrCreateResAvenueConfig } from '../services/resavenueService.js';
+import { createNewSpreadsheet } from '../integrations/googleSheets.js';
 
 const ingestSchema = z
   .object({
@@ -169,6 +171,100 @@ router.post(
     await item.save();
 
     res.json({ item: item.toJSON(), messageId: result.messageId });
+  }),
+);
+
+const updateResAvenueConfigSchema = z
+  .object({
+    hotelCode: z.string().trim().max(40).optional(),
+    username: z.string().trim().max(140).optional(),
+    password: z.string().trim().max(140).optional(),
+    forwardUrl: z.string().trim().max(500).nullable().optional(),
+    spreadsheetId: z.string().trim().max(160).nullable().optional(),
+    spreadsheetTitle: z.string().trim().max(200).nullable().optional(),
+    spreadsheetUrl: z.string().trim().max(500).nullable().optional(),
+    sheetName: z.string().trim().max(80).optional(),
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+
+function extractSheetId(input: string): string {
+  const m = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return m?.[1] ?? input.trim();
+}
+
+router.get(
+  '/resavenue/config',
+  asyncHandler(async (req, res) => {
+    const config = await getOrCreateResAvenueConfig(req.auth!.businessId);
+    const webhookUrl = `${env.API_URL.replace(/\/$/, '')}/api/webhooks/resavenue/${req.auth!.businessId}`;
+    res.json({ config: config.toJSON(), webhookUrl });
+  }),
+);
+
+router.put(
+  '/resavenue/config',
+  validate({ body: updateResAvenueConfigSchema }),
+  asyncHandler(async (req, res) => {
+    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const body = req.body as z.infer<typeof updateResAvenueConfigSchema>;
+    await getOrCreateResAvenueConfig(req.auth!.businessId);
+
+    const updates: Record<string, any> = {};
+    if (body.hotelCode !== undefined) updates.hotelCode = body.hotelCode;
+    if (body.username !== undefined) updates.username = body.username;
+    if (body.password !== undefined) updates.password = body.password;
+    if (body.forwardUrl !== undefined) updates.forwardUrl = body.forwardUrl || null;
+    if (body.spreadsheetId !== undefined) {
+      updates.spreadsheetId = body.spreadsheetId ? extractSheetId(body.spreadsheetId) : null;
+      updates.headerSynced = false;
+    }
+    if (body.spreadsheetTitle !== undefined) updates.spreadsheetTitle = body.spreadsheetTitle;
+    if (body.spreadsheetUrl !== undefined) updates.spreadsheetUrl = body.spreadsheetUrl;
+    if (body.sheetName !== undefined) {
+      updates.sheetName = body.sheetName || 'ResAvenue Bookings';
+      updates.headerSynced = false;
+    }
+    if (body.enabled !== undefined) updates.enabled = body.enabled;
+
+    const updated = await ResAvenueConfig.findOneAndUpdate(
+      { businessId: bizObjId },
+      { $set: updates },
+      { new: true },
+    );
+    const webhookUrl = `${env.API_URL.replace(/\/$/, '')}/api/webhooks/resavenue/${req.auth!.businessId}`;
+    res.json({ config: updated!.toJSON(), webhookUrl });
+  }),
+);
+
+router.post(
+  '/resavenue/create-sheet',
+  asyncHandler(async (req, res) => {
+    const bizId = req.auth!.businessId;
+    const bizObjId = parseObjectId(bizId, 'businessId');
+    await getOrCreateResAvenueConfig(bizId);
+
+    const created = await createNewSpreadsheet(
+      bizId,
+      'HotMag — ResAvenue Bookings',
+      'ResAvenue Bookings',
+    );
+
+    const updated = await ResAvenueConfig.findOneAndUpdate(
+      { businessId: bizObjId },
+      {
+        $set: {
+          spreadsheetId: created.spreadsheetId,
+          spreadsheetTitle: created.title,
+          spreadsheetUrl: created.url,
+          sheetName: created.sheetName,
+          headerSynced: false,
+        },
+      },
+      { new: true },
+    );
+
+    res.status(201).json({ config: updated!.toJSON(), spreadsheet: created });
   }),
 );
 

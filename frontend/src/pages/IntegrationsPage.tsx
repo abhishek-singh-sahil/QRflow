@@ -64,6 +64,14 @@ export default function IntegrationsPage() {
   const [waSheetInput, setWaSheetInput] = useState('');
   const [waTabInput, setWaTabInput] = useState('WhatsApp Leads');
 
+  const [resHotelCode, setResHotelCode] = useState('260');
+  const [resUsername, setResUsername] = useState('amitashg@hotmail.com');
+  const [resPassword, setResPassword] = useState('divine!123');
+  const [resForwardUrl, setResForwardUrl] = useState('https://management.moteldivine.com/webapi/bookings-update');
+  const [resSheetInput, setResSheetInput] = useState('');
+  const [resTabInput, setResTabInput] = useState('ResAvenue Bookings');
+  const [savingResAvenue, setSavingResAvenue] = useState(false);
+
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadingApp, setDownloadingApp] = useState(false);
@@ -150,12 +158,91 @@ export default function IntegrationsPage() {
     enabled: Boolean(activeBusiness?.id),
   });
 
+  const resAvenueConfigQuery = useQuery({
+    queryKey: ['resavenue-config', activeBusiness?.id],
+    queryFn: () =>
+      apiRequest<{
+        webhookUrl: string;
+        config: {
+          hotelCode: string;
+          username: string;
+          password: string;
+          forwardUrl: string | null;
+          spreadsheetId: string | null;
+          spreadsheetTitle: string | null;
+          spreadsheetUrl: string | null;
+          sheetName: string;
+          enabled: boolean;
+        };
+      }>('/external-logs/resavenue/config'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
   useEffect(() => {
     if (whatsAppConfigQuery.data?.config) {
       setWaSheetInput(whatsAppConfigQuery.data.config.spreadsheetId ?? '');
       setWaTabInput(whatsAppConfigQuery.data.config.sheetName || 'WhatsApp Leads');
     }
   }, [whatsAppConfigQuery.data]);
+
+  useEffect(() => {
+    const cfg = resAvenueConfigQuery.data?.config;
+    if (cfg) {
+      setResHotelCode(cfg.hotelCode || '260');
+      setResUsername(cfg.username || 'amitashg@hotmail.com');
+      setResPassword(cfg.password || 'divine!123');
+      setResForwardUrl(cfg.forwardUrl ?? '');
+      setResSheetInput(cfg.spreadsheetId ?? '');
+      setResTabInput(cfg.sheetName || 'ResAvenue Bookings');
+    }
+  }, [resAvenueConfigQuery.data]);
+
+  const handleSaveResAvenue = async () => {
+    setSavingResAvenue(true);
+    try {
+      const matched = spreadsheetsQuery.data?.spreadsheets.find((s) => s.id === resSheetInput);
+      await apiRequest('/external-logs/resavenue/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          hotelCode: resHotelCode,
+          username: resUsername,
+          password: resPassword,
+          forwardUrl: resForwardUrl || null,
+          spreadsheetId: resSheetInput || null,
+          spreadsheetTitle: matched?.name ?? resAvenueConfigQuery.data?.config?.spreadsheetTitle ?? null,
+          spreadsheetUrl: matched?.url ?? resAvenueConfigQuery.data?.config?.spreadsheetUrl ?? null,
+          sheetName: resTabInput || 'ResAvenue Bookings',
+          enabled: true,
+        }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['resavenue-config', activeBusiness?.id] });
+      setNotice({ type: 'success', text: 'ResAvenue webhook & Google Sheet settings saved.' });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Failed to save ResAvenue settings',
+      });
+    } finally {
+      setSavingResAvenue(false);
+    }
+  };
+
+  const handleCreateResAvenueSheet = async () => {
+    try {
+      const res = await apiRequest<{
+        config: { spreadsheetId: string; sheetName: string };
+      }>('/external-logs/resavenue/create-sheet', { method: 'POST' });
+      setResSheetInput(res.config.spreadsheetId);
+      setResTabInput(res.config.sheetName || 'ResAvenue Bookings');
+      await queryClient.invalidateQueries({ queryKey: ['resavenue-config', activeBusiness?.id] });
+      setNotice({ type: 'success', text: 'Created & linked "HotMag — ResAvenue Bookings" Google Sheet.' });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'Could not create ResAvenue Google Sheet',
+      });
+    }
+  };
 
   const spreadsheetsQuery = useQuery({
     queryKey: ['google-spreadsheets', activeBusiness?.id],
@@ -729,6 +816,146 @@ export default function IntegrationsPage() {
                       Open Sheet
                     </a>
                   </>
+                )}
+              </div>
+            </div>
+
+            {/* ResAvenue Real-Time Webhook & Google Sheet */}
+            <div className="p-4 rounded border border-[#E8DCC8] space-y-3 bg-[#FFFDF9]">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-[#34251E]">
+                  ResAvenue Real-Time Bookings &amp; Google Sheet
+                </p>
+                <Badge tone={resSheetInput ? 'success' : 'neutral'}>
+                  {resSheetInput ? 'Sheet Linked' : 'Sheet Not Linked'}
+                </Badge>
+              </div>
+
+              <div className="p-2.5 rounded bg-[#F7F3EC] border border-[#E8DCC8] space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#958273]">
+                    ResAvenue Push Webhook URL
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopy(
+                        'resWebhook',
+                        resAvenueConfigQuery.data?.webhookUrl ||
+                          `${backendSocketUrl}/api/webhooks/resavenue/${activeBusiness?.id || ''}`,
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#34251E] hover:text-[#47785B] cursor-pointer"
+                  >
+                    {copiedKey === 'resWebhook' ? (
+                      <>
+                        <Check className="w-3 h-3 text-[#47785B]" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="font-mono text-[11px] text-[#34251E] break-all select-all">
+                  {resAvenueConfigQuery.data?.webhookUrl ||
+                    `${backendSocketUrl}/api/webhooks/resavenue/${activeBusiness?.id || ''}`}
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-2">
+                <Input
+                  label="Hotel Code"
+                  value={resHotelCode}
+                  onChange={(e) => setResHotelCode(e.target.value)}
+                />
+                <Input
+                  label="ResAvenue Username"
+                  value={resUsername}
+                  onChange={(e) => setResUsername(e.target.value)}
+                />
+                <Input
+                  label="ResAvenue Password"
+                  type="password"
+                  value={resPassword}
+                  onChange={(e) => setResPassword(e.target.value)}
+                />
+              </div>
+
+              <Input
+                label="Relay / Forward Copy URL (keeps existing PMS untouched)"
+                placeholder="https://management.moteldivine.com/webapi/bookings-update"
+                value={resForwardUrl}
+                onChange={(e) => setResForwardUrl(e.target.value)}
+              />
+
+              {gStatus?.connected && (spreadsheetsQuery.data?.spreadsheets ?? []).length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setResSheetInput(e.target.value);
+                  }}
+                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2 text-xs"
+                >
+                  <option value="">Pick from your Google Spreadsheets...</option>
+                  {spreadsheetsQuery.data?.spreadsheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Input
+                label="ResAvenue Google Sheet ID or URL"
+                placeholder="Paste Google Sheets URL or ID"
+                value={resSheetInput}
+                onChange={(e) => setResSheetInput(e.target.value)}
+              />
+              <Input
+                label="Worksheet / Tab Name"
+                value={resTabInput}
+                onChange={(e) => setResTabInput(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCreateResAvenueSheet()}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create New Sheet
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleValidateSpreadsheet(resSheetInput, resTabInput)}
+                >
+                  Test Access
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={savingResAvenue}
+                  onClick={() => void handleSaveResAvenue()}
+                >
+                  Save ResAvenue Settings
+                </Button>
+                {resAvenueConfigQuery.data?.config?.spreadsheetId && (
+                  <a
+                    href={
+                      resAvenueConfigQuery.data.config.spreadsheetUrl ||
+                      `https://docs.google.com/spreadsheets/d/${resAvenueConfigQuery.data.config.spreadsheetId}/edit`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#47785B] underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Sheet
+                  </a>
                 )}
               </div>
             </div>

@@ -105,12 +105,14 @@ export default function DashboardPage() {
 
     const refreshAll = () => {
       void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness.id] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', activeBusiness.id] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', activeBusiness.id] });
     };
 
     socket.on('log:created', refreshAll);
     socket.on('log:updated', refreshAll);
+    socket.on('resavenue:booking-created', refreshAll);
     socket.on('room:query-created', refreshAll);
     socket.on('room:query-updated', refreshAll);
     socket.on('food:order-created', refreshAll);

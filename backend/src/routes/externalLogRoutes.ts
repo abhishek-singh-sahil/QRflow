@@ -10,6 +10,7 @@ import { BusinessLocation, ExternalApiLog, ResAvenueConfig, parseObjectId } from
 import { sendDirectWhatsAppMessage } from '../services/whatsappService.js';
 import { getOrCreateResAvenueConfig } from '../services/resavenueService.js';
 import { createNewSpreadsheet } from '../integrations/googleSheets.js';
+import { emitToBusiness } from '../realtime/socketServer.js';
 
 const ingestSchema = z
   .object({
@@ -90,7 +91,9 @@ router.post(
       rawPayload: body.rawPayload ?? body,
       whatsappSent: false,
     });
-    res.status(201).json({ item: doc.toJSON() });
+    const payload = doc.toJSON();
+    emitToBusiness(req.auth!.businessId, 'resavenue:booking-created', payload);
+    res.status(201).json({ item: payload });
   }),
 );
 
@@ -128,7 +131,7 @@ router.post(
       const exists = await ExternalApiLog.findOne({ businessId: bizObjId, bookingRef }).select('_id');
       if (exists) continue;
 
-      await ExternalApiLog.create({
+      const createdDoc = await ExternalApiLog.create({
         businessId: bizObjId,
         provider: String(r.provider || 'eSavenue'),
         guestName,
@@ -139,6 +142,7 @@ router.post(
         rawPayload: r,
         whatsappSent: false,
       });
+      emitToBusiness(req.auth!.businessId, 'resavenue:booking-created', createdDoc.toJSON());
       imported++;
     }
 
@@ -342,7 +346,9 @@ router.post(
     booking.assignedRoomName = room.name;
     await booking.save();
 
-    res.json({ item: booking.toJSON(), room: room.toJSON() });
+    const itemJson = booking.toJSON();
+    emitToBusiness(req.auth!.businessId, 'resavenue:booking-updated', itemJson);
+    res.json({ item: itemJson, room: room.toJSON() });
   }),
 );
 
@@ -373,7 +379,9 @@ router.post(
     booking.assignedRoomName = null;
     await booking.save();
 
-    res.json({ item: booking.toJSON() });
+    const itemJson = booking.toJSON();
+    emitToBusiness(req.auth!.businessId, 'resavenue:booking-updated', itemJson);
+    res.json({ item: itemJson });
   }),
 );
 

@@ -50,6 +50,7 @@ export default function DashboardPage() {
   });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [socketConnected, setSocketConnected] = useState(false);
 
   const handleSelectTab = (tabId: DashboardTab) => {
     setActiveTab(tabId);
@@ -133,20 +134,21 @@ export default function DashboardPage() {
     enabled: Boolean(activeBusiness?.id) && !whatsappUnlocked,
   });
 
-  // Real-time Socket.io updates
+  // Real-time Socket.io updates across all 4 dashboard tabs
   useEffect(() => {
     if (!activeBusiness?.id) return;
+    const bizId = activeBusiness.id;
     const socket = io(BACKEND_ORIGIN, {
-      auth: { businessId: activeBusiness.id, role: 'dashboard' },
+      auth: { businessId: bizId, role: 'dashboard' },
       transports: ['websocket', 'polling'],
       withCredentials: true,
     });
 
     const refreshAll = () => {
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness.id] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness.id] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', activeBusiness.id] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', activeBusiness.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', bizId] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', bizId] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', bizId] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', bizId] });
     };
 
     const markUnread = (tab: DashboardTab) => {
@@ -155,27 +157,71 @@ export default function DashboardPage() {
       }
     };
 
-    socket.on('log:created', () => {
+    const upsertListItem = <T extends { id: string }>(
+      key: string,
+      field: 'logs' | 'items',
+      item?: T,
+    ) => {
+      if (!item?.id) return;
+      queryClient.setQueryData<Record<string, T[]>>([key, bizId], (old) => {
+        if (!old || !Array.isArray(old[field])) return old;
+        const filtered = old[field].filter((x) => x.id !== item.id);
+        return { ...old, [field]: [item, ...filtered] };
+      });
+    };
+
+    socket.on('connect', () => {
+      setSocketConnected(true);
+      socket.emit('join-business', bizId);
+      refreshAll();
+    });
+
+    socket.on('disconnect', () => {
+      setSocketConnected(false);
+    });
+
+    socket.on('log:created', (item: CustomerLogRecord) => {
       markUnread('whatsapp');
-      refreshAll();
+      upsertListItem('dashboard-whatsapp-logs', 'logs', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', bizId] });
     });
-    socket.on('log:updated', refreshAll);
-    socket.on('resavenue:booking-created', () => {
+    socket.on('log:updated', (item: CustomerLogRecord) => {
+      upsertListItem('dashboard-whatsapp-logs', 'logs', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', bizId] });
+    });
+
+    socket.on('resavenue:booking-created', (item: ExternalApiLogRecord) => {
       markUnread('resavenue');
-      refreshAll();
+      upsertListItem('dashboard-resavenue-logs', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', bizId] });
     });
-    socket.on('room:query-created', () => {
+    socket.on('resavenue:booking-updated', (item: ExternalApiLogRecord) => {
+      upsertListItem('dashboard-resavenue-logs', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', bizId] });
+    });
+
+    socket.on('room:query-created', (item: RoomQueryLogRecord) => {
       markUnread('room-query');
-      refreshAll();
+      upsertListItem('dashboard-room-queries', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', bizId] });
     });
-    socket.on('room:query-updated', refreshAll);
-    socket.on('food:order-created', () => {
+    socket.on('room:query-updated', (item: RoomQueryLogRecord) => {
+      upsertListItem('dashboard-room-queries', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-room-queries', bizId] });
+    });
+
+    socket.on('food:order-created', (item: FoodOrderLogRecord) => {
       markUnread('food');
-      refreshAll();
+      upsertListItem('dashboard-food-orders', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', bizId] });
     });
-    socket.on('food:order-updated', refreshAll);
+    socket.on('food:order-updated', (item: FoodOrderLogRecord) => {
+      upsertListItem('dashboard-food-orders', 'items', item);
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-food-orders', bizId] });
+    });
 
     return () => {
+      setSocketConnected(false);
       socket.disconnect();
     };
   }, [activeBusiness?.id, queryClient]);
@@ -446,9 +492,25 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#D4C0A5] pb-4 no-print">
         <div>
-          <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
-            {activeBusiness?.name || 'HotMag'} Dashboard
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
+              {activeBusiness?.name || 'HotMag'} Dashboard
+            </h1>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                socketConnected
+                  ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534]'
+                  : 'bg-[#F3F4F6] border-[#D1D5DB] text-[#6B7280]'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  socketConnected ? 'bg-[#16A34A] animate-pulse' : 'bg-[#9CA3AF]'
+                }`}
+              />
+              {socketConnected ? 'Live' : 'Connecting'}
+            </span>
+          </div>
           <p className="text-sm text-[#958273] mt-0.5">
             Manage WhatsApp check-ins, ResAvenue bookings, online food orders, and live room queries.
           </p>

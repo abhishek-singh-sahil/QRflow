@@ -48,7 +48,8 @@ const simulateBodySchema = z
 function requireAuthOrDesktopKey(req: Request, res: Response, next: NextFunction) {
   const desktopKey = req.headers['x-reception-key'];
   if (typeof desktopKey === 'string' && desktopKey.length > 0) {
-    if (!env.RECEPTION_DESKTOP_KEY || desktopKey === env.RECEPTION_DESKTOP_KEY) {
+    const expectedKey = env.RECEPTION_DESKTOP_KEY || 'hotmag_reception_2026';
+    if (desktopKey === expectedKey) {
       return next();
     }
     return next(Errors.forbidden('Invalid reception desktop key'));

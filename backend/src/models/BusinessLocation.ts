@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose, { Schema, type Document, type Types } from 'mongoose';
 import { LocationType } from '../types/enums.js';
 import { applySchemaTransforms, getOrCreateModel } from './schemaHelpers.js';
@@ -10,6 +11,7 @@ export interface IBusinessLocation extends Document {
   code: string;
   locationType: LocationType;
   branchName: string | null;
+  qrToken: string;
   isActive: boolean;
   archivedAt: Date | null;
   createdAt: Date;
@@ -28,6 +30,7 @@ const BusinessLocationSchema = new Schema<IBusinessLocation>(
       required: true,
     },
     branchName: { type: String, default: null, trim: true, maxlength: 80 },
+    qrToken: { type: String, unique: true, sparse: true, trim: true, maxlength: 64 },
     isActive: { type: Boolean, default: true },
     archivedAt: { type: Date, default: null },
   },
@@ -36,6 +39,12 @@ const BusinessLocationSchema = new Schema<IBusinessLocation>(
 
 BusinessLocationSchema.index({ businessId: 1, code: 1 }, { unique: true });
 BusinessLocationSchema.index({ businessId: 1, locationType: 1, archivedAt: 1 });
+BusinessLocationSchema.pre('validate', function (next) {
+  if (!this.qrToken) {
+    this.qrToken = crypto.randomBytes(12).toString('base64url');
+  }
+  next();
+});
 applySchemaTransforms(BusinessLocationSchema);
 
 export const BusinessLocation = getOrCreateModel<IBusinessLocation>(

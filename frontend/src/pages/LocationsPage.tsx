@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Download,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
@@ -37,6 +38,7 @@ export default function LocationsPage() {
 
   const [qrModalLoc, setQrModalLoc] = useState<BusinessLocation | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [rotatingQr, setRotatingQr] = useState(false);
 
   const locationsQuery = useQuery({
     queryKey: ['locations', activeBusiness?.id],
@@ -45,7 +47,7 @@ export default function LocationsPage() {
   });
 
   const getRoomUrl = (loc: BusinessLocation) =>
-    `${window.location.origin}/room/${activeBusiness?.id ?? ''}/${loc.code}`;
+    `${window.location.origin}/room/${loc.qrToken || loc.code}`;
 
   const openQrModal = async (loc: BusinessLocation) => {
     const url = getRoomUrl(loc);
@@ -56,6 +58,24 @@ export default function LocationsPage() {
     });
     setQrDataUrl(dataUrl);
     setQrModalLoc(loc);
+  };
+
+  const handleRotateQr = async () => {
+    if (!qrModalLoc) return;
+    setRotatingQr(true);
+    try {
+      const res = await apiRequest<{ location: BusinessLocation }>(
+        `/locations/${qrModalLoc.id}/regenerate-qr`,
+        { method: 'POST' },
+      );
+      await queryClient.invalidateQueries({ queryKey: ['locations'] });
+      await openQrModal(res.location);
+      setMessage(`Rotated secret QR link for ${res.location.name}. Old QR code is now invalid.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to rotate QR code');
+    } finally {
+      setRotatingQr(false);
+    }
   };
 
   const handleCreateSingle = async (e: React.FormEvent) => {
@@ -338,7 +358,7 @@ export default function LocationsPage() {
               />
             )}
             <p className="text-xs text-[#958273] break-all">{getRoomUrl(qrModalLoc)}</p>
-            <div className="flex gap-2 justify-center pt-1">
+            <div className="flex flex-wrap gap-2 justify-center pt-1">
               <a
                 href={qrDataUrl}
                 download={`${qrModalLoc.code}-qr.png`}
@@ -349,6 +369,15 @@ export default function LocationsPage() {
               </a>
               <Button size="sm" variant="secondary" onClick={() => window.print()}>
                 Print
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={rotatingQr}
+                onClick={() => void handleRotateQr()}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Rotate QR
               </Button>
             </div>
           </div>

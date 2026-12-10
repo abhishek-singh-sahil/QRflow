@@ -32,9 +32,9 @@ describe('Public WhatsApp & Room Assistant Pages', () => {
 
     const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={['/room/biz123456789012/room-203']}>
+      <MemoryRouter initialEntries={['/room/tok_unguessable_203']}>
         <Routes>
-          <Route path="/room/:businessId/:code" element={<PublicRoomAssistantPage />} />
+          <Route path="/room/:token" element={<PublicRoomAssistantPage />} />
         </Routes>
       </MemoryRouter>,
     );

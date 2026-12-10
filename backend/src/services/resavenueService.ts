@@ -141,12 +141,12 @@ export async function handleResAvenueWebhook(
     };
   }
 
-  // Verify credentials if present in XML
-  if (parsed.username && config.username && parsed.username.toLowerCase() !== config.username.toLowerCase()) {
+  // Verify credentials strictly when configured
+  if (config.username && (!parsed.username || parsed.username.toLowerCase() !== config.username.toLowerCase())) {
     logger.warn({ businessId, gotUser: parsed.username }, 'ResAvenue username mismatch');
   }
-  if (parsed.password && config.password && parsed.password !== config.password) {
-    logger.warn({ businessId }, 'ResAvenue password mismatch');
+  if (config.password && parsed.password !== config.password) {
+    logger.warn({ businessId }, 'ResAvenue password missing or mismatch');
     return {
       ok: false,
       statusCode: 403,

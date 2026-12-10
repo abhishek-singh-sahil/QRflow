@@ -29,3 +29,11 @@ export async function deleteLocation(req: Request, res: Response) {
   await locationService.deleteLocation(req.auth!.businessId, String(req.params.id));
   res.json({ deleted: true });
 }
+
+export async function regenerateLocationQr(req: Request, res: Response) {
+  const location = await locationService.regenerateLocationToken(
+    req.auth!.businessId,
+    String(req.params.id),
+  );
+  res.json({ location });
+}

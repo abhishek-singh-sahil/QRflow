@@ -164,6 +164,7 @@ export interface BusinessLocation {
   code: string;
   locationType: LocationType;
   branchName?: string | null;
+  qrToken?: string;
   isActive: boolean;
   _count?: { qrCodes: number; submissions: number };
 }

@@ -8,7 +8,6 @@ import {
   Business,
   BusinessLocation,
   RoomQueryLog,
-  parseObjectId,
 } from '../models/index.js';
 import { emitToBusiness } from '../realtime/socketServer.js';
 import * as publicController from '../controllers/publicController.js';
@@ -22,9 +21,8 @@ const logoParamsSchema = z.object({
   filename: z.string().regex(/^[0-9a-f-]{36}\.(png|jpg|jpeg|webp)$/i),
 });
 
-const roomParamsSchema = z.object({
-  businessId: z.string().trim().min(12).max(64),
-  code: z.string().trim().min(1).max(64),
+const roomTokenParamsSchema = z.object({
+  token: z.string().trim().min(10).max(64).regex(/^[a-zA-Z0-9_-]+$/),
 });
 
 const roomQueryBodySchema = z
@@ -53,26 +51,27 @@ router.get(
 );
 
 router.get(
-  '/rooms/:businessId/:code',
-  validate({ params: roomParamsSchema }),
+  '/rooms/:token',
+  validate({ params: roomTokenParamsSchema }),
   asyncHandler(async (req, res) => {
-    const bizObjId = parseObjectId(String(req.params.businessId), 'businessId');
-    const code = String(req.params.code).trim().toLowerCase();
-
-    const business = await Business.findById(bizObjId).select('name logoUrl category').lean();
-    if (!business) throw Errors.notFound('Hotel property not found');
+    const token = String(req.params.token).trim();
 
     const location = await BusinessLocation.findOne({
-      businessId: bizObjId,
-      code,
+      qrToken: token,
+      isActive: true,
       archivedAt: null,
     })
-      .select('name code locationType branchName isActive')
+      .select('businessId name code locationType branchName')
       .lean();
 
-    if (!location || !location.isActive) {
+    if (!location) {
       throw Errors.notFound('Room or table QR not found');
     }
+
+    const business = await Business.findById(location.businessId)
+      .select('name logoUrl category')
+      .lean();
+    if (!business) throw Errors.notFound('Hotel property not found');
 
     res.json({
       business: {
@@ -93,34 +92,30 @@ router.get(
 );
 
 router.post(
-  '/rooms/:businessId/:code/query',
+  '/rooms/:token/query',
   publicSubmissionLimiter,
-  validate({ params: roomParamsSchema, body: roomQueryBodySchema }),
+  validate({ params: roomTokenParamsSchema, body: roomQueryBodySchema }),
   asyncHandler(async (req, res) => {
-    const businessId = String(req.params.businessId).trim();
-    const bizObjId = parseObjectId(businessId, 'businessId');
-    const code = String(req.params.code).trim().toLowerCase();
-
-    const business = await Business.findById(bizObjId).select('name').lean();
-    if (!business) throw Errors.notFound('Hotel property not found');
+    const token = String(req.params.token).trim();
 
     const location = await BusinessLocation.findOne({
-      businessId: bizObjId,
-      code,
+      qrToken: token,
+      isActive: true,
       archivedAt: null,
     })
-      .select('_id name code locationType isActive')
+      .select('_id businessId name code')
       .lean();
 
-    if (!location || !location.isActive) {
+    if (!location) {
       throw Errors.notFound('Room or table QR not found');
     }
 
+    const businessId = String(location.businessId);
     const body = req.body as z.infer<typeof roomQueryBodySchema>;
-    const roomLabel = location.name || code.toUpperCase();
+    const roomLabel = location.name || location.code.toUpperCase();
 
     const queryDoc = await RoomQueryLog.create({
-      businessId: bizObjId,
+      businessId: location.businessId,
       locationId: location._id,
       roomNumber: roomLabel,
       category: body.category,

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { LocationType } from '../types/enums.js';
 import { Errors } from '../utils/errors.js';
 import { generateRandomToken } from '../utils/crypto.js';
@@ -16,6 +17,14 @@ export async function listLocations(businessId: string) {
     businessId: bizObjId,
     archivedAt: null,
   }).sort({ locationType: 1, code: 1 });
+
+  // Lazily backfill unguessable qrToken for existing rooms/tables
+  for (const loc of locations) {
+    if (!loc.qrToken) {
+      loc.qrToken = crypto.randomBytes(12).toString('base64url');
+      await loc.save();
+    }
+  }
 
   const locIds = locations.map((l) => l._id);
 
@@ -196,4 +205,20 @@ export async function deleteLocation(businessId: string, locationId: string) {
     { $set: { archivedAt: new Date(), isActive: false } },
   );
   if (!existing) throw Errors.notFound('Location not found');
+}
+
+export async function regenerateLocationToken(businessId: string, locationId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const locObjId = parseObjectId(locationId, 'locationId');
+
+  const existing = await BusinessLocation.findOne({
+    _id: locObjId,
+    businessId: bizObjId,
+    archivedAt: null,
+  });
+  if (!existing) throw Errors.notFound('Location not found');
+
+  existing.qrToken = crypto.randomBytes(12).toString('base64url');
+  await existing.save();
+  return existing.toJSON();
 }

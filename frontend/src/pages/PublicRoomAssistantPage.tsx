@@ -43,7 +43,7 @@ const CATEGORIES: Array<{
 ];
 
 export default function PublicRoomAssistantPage() {
-  const { businessId, code } = useParams<{ businessId: string; code: string }>();
+  const { token } = useParams<{ token: string }>();
 
   const [meta, setMeta] = useState<RoomMetaResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,7 +63,7 @@ export default function PublicRoomAssistantPage() {
       setLoading(true);
       setLoadError('');
       try {
-        const res = await apiRequest<RoomMetaResponse>(`/public/rooms/${businessId}/${code}`);
+        const res = await apiRequest<RoomMetaResponse>(`/public/rooms/${token}`);
         if (active) setMeta(res);
       } catch (err: any) {
         if (active) setLoadError(err?.message || 'Room QR not found');
@@ -71,7 +71,7 @@ export default function PublicRoomAssistantPage() {
         if (active) setLoading(false);
       }
     }
-    if (businessId && code) {
+    if (token) {
       void load();
     }
     return () => {
@@ -82,16 +82,16 @@ export default function PublicRoomAssistantPage() {
         // ignore
       }
     };
-  }, [businessId, code]);
+  }, [token]);
 
   const sendQuery = async (category: RoomQueryCategory, text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || !businessId || !code) return;
+    if (!trimmed || !token) return;
     setSubmitting(true);
     setErrorMsg('');
     setSentNotice('');
     try {
-      await apiRequest(`/public/rooms/${businessId}/${code}/query`, {
+      await apiRequest(`/public/rooms/${token}/query`, {
         method: 'POST',
         body: JSON.stringify({
           category,

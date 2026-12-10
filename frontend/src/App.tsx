@@ -88,7 +88,8 @@ export default function App() {
             <Routes>
               {/* Guest-Facing Public Routes */}
               <Route path="/wa/:slug" element={<PublicWhatsAppPage />} />
-              <Route path="/room/:businessId/:code" element={<PublicRoomAssistantPage />} />
+              <Route path="/room/:token" element={<PublicRoomAssistantPage />} />
+              <Route path="/r/:token" element={<PublicRoomAssistantPage />} />
 
               {/* Public Marketing, Legal & Auth Routes */}
               <Route path="/" element={<LandingPage />} />

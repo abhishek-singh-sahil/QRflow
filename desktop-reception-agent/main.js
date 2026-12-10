@@ -199,25 +199,26 @@ async function renderSimulatedPdfSlip(slip) {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
   const payImg = slip.paymentQrDataUrl
-    ? `<div style="text-align:center;margin:10px 0;"><img src="${slip.paymentQrDataUrl}" style="width:140px;height:140px;border:1px solid #ccc;padding:4px;"/><div style="font-size:11px;font-weight:bold;">SCAN TO PAY</div></div>`
+    ? `<div style="text-align:center;padding:4px 0;"><img src="${slip.paymentQrDataUrl}" style="width:128px;height:128px;border:1px solid #cbd5e1;padding:4px;display:block;margin:0 auto;"/><div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin-top:4px;">Scan to Pay</div></div>`
     : '';
-  const html = `<!doctype html><html><body style="font-family:monospace;width:280px;margin:16px auto;color:#111;font-size:12px;">
-    <div style="text-align:center;border-bottom:1px dashed #666;padding-bottom:8px;">
-      <div style="font-size:16px;font-weight:900;">MOTEL DIVINE INTERNATIONAL</div>
-      <div style="font-size:11px;">We welcome you at Motel Divine International</div>
+  const html = `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:16px auto;color:#0f172a;font-size:12px;background:#fff;padding:18px;border:1px dashed #94a3b8;">
+    <div style="text-align:center;border-bottom:1px dashed #cbd5e1;padding-bottom:10px;margin-bottom:10px;">
+      <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;">MOTEL DIVINE INTERNATIONAL</div>
+      <div style="font-size:11px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
     </div>
     ${payImg}
-    <div style="border-bottom:1px dashed #666;padding:8px 0;">
-      <div><b>Name :</b> ${esc(slip.name || 'Guest')}</div>
-      <div><b>Mobile :</b> ${esc(slip.phone || '-')}</div>
-      <div><b>Date :</b> ${esc(new Date(slip.timestamp || Date.now()).toLocaleString())}</div>
+    <div style="border-top:1px dashed #cbd5e1;border-bottom:1px dashed #cbd5e1;padding:8px 0;margin:10px 0;font-size:11px;line-height:1.6;">
+      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Name :</span><span style="font-weight:700;">${esc(slip.name || 'Guest')}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Mobile :</span><span>${esc(slip.phone || '-')}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Date :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
     </div>
-    <div style="border:2px solid #111;padding:8px;margin:10px 0;text-align:center;">
-      <div style="font-weight:bold;">${esc(slip.offerTitle || 'WELCOME OFFER')}</div>
-      <div>${esc(slip.discountText || '')}</div>
-      <div style="font-size:15px;font-weight:900;margin-top:6px;">[ ${esc(slip.couponCode)} ]</div>
+    <div style="border:2px solid #0f172a;background:#f8fafc;padding:10px;margin:10px 0;text-align:center;">
+      <div style="font-weight:700;font-size:12px;text-transform:uppercase;">${esc(slip.offerTitle || 'WELCOME OFFER')}</div>
+      <div style="font-size:11px;margin-top:2px;">${esc(slip.discountText || '')}</div>
+      <div style="font-size:14px;font-weight:800;letter-spacing:0.12em;padding-top:6px;margin-top:6px;border-top:1px dashed #cbd5e1;">${esc(slip.couponCode)}</div>
+      <div style="font-size:10px;color:#64748b;margin-top:3px;">Valid: ${esc(slip.validHours || 'Valid Today')}</div>
     </div>
-    <div style="font-size:10px;text-align:center;color:#444;">${esc(slip.termsAndConditions)}</div>
+    <div style="border-top:1px dashed #cbd5e1;padding-top:8px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}</div>
   </body></html>`;
 
   const previewWin = new BrowserWindow({
@@ -290,9 +291,10 @@ async function printCouponSlip(slip) {
     printer.newLine();
     printer.setTextDoubleHeight();
     printer.bold(true);
-    printer.println(`[ ${slip.couponCode} ]`);
+    printer.println(slip.couponCode);
     printer.bold(false);
     printer.setTextNormal();
+    printer.println(`Valid: ${slip.validHours || 'Valid Today'}`);
     printer.newLine();
 
     printer.drawLine();
@@ -647,15 +649,25 @@ ipcMain.handle('agent:test-voice', () => {
 });
 
 ipcMain.handle('agent:test-print', async () => {
+  let liveOffer = null;
+  try {
+    const res = await fetchBackendJson('/api/logs/active-offer');
+    liveOffer = res?.offer || null;
+  } catch {
+    liveOffer = null;
+  }
+
   await printCouponSlip({
     logId: `test-${Date.now()}`,
-    name: 'Mr. Shyam (Test)',
+    name: 'Mr. Shyam Kumar',
     phone: '+91 9876543210',
-    couponCode: 'DIVINE-TEST-1001',
-    offerTitle: 'Morning Printer Check',
-    discountText: 'Flat 15% OFF on Dine-In & Room Service',
-    termsAndConditions: 'Test receipt generated from Reception Companion App.',
-    landingPageUrl: 'https://qrformflow.vercel.app',
+    couponCode: `${liveOffer?.couponPrefix || 'DIVINE'}-TEST-4821`,
+    offerTitle: liveOffer?.offerTitle || 'Morning Printer Check',
+    discountText: liveOffer?.discountText || 'Flat 15% OFF on Dine-In & Room Service',
+    validHours: liveOffer?.validHours || 'Valid Today',
+    termsAndConditions:
+      liveOffer?.termsAndConditions || 'Test receipt generated from HotMag Reception.',
+    paymentQrDataUrl: liveOffer?.paymentQrDataUrl || null,
     timestamp: new Date().toISOString(),
   });
   return { ok: true };

@@ -60,6 +60,7 @@ export function buildPrintSlipPayload(log: {
   offerTitle: string;
   discountText: string;
   termsAndConditions: string;
+  validHours?: string;
   landingPageUrl: string;
   paymentQrDataUrl?: string | null;
   checkInTime: Date;
@@ -73,10 +74,31 @@ export function buildPrintSlipPayload(log: {
     offerTitle: log.offerTitle,
     discountText: log.discountText,
     termsAndConditions: log.termsAndConditions,
+    validHours: log.validHours || 'Valid Today',
     landingPageUrl: log.landingPageUrl,
     paymentQrDataUrl: log.paymentQrDataUrl || null,
     timestamp: (log.checkInTime || new Date()).toISOString(),
   };
+}
+
+export async function buildLivePrintSlipPayload(log: any) {
+  const base = buildPrintSlipPayload(log);
+  try {
+    const activeOffer = await resolveActiveOfferForToday(String(log.businessId));
+    if (activeOffer) {
+      return {
+        ...base,
+        offerTitle: activeOffer.offerTitle || base.offerTitle,
+        discountText: activeOffer.discountText || base.discountText,
+        termsAndConditions: activeOffer.termsAndConditions || base.termsAndConditions,
+        validHours: activeOffer.validHours || base.validHours,
+        paymentQrDataUrl: activeOffer.paymentQrDataUrl ?? base.paymentQrDataUrl ?? null,
+      };
+    }
+  } catch (err) {
+    logger.warn({ err }, 'Could not resolve live offer for print payload; using log snapshot');
+  }
+  return base;
 }
 
 export async function triggerPostCaptureAutomation(params: {
@@ -181,7 +203,8 @@ export async function processScheduledPrintJobs(): Promise<number> {
     if (!log) break;
 
     const bizId = String(log.businessId);
-    emitToBusiness(bizId, 'guest:print-slip', buildPrintSlipPayload(log));
+    const slipPayload = await buildLivePrintSlipPayload(log);
+    emitToBusiness(bizId, 'guest:print-slip', slipPayload);
     emitToBusiness(bizId, 'log:updated', log.toJSON());
     dispatched++;
     logger.info({ logId: log.id, businessId: bizId, couponCode: log.couponCode }, 'Dispatched scheduled thermal print job');

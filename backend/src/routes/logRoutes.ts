@@ -25,7 +25,8 @@ import { idParamSchema } from '../validators/formValidators.js';
 import { CustomerLog, parseObjectId } from '../models/index.js';
 import { emitToBusiness } from '../realtime/socketServer.js';
 import {
-  buildPrintSlipPayload,
+  buildLivePrintSlipPayload,
+  resolveActiveOfferForToday,
   triggerPostCaptureAutomation,
 } from '../services/receptionAutomationService.js';
 
@@ -149,6 +150,16 @@ function resolveBusinessId(req: Request): string {
 }
 
 router.get(
+  '/active-offer',
+  requireAuthOrDesktopKey,
+  asyncHandler(async (req, res) => {
+    const businessId = resolveBusinessId(req);
+    const offer = await resolveActiveOfferForToday(businessId);
+    res.json({ offer: offer ? offer.toJSON() : null });
+  }),
+);
+
+router.get(
   '/',
   requireAuthOrDesktopKey,
   asyncHandler(async (req, res) => {
@@ -222,7 +233,8 @@ router.post(
     const log = await CustomerLog.findOne({ _id: logId, businessId: bizObjId });
     if (!log) throw Errors.notFound('Customer log not found');
 
-    emitToBusiness(businessId, 'guest:print-slip', buildPrintSlipPayload(log));
+    const slipPayload = await buildLivePrintSlipPayload(log);
+    emitToBusiness(businessId, 'guest:print-slip', slipPayload);
     res.json({ dispatched: true, logId: log.id });
   }),
 );

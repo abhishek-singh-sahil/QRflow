@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useIsFetching, useIsMutating } from '@tanstack/react-query';
+import { useIsMutating } from '@tanstack/react-query';
 import {
   LayoutDashboard,
   MapPin,
@@ -64,9 +64,8 @@ export function DashboardLayout() {
     system: true,
   });
 
-  const isFetching = useIsFetching();
   const isMutating = useIsMutating();
-  const networkBusy = isFetching > 0 || isMutating > 0 || switchingBiz;
+  const networkBusy = isMutating > 0 || switchingBiz;
 
   const visibleGroups = useMemo(
     () =>
@@ -235,9 +234,9 @@ export function DashboardLayout() {
       </aside>
 
       {/* Mobile Header + Drawer */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 relative">
         {networkBusy && (
-          <div className="h-1 w-full bg-[#E8DCC8] overflow-hidden no-print">
+          <div className="absolute top-0 left-0 right-0 z-30 h-0.5 bg-[#E8DCC8] overflow-hidden pointer-events-none no-print">
             <div className="h-full w-1/3 bg-[#47785B] animate-pulse rounded-r" />
           </div>
         )}

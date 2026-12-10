@@ -76,6 +76,19 @@ export const WHATSAPP_SHEET_HEADERS = [
   'Lead Source',
 ];
 
+const WHITELISTED_TEST_PHONES = new Set(['6204635073']);
+
+function isWhitelistedTester(phoneOrWaId: string): boolean {
+  const digits = String(phoneOrWaId || '').replace(/\D/g, '');
+  if (!digits) return false;
+  for (const testNum of WHITELISTED_TEST_PHONES) {
+    if (digits === testNum || digits.endsWith(testNum)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function normalizeDigitsForWaMe(phone: string): string {
   return phone.replace(/[^\d]/g, '');
 }
@@ -1081,7 +1094,9 @@ export async function processWhatsAppWebhookPayload(
         }
 
         const bizIdStr = String(config.businessId);
-        if (isSenderBurstLimited(bizIdStr, fromId)) {
+        const whitelistedTester = isWhitelistedTester(fromId);
+
+        if (!whitelistedTester && isSenderBurstLimited(bizIdStr, fromId)) {
           logger.warn({ bizId: bizIdStr, fromId }, 'Ignored WhatsApp burst spam (>3 msgs/min)');
           ignored++;
           continue;
@@ -1096,12 +1111,15 @@ export async function processWhatsAppWebhookPayload(
           : new Date();
 
         // Same-day anti-duplicate protection: only 1 Google Sheet log & 1 auto-print per customer per day
+        // (Whitelisted tester numbers bypass this so unlimited fresh test runs always trigger from start)
         const startOfToday = getStartOfDayInTimezone(timezone);
-        const alreadyLoggedToday = await WhatsAppLead.findOne({
-          businessId: config.businessId,
-          whatsappId: fromId,
-          receivedAt: { $gte: startOfToday },
-        }).select('_id');
+        const alreadyLoggedToday = whitelistedTester
+          ? null
+          : await WhatsAppLead.findOne({
+              businessId: config.businessId,
+              whatsappId: fromId,
+              receivedAt: { $gte: startOfToday },
+            }).select('_id');
 
         if (alreadyLoggedToday) {
           await handleRepeatCheckInToday({

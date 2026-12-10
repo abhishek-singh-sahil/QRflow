@@ -111,19 +111,34 @@ export async function apiRequest<T>(
     requestHeaders.set('X-Business-Id', activeBusinessId);
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...rest,
-      credentials: 'include',
-      headers: requestHeaders,
-    });
-  } catch {
-    throw new ApiError(
-      0,
-      'NETWORK_ERROR',
-      'Cannot reach the API server. Please check that the backend is live and CORS / VITE_API_BASE_URL are configured.',
-    );
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...rest,
+        credentials: 'include',
+        headers: requestHeaders,
+      });
+      if (response.status >= 502 && response.status <= 504 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      break;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      throw new ApiError(
+        0,
+        'NETWORK_ERROR',
+        'Cannot reach the API server. Please check your internet connection and try again.',
+      );
+    }
+  }
+
+  if (!response) {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the API server. Please try again.');
   }
 
   if (response.status === 401 && !skipAuthRefresh && !path.startsWith('/auth/')) {

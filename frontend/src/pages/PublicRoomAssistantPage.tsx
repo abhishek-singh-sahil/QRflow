@@ -237,7 +237,7 @@ export default function PublicRoomAssistantPage() {
   // GATE 1: Room not checked in yet
   if (!meta.checkedIn) {
     return (
-      <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F5F7F5] flex items-start sm:items-center justify-center p-4 py-6">
         <div className="w-full max-w-sm bg-white rounded-[28px] border border-[#E2E8E4] shadow-sm p-7 text-center space-y-4">
           <h1 className="text-2xl font-extrabold tracking-tight text-[#1B7B47] uppercase">
             {meta.business.name}
@@ -262,7 +262,7 @@ export default function PublicRoomAssistantPage() {
   // GATE 2: Last 4 digits of booking phone verification
   if (!verifyToken) {
     return (
-      <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#F5F7F5] flex items-start sm:items-center justify-center p-4 py-6">
         <div className="w-full max-w-sm bg-white rounded-[28px] border border-[#E2E8E4] shadow-sm p-7 space-y-5">
           <div className="text-center space-y-1.5">
             <h1 className="text-2xl font-extrabold tracking-tight text-[#1B7B47] uppercase">
@@ -315,7 +315,7 @@ export default function PublicRoomAssistantPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F5F7F5] flex items-start sm:items-center justify-center p-4 py-6">
       <div className="w-full max-w-sm bg-white rounded-[28px] border border-[#E2E8E4] shadow-sm p-6 space-y-5">
         {/* Header */}
         <div className="text-center space-y-1.5">

@@ -70,6 +70,7 @@ export default function WhatsAppManagementPage() {
     queryKey: ['whatsapp-config', activeBusiness?.id],
     queryFn: () => apiRequest<{ config: WhatsAppConfigRecord }>('/whatsapp/config'),
     enabled: Boolean(activeBusiness?.id),
+    refetchInterval: 15000,
   });
 
   const googleStatusQuery = useQuery({
@@ -457,25 +458,34 @@ export default function WhatsAppManagementPage() {
                     className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                   />
                 </div>
-                {cfg?.lastAutoReplyStatus && (
-                  <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white">
-                    <span className="font-medium text-[#34251E]">Last Auto-Reply: </span>
-                    <span
-                      className={
-                        cfg.lastAutoReplyStatus === 'SENT'
-                          ? 'text-[#47785B] font-semibold'
-                          : 'text-[#B94A48] font-semibold'
-                      }
-                    >
-                      {cfg.lastAutoReplyStatus}
-                    </span>
-                    {cfg.lastAutoReplyError && (
-                      <p className="text-[11px] text-[#B94A48] mt-0.5 break-all">
-                        {cfg.lastAutoReplyError}
-                      </p>
+                <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-medium text-[#34251E]">Last Greeting Delivery Status: </span>
+                    {cfg?.lastAutoReplyStatus ? (
+                      <span
+                        className={
+                          cfg.lastAutoReplyStatus === 'FAILED'
+                            ? 'text-[#B94A48] font-semibold'
+                            : 'text-[#47785B] font-semibold'
+                        }
+                      >
+                        {cfg.lastAutoReplyStatus}
+                      </span>
+                    ) : (
+                      <span className="text-[#958273]">Waiting for first guest message</span>
+                    )}
+                    {cfg?.lastAutoReplyAt && (
+                      <span className="text-[11px] text-[#958273] ml-2">
+                        ({new Date(cfg.lastAutoReplyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                      </span>
                     )}
                   </div>
-                )}
+                  {cfg?.lastAutoReplyError && (
+                    <p className="w-full text-[11px] text-[#B94A48] mt-0.5 break-all">
+                      Error: {cfg.lastAutoReplyError}
+                    </p>
+                  )}
+                </div>
 
                 {/* Sequential Timed Follow-Up Replies */}
                 <div className="pt-3 border-t border-[#D4C0A5]/70 space-y-3">
@@ -590,6 +600,47 @@ export default function WhatsAppManagementPage() {
                         }
                         className="w-full border border-[#D4C0A5] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#49352A]"
                       />
+                      {(() => {
+                        const st = cfg?.scheduledStepStatuses?.[idx];
+                        if (!st) {
+                          return (
+                            <p className="text-[11px] text-[#958273]">
+                              Status: Not triggered yet
+                            </p>
+                          );
+                        }
+                        const displayState = (st.deliveryStatus || st.status || 'PENDING').toUpperCase();
+                        const isErr = displayState === 'FAILED';
+                        const isOk = displayState === 'SENT' || displayState === 'DELIVERED' || displayState === 'READ';
+                        return (
+                          <div className="text-[11px] flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div>
+                              <span className="font-medium text-[#34251E]">Delivery Status: </span>
+                              <span
+                                className={
+                                  isErr
+                                    ? 'text-[#B94A48] font-semibold'
+                                    : isOk
+                                      ? 'text-[#47785B] font-semibold'
+                                      : 'text-[#B45309] font-semibold'
+                                }
+                              >
+                                {displayState}
+                              </span>
+                              {st.customerName && (
+                                <span className="text-[#958273] ml-1.5">
+                                  ({st.customerName} · {st.toPhone})
+                                </span>
+                              )}
+                            </div>
+                            {st.error && (
+                              <p className="w-full text-[#B94A48] break-all">
+                                Error: {st.error}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>

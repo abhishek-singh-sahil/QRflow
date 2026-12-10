@@ -161,6 +161,41 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     }),
   ]);
 
+  const recentScheduled = await ScheduledWhatsAppReply.find({
+    businessId: config.businessId,
+  })
+    .sort({ createdAt: -1 })
+    .limit(40)
+    .lean();
+
+  const scheduledStepStatuses: Record<
+    number,
+    {
+      status: string;
+      deliveryStatus?: string | null;
+      error?: string | null;
+      customerName?: string;
+      toPhone?: string;
+      sendAt?: string;
+      sentAt?: string | null;
+    }
+  > = {};
+
+  for (const job of recentScheduled) {
+    const idx = typeof job.stepIndex === 'number' ? job.stepIndex : 0;
+    if (!scheduledStepStatuses[idx]) {
+      scheduledStepStatuses[idx] = {
+        status: job.status,
+        deliveryStatus: job.deliveryStatus ?? job.status,
+        error: job.error ?? null,
+        customerName: job.customerName,
+        toPhone: job.toPhone,
+        sendAt: job.sendAt ? new Date(job.sendAt).toISOString() : undefined,
+        sentAt: job.sentAt ? new Date(job.sentAt).toISOString() : null,
+      };
+    }
+  }
+
   return {
     ...config.toJSON(),
     publicUrl,
@@ -171,6 +206,7 @@ export async function getOrCreateWhatsAppConfig(businessId: string) {
     webhookUrl: `${env.API_URL}/api/webhooks/whatsapp/${config.publicSlug}`,
     sharedWebhookUrl: `${env.API_URL}/api/webhooks/whatsapp`,
     webhookVerifyToken: config.webhookVerifyToken,
+    scheduledStepStatuses,
     cloudIntegration: {
       provider: config.provider || 'META',
       dotpeWabaNumber: config.dotpeWabaNumber ?? null,
@@ -819,8 +855,46 @@ export async function processWhatsAppWebhookPayload(
   payload: Record<string, any>,
   options?: { scopedConfig?: any | null },
 ) {
-  // Handle DotPe DLR delivery status events cleanly
+  // Handle DotPe DLR delivery status events and record delivered/failed status
   if (payload?.status?.jobid && payload?.metadata) {
+    const dlr = payload.status;
+    const rawStatus = String(dlr.status || '').toUpperCase();
+    const mappedStatus = rawStatus === 'FAILED' ? 'FAILED' : rawStatus || 'SENT';
+    const dlrError = dlr.errors ? JSON.stringify(dlr.errors).slice(0, 300) : null;
+    const jobIdStr = `dotpe-${dlr.jobid}`;
+
+    await ScheduledWhatsAppReply.updateMany(
+      { externalJobId: jobIdStr },
+      {
+        $set: {
+          deliveryStatus: mappedStatus,
+          ...(mappedStatus === 'FAILED' ? { status: 'FAILED', error: dlrError || 'Delivery failed' } : {}),
+        },
+      },
+    ).catch(() => undefined);
+
+    const wabaPhone = payload.metadata.wabaDisplayPhone
+      ? String(payload.metadata.wabaDisplayPhone).replace(/\D/g, '')
+      : '';
+    const cfgFilter = options?.scopedConfig
+      ? { _id: options.scopedConfig._id }
+      : wabaPhone
+        ? { provider: 'DOTPE', dotpeWabaNumber: wabaPhone }
+        : null;
+
+    if (cfgFilter) {
+      await WhatsAppConfig.updateOne(cfgFilter, {
+        $set: {
+          lastAutoReplyStatus: mappedStatus,
+          lastAutoReplyError:
+            mappedStatus === 'FAILED'
+              ? dlrError || `Delivery failed for ${dlr.recipient || 'recipient'}`
+              : null,
+          lastAutoReplyAt: new Date(),
+        },
+      }).catch(() => undefined);
+    }
+
     return { processed: 0, duplicates: 0, ignored: 1 };
   }
 
@@ -1053,16 +1127,19 @@ export async function processWhatsAppWebhookPayload(
               (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
               'View Offer';
 
+            const { dateStr: schedDateStr } = formatDateAndTime(new Date(), timezone);
             await ScheduledWhatsAppReply.insertMany(
-              seq.map((step: any) => {
+              seq.map((step: any, idx: number) => {
                 const mult = step.delayUnit === 'HOURS' ? 3600_000 : 60_000;
                 const personalized = String(step.message || '')
                   .replace(/\{name\}/gi, customerName)
+                  .replace(/\{date\}/gi, schedDateStr)
                   .replace(/\{coupon\}/gi, automation.log.couponCode)
                   .replace(/\{offer\}/gi, automation.log.offerTitle);
                 return {
                   businessId: config.businessId,
                   whatsAppConfigId: config._id,
+                  stepIndex: idx,
                   toPhone: fromId.replace(/\D/g, ''),
                   customerName,
                   messageText: personalized,
@@ -1070,6 +1147,7 @@ export async function processWhatsAppWebhookPayload(
                   buttonUrl: step.includeOfferLink && buttonUrl ? buttonUrl : null,
                   sendAt: new Date(nowMs + Math.max(1, Number(step.delayValue) || 1) * mult),
                   status: 'PENDING',
+                  deliveryStatus: 'PENDING',
                 };
               }),
             );
@@ -1378,9 +1456,25 @@ export async function processScheduledWhatsAppReplies(): Promise<number> {
       if (!dotpeRes.sent) {
         await ScheduledWhatsAppReply.updateOne(
           { _id: job._id },
-          { $set: { status: 'FAILED', error: dotpeRes.error || 'DotPe send failed' } },
+          {
+            $set: {
+              status: 'FAILED',
+              deliveryStatus: 'FAILED',
+              error: dotpeRes.error || 'DotPe send failed',
+            },
+          },
         );
       } else {
+        await ScheduledWhatsAppReply.updateOne(
+          { _id: job._id },
+          {
+            $set: {
+              deliveryStatus: 'SENT',
+              externalJobId: dotpeRes.messageId || null,
+              error: null,
+            },
+          },
+        );
         sentCount++;
       }
       continue;
@@ -1439,15 +1533,31 @@ export async function processScheduledWhatsAppReplies(): Promise<number> {
         const errText = await res.text().catch(() => '');
         await ScheduledWhatsAppReply.updateOne(
           { _id: job._id },
-          { $set: { status: 'FAILED', error: `HTTP ${res.status}: ${errText.slice(0, 300)}` } },
+          {
+            $set: {
+              status: 'FAILED',
+              deliveryStatus: 'FAILED',
+              error: `HTTP ${res.status}: ${errText.slice(0, 300)}`,
+            },
+          },
         );
       } else {
+        await ScheduledWhatsAppReply.updateOne(
+          { _id: job._id },
+          { $set: { deliveryStatus: 'SENT', error: null } },
+        );
         sentCount++;
       }
     } catch (err: any) {
       await ScheduledWhatsAppReply.updateOne(
         { _id: job._id },
-        { $set: { status: 'FAILED', error: err?.message || 'Network error' } },
+        {
+          $set: {
+            status: 'FAILED',
+            deliveryStatus: 'FAILED',
+            error: err?.message || 'Network error',
+          },
+        },
       );
     }
   }

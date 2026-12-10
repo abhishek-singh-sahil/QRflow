@@ -8,6 +8,7 @@ export interface IScheduledWhatsAppReply extends Document {
   id: string;
   businessId: Types.ObjectId;
   whatsAppConfigId: Types.ObjectId;
+  stepIndex: number;
   toPhone: string;
   customerName: string;
   messageText: string;
@@ -15,6 +16,8 @@ export interface IScheduledWhatsAppReply extends Document {
   buttonUrl: string | null;
   sendAt: Date;
   status: ScheduledReplyStatus;
+  deliveryStatus: string | null;
+  externalJobId: string | null;
   sentAt: Date | null;
   error: string | null;
   createdAt: Date;
@@ -25,6 +28,7 @@ const ScheduledWhatsAppReplySchema = new Schema<IScheduledWhatsAppReply>(
   {
     businessId: { type: Schema.Types.ObjectId, ref: 'Business', required: true, index: true },
     whatsAppConfigId: { type: Schema.Types.ObjectId, ref: 'WhatsAppConfig', required: true },
+    stepIndex: { type: Number, default: 0 },
     toPhone: { type: String, required: true, trim: true, maxlength: 32 },
     customerName: { type: String, default: 'Guest', trim: true, maxlength: 120 },
     messageText: { type: String, required: true, trim: true, maxlength: 1000 },
@@ -37,6 +41,8 @@ const ScheduledWhatsAppReplySchema = new Schema<IScheduledWhatsAppReply>(
       default: 'PENDING',
       index: true,
     },
+    deliveryStatus: { type: String, default: null, trim: true, maxlength: 32 },
+    externalJobId: { type: String, default: null, trim: true, maxlength: 80 },
     sentAt: { type: Date, default: null },
     error: { type: String, default: null, maxlength: 400 },
   },

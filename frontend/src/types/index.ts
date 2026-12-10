@@ -320,6 +320,18 @@ export interface WhatsAppConfigRecord {
   webhookUrl: string;
   sharedWebhookUrl?: string;
   webhookVerifyToken?: string | null;
+  scheduledStepStatuses?: Record<
+    number,
+    {
+      status: string;
+      deliveryStatus?: string | null;
+      error?: string | null;
+      customerName?: string;
+      toPhone?: string;
+      sendAt?: string;
+      sentAt?: string | null;
+    }
+  >;
   cloudIntegration: {
     provider?: 'META' | 'DOTPE';
     dotpeWabaNumber?: string | null;

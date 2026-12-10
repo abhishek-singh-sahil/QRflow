@@ -817,35 +817,6 @@ export default function WhatsAppManagementPage() {
                 )}
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-[#34251E]">
-                      Webhook Verify Token
-                    </label>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!webhookVerifyToken) return;
-                        await navigator.clipboard.writeText(webhookVerifyToken);
-                        setCopiedToken(true);
-                        setTimeout(() => setCopiedToken(false), 1800);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-[#49352A] underline cursor-pointer"
-                    >
-                      {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                      {copiedToken ? 'Copied' : 'Copy Token'}
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    disabled={!isOwner}
-                    value={webhookVerifyToken}
-                    onChange={(e) => setWebhookVerifyToken(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-[#49352A]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-[#34251E]">
                     WhatsApp API Provider
                   </label>
@@ -856,14 +827,14 @@ export default function WhatsAppManagementPage() {
                     className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                   >
                     <option value="META">Meta WhatsApp Cloud API</option>
-                    <option value="DOTPE">DotPe WhatsApp API (Recommended for Motel Divine)</option>
+                    <option value="DOTPE">DotPe WhatsApp API</option>
                   </select>
                 </div>
 
-                {provider === 'DOTPE' && (
+                {provider === 'DOTPE' ? (
                   <div className="p-4 rounded-lg bg-[#ECFDF3]/70 border border-[#86EFAC] space-y-3">
                     <p className="text-xs font-semibold text-[#166534]">
-                      DotPe WhatsApp Credentials (use Callback URL above in DotPe Merchant Panel → API → Webhook)
+                      DotPe WhatsApp Credentials (paste the Webhook Callback URL above into DotPe Merchant Panel → API → Webhook)
                     </p>
                     <div className="grid sm:grid-cols-2 gap-4">
                       <Input
@@ -899,134 +870,109 @@ export default function WhatsAppManagementPage() {
                       </div>
                     </div>
                   </div>
-                )}
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-sm font-medium text-[#34251E]">
+                          Webhook Verify Token
+                        </label>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!webhookVerifyToken) return;
+                            await navigator.clipboard.writeText(webhookVerifyToken);
+                            setCopiedToken(true);
+                            setTimeout(() => setCopiedToken(false), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs text-[#49352A] underline cursor-pointer"
+                        >
+                          {copiedToken ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                          {copiedToken ? 'Copied' : 'Copy Token'}
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        disabled={!isOwner}
+                        value={webhookVerifyToken}
+                        onChange={(e) => setWebhookVerifyToken(e.target.value)}
+                        placeholder="Minimum 8 characters"
+                        className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm font-mono focus:outline-none focus:border-[#49352A]"
+                      />
+                    </div>
 
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <Input
-                    label="Meta Phone Number ID"
-                    placeholder="e.g. 123456789012345"
-                    disabled={!isOwner}
-                    value={phoneNumberId}
-                    onChange={(e) => setPhoneNumberId(e.target.value)}
-                  />
-                  <Input
-                    label="WABA ID (Optional)"
-                    placeholder="WhatsApp Business Account ID"
-                    disabled={!isOwner}
-                    value={wabaId}
-                    onChange={(e) => setWabaId(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-[#34251E]">
-                    WhatsApp API Provider
-                  </label>
-                  <select
-                    disabled={!isOwner}
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value as 'META' | 'DOTPE')}
-                    className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                  >
-                    <option value="META">Meta WhatsApp Cloud API</option>
-                    <option value="DOTPE">DotPe WhatsApp API (Recommended for Motel Divine)</option>
-                  </select>
-                </div>
-
-                {provider === 'DOTPE' && (
-                  <div className="p-4 rounded-lg bg-[#ECFDF3]/70 border border-[#86EFAC] space-y-3">
-                    <p className="text-xs font-semibold text-[#166534]">
-                      DotPe WhatsApp Credentials (use Callback URL above in DotPe Merchant Panel → API → Webhook)
-                    </p>
                     <div className="grid sm:grid-cols-2 gap-4">
                       <Input
-                        label="DotPe WABA Number (with 91)"
-                        placeholder="e.g. 917060111542"
+                        label="Meta Phone Number ID"
+                        placeholder="e.g. 123456789012345"
                         disabled={!isOwner}
-                        value={dotpeWabaNumber}
-                        onChange={(e) => setDotpeWabaNumber(e.target.value)}
+                        value={phoneNumberId}
+                        onChange={(e) => setPhoneNumberId(e.target.value)}
                       />
+                      <Input
+                        label="WABA ID (Optional)"
+                        placeholder="WhatsApp Business Account ID"
+                        disabled={!isOwner}
+                        value={wabaId}
+                        onChange={(e) => setWabaId(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
                           <label className="block text-sm font-medium text-[#34251E]">
-                            DotPe API Key (Dotpe-Api-Key)
+                            Meta App Secret
                           </label>
-                          {cfg?.cloudIntegration.dotpeApiKeyConfigured && (
+                          {cfg?.cloudIntegration.appSecretConfigured && (
                             <Badge tone="success">
-                              Saved{cfg.cloudIntegration.dotpeApiKeyHint ? ` ••••${cfg.cloudIntegration.dotpeApiKeyHint}` : ''}
+                              Saved{cfg.cloudIntegration.appSecretHint ? ` ••••${cfg.cloudIntegration.appSecretHint}` : ''}
                             </Badge>
                           )}
                         </div>
                         <input
                           type="password"
+                          autoComplete="new-password"
                           disabled={!isOwner}
-                          value={dotpeApiKey}
-                          onChange={(e) => setDotpeApiKey(e.target.value)}
+                          value={appSecret}
+                          onChange={(e) => setAppSecret(e.target.value)}
                           placeholder={
-                            cfg?.cloudIntegration.dotpeApiKeyConfigured
-                              ? 'Leave blank to keep saved DotPe API key'
-                              : 'Paste dpmat-... API key'
+                            cfg?.cloudIntegration.appSecretConfigured
+                              ? 'Enter new secret to rotate'
+                              : 'From Meta App Settings → Basic'
+                          }
+                          className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-sm font-medium text-[#34251E]">
+                            Access Token (Optional)
+                          </label>
+                          {cfg?.cloudIntegration.accessTokenConfigured && (
+                            <Badge tone="success">
+                              Saved{cfg.cloudIntegration.accessTokenHint ? ` ••••${cfg.cloudIntegration.accessTokenHint}` : ''}
+                            </Badge>
+                          )}
+                        </div>
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          disabled={!isOwner}
+                          value={accessToken}
+                          onChange={(e) => setAccessToken(e.target.value)}
+                          placeholder={
+                            cfg?.cloudIntegration.accessTokenConfigured
+                              ? 'Enter new token to rotate'
+                              : 'System User Permanent Token'
                           }
                           className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                         />
                       </div>
                     </div>
-                  </div>
+                  </>
                 )}
-
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-sm font-medium text-[#34251E]">
-                        Meta App Secret
-                      </label>
-                      {cfg?.cloudIntegration.appSecretConfigured && (
-                        <Badge tone="success">
-                          Saved{cfg.cloudIntegration.appSecretHint ? ` ••••${cfg.cloudIntegration.appSecretHint}` : ''}
-                        </Badge>
-                      )}
-                    </div>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      disabled={!isOwner}
-                      value={appSecret}
-                      onChange={(e) => setAppSecret(e.target.value)}
-                      placeholder={
-                        cfg?.cloudIntegration.appSecretConfigured
-                          ? 'Enter new secret to rotate'
-                          : 'From Meta App Settings → Basic'
-                      }
-                      className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-sm font-medium text-[#34251E]">
-                        Access Token (Optional)
-                      </label>
-                      {cfg?.cloudIntegration.accessTokenConfigured && (
-                        <Badge tone="success">
-                          Saved{cfg.cloudIntegration.accessTokenHint ? ` ••••${cfg.cloudIntegration.accessTokenHint}` : ''}
-                        </Badge>
-                      )}
-                    </div>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      disabled={!isOwner}
-                      value={accessToken}
-                      onChange={(e) => setAccessToken(e.target.value)}
-                      placeholder={
-                        cfg?.cloudIntegration.accessTokenConfigured
-                          ? 'Enter new token to rotate'
-                          : 'System User Permanent Token'
-                      }
-                      className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
-                    />
-                  </div>
-                </div>
               </div>
 
               {isOwner && (

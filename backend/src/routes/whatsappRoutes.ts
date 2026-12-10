@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { AppModule, MembershipRole } from '../types/enums.js';
 import { requireAuth, requireModule, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -10,11 +11,17 @@ import {
 } from '../validators/whatsappValidators.js';
 import * as whatsappController from '../controllers/whatsappController.js';
 
+const uploadImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
 const router = Router();
 router.use(requireAuth, requireModule(AppModule.WHATSAPP));
 
 router.get('/config', asyncHandler(whatsappController.getConfig));
 router.put('/config', requireRole(MembershipRole.OWNER), validate({ body: updateWhatsAppConfigSchema }), asyncHandler(whatsappController.updateConfig));
+router.post('/greeting-image', requireRole(MembershipRole.OWNER), uploadImage.single('image'), asyncHandler(whatsappController.uploadGreetingImage));
 router.post('/qr/regenerate', requireRole(MembershipRole.OWNER), asyncHandler(whatsappController.regenerateQr));
 router.get('/qr/download', asyncHandler(whatsappController.downloadQr));
 router.get('/stats', asyncHandler(whatsappController.getStats));

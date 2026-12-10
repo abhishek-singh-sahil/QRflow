@@ -42,6 +42,8 @@ export default function WhatsAppManagementPage() {
   const [autoReplyMessage, setAutoReplyMessage] = useState(
     'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
   );
+  const [autoReplyImageUrl, setAutoReplyImageUrl] = useState('');
+  const [uploadingGreetingImg, setUploadingGreetingImg] = useState(false);
   const [autoReplyButtonText, setAutoReplyButtonText] = useState('View Offer');
   const [autoReplySequence, setAutoReplySequence] = useState<AutoReplySequenceStep[]>([]);
   const [provider, setProvider] = useState<'META' | 'DOTPE'>('META');
@@ -121,6 +123,7 @@ export default function WhatsAppManagementPage() {
         ? cfg.autoReplyMessage
         : 'Welcome to Motel Divine International, {name}! Date: {date}. Your coupon code is {coupon}.',
     );
+    setAutoReplyImageUrl(cfg.autoReplyImageUrl ?? '');
     setAutoReplyButtonText(cfg.autoReplyButtonText || 'View Offer');
     setAutoReplySequence(Array.isArray(cfg.autoReplySequence) ? cfg.autoReplySequence : []);
     setProvider(cfg.cloudIntegration?.provider || 'META');
@@ -145,6 +148,7 @@ export default function WhatsAppManagementPage() {
           whatsappNumber,
           defaultMessage,
           autoReplyMessage,
+          autoReplyImageUrl: autoReplyImageUrl.trim() || null,
           autoReplyButtonText: autoReplyButtonText.trim() || 'View Offer',
           autoReplySequence: autoReplySequence.filter((s) => s.message.trim().length > 0),
           ...(webhookVerifyToken.trim().length >= 8
@@ -435,28 +439,113 @@ export default function WhatsAppManagementPage() {
               </div>
 
               <div className="p-4 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#34251E]">
-                    Automatic WhatsApp Greeting Message
-                  </h3>
-                  <p className="text-xs text-[#958273] mt-0.5">
-                    Sent automatically when a guest messages your WhatsApp. Supports{' '}
-                    <code>{'{name}'}</code>, <code>{'{date}'}</code>, <code>{'{coupon}'}</code>, and{' '}
-                    <code>{'{offer}'}</code>.
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#34251E]">
+                      Automatic WhatsApp Greeting Message
+                    </h3>
+                    <p className="text-xs text-[#958273] mt-0.5">
+                      Sent automatically when a guest messages your WhatsApp. Press <strong>Enter</strong> for a new line and use <code>*text*</code> for bold. Supports{' '}
+                      <code>{'{name}'}</code>, <code>{'{date}'}</code>, <code>{'{coupon}'}</code>, and{' '}
+                      <code>{'{offer}'}</code>.
+                    </p>
+                  </div>
+                  {isOwner && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setAutoReplyMessage(
+                          `*Welcome to Motel Divine International, {name}!*\n\nWe are delighted to have you with us on *{date}*.\n\n*Today's Privilege:* {offer}\n*Your Coupon Code:* *{coupon}*\n\nPlease show this message at reception or dining to redeem. Wishing you a wonderful stay!`,
+                        )
+                      }
+                    >
+                      Use Suggested Greeting
+                    </Button>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-[#34251E]">
-                    Greeting Message Text
+                    Greeting Message Text (each Enter creates a new line)
                   </label>
                   <textarea
-                    rows={2}
+                    rows={5}
                     disabled={!isOwner}
                     value={autoReplyMessage}
                     onChange={(e) => setAutoReplyMessage(e.target.value)}
-                    placeholder="Welcome to Motel Divine International, {name}! Date: {date}. Your coupon code is {coupon}."
+                    placeholder="Welcome to Motel Divine International, {name}!..."
                     className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                   />
+                </div>
+
+                {/* Optional Greeting Image */}
+                <div className="p-3 rounded border border-[#D4C0A5] bg-white space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#34251E]">
+                      Greeting Image (Optional — sent with your greeting as caption)
+                    </label>
+                    {isOwner && (
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#D4C0A5] bg-[#F7F3EC] text-xs font-medium text-[#34251E] cursor-pointer hover:bg-[#E8DCC8]/60">
+                        {uploadingGreetingImg ? 'Uploading...' : 'Upload Image'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          disabled={uploadingGreetingImg}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setUploadingGreetingImg(true);
+                            try {
+                              const fd = new FormData();
+                              fd.append('image', file);
+                              const res = await apiRequest<{ imageUrl: string }>(
+                                '/whatsapp/greeting-image',
+                                { method: 'POST', body: fd },
+                              );
+                              setAutoReplyImageUrl(res.imageUrl);
+                              setNotice({ type: 'success', text: 'Greeting image uploaded!' });
+                            } catch (err) {
+                              setNotice({
+                                type: 'error',
+                                text: err instanceof ApiError ? err.message : 'Image upload failed',
+                              });
+                            } finally {
+                              setUploadingGreetingImg(false);
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="url"
+                      disabled={!isOwner}
+                      value={autoReplyImageUrl}
+                      onChange={(e) => setAutoReplyImageUrl(e.target.value)}
+                      placeholder="https://... (or click Upload Image above)"
+                      className="flex-1 bg-white border border-[#D4C0A5] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#49352A]"
+                    />
+                    {autoReplyImageUrl && isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => setAutoReplyImageUrl('')}
+                        className="text-xs text-[#B94A48] hover:underline px-2 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {autoReplyImageUrl && (
+                    <img
+                      src={autoReplyImageUrl}
+                      alt="Greeting preview"
+                      className="max-h-28 rounded border border-[#E8DCC8] object-contain"
+                    />
+                  )}
                 </div>
                 <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white flex flex-wrap items-center justify-between gap-2">
                   <div>

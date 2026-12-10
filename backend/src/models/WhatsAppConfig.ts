@@ -12,6 +12,7 @@ export interface IWhatsAppConfig extends Document {
   defaultMessage: string;
   autoReplyEnabled: boolean;
   autoReplyMessage: string;
+  autoReplyImageUrl: string | null;
   autoReplyButtonText: string;
   autoReplySequence: Array<{
     delayValue: number;
@@ -65,6 +66,7 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
       trim: true,
       maxlength: 1000,
     },
+    autoReplyImageUrl: { type: String, default: null, trim: true, maxlength: 500 },
     autoReplyButtonText: {
       type: String,
       default: 'View Offer',

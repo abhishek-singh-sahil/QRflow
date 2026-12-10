@@ -300,6 +300,7 @@ export interface WhatsAppConfigRecord {
   defaultMessage: string;
   autoReplyEnabled?: boolean;
   autoReplyMessage?: string;
+  autoReplyImageUrl?: string | null;
   autoReplyButtonText?: string;
   autoReplySequence?: AutoReplySequenceStep[];
   lastAutoReplyStatus?: string | null;

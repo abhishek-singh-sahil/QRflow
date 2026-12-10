@@ -233,6 +233,7 @@ export async function updateWhatsAppConfig(
     defaultMessage?: string;
     autoReplyEnabled?: boolean;
     autoReplyMessage?: string;
+    autoReplyImageUrl?: string | null;
     autoReplyButtonText?: string;
     autoReplySequence?: Array<{
       delayValue: number;
@@ -277,6 +278,9 @@ export async function updateWhatsAppConfig(
   if (input.autoReplyEnabled !== undefined) config.autoReplyEnabled = input.autoReplyEnabled;
   if (input.autoReplyMessage !== undefined) {
     config.autoReplyMessage = sanitizeText(input.autoReplyMessage);
+  }
+  if (input.autoReplyImageUrl !== undefined) {
+    config.autoReplyImageUrl = input.autoReplyImageUrl ? input.autoReplyImageUrl.trim() : null;
   }
   if (input.autoReplyButtonText !== undefined) {
     config.autoReplyButtonText = sanitizeText(input.autoReplyButtonText).slice(0, 20) || 'Pay Now';
@@ -674,20 +678,29 @@ async function sendDotPeFreeFormMessage(params: {
   apiKey: string;
   toPhone: string;
   bodyText: string;
+  imageUrl?: string | null;
 }): Promise<{ sent: boolean; messageId?: string; error?: string }> {
   const rawWaba = params.wabaNumber.replace(/\D/g, '');
   const wabaNumber = rawWaba.length === 10 ? `91${rawWaba}` : rawWaba;
   const rawRecipient = params.toPhone.replace(/\D/g, '');
   const recipient = rawRecipient.length === 10 ? `91${rawRecipient}` : rawRecipient;
+  const cleanImage = params.imageUrl && /^https?:\/\//i.test(params.imageUrl.trim())
+    ? params.imageUrl.trim()
+    : '';
 
-  try {
-    const res = await fetch('https://api.dotpe.in/api/comm/public/enterprise/v1/wa/send/free-form', {
-      method: 'POST',
-      headers: {
-        'Dotpe-Api-Key': params.apiKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+  const payload = cleanImage
+    ? {
+        wabaNumber,
+        recipient,
+        source: 'hotmag',
+        clientRefId: `hm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: 'image',
+        image: {
+          link: cleanImage,
+          caption: params.bodyText,
+        },
+      }
+    : {
         wabaNumber,
         recipient,
         source: 'hotmag',
@@ -697,7 +710,16 @@ async function sendDotPeFreeFormMessage(params: {
           preview_url: true,
           body: params.bodyText,
         },
-      }),
+      };
+
+  try {
+    const res = await fetch('https://api.dotpe.in/api/comm/public/enterprise/v1/wa/send/free-form', {
+      method: 'POST',
+      headers: {
+        'Dotpe-Api-Key': params.apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
     });
 
     const data = (await res.json().catch(() => ({}))) as {
@@ -754,6 +776,11 @@ async function sendWhatsAppAutoReply(params: {
 
   const recipientDigits = toWaId.replace(/\D/g, '');
 
+  const imageUrl =
+    config.autoReplyImageUrl && /^https?:\/\//i.test(String(config.autoReplyImageUrl).trim())
+      ? String(config.autoReplyImageUrl).trim()
+      : null;
+
   if (config.provider === 'DOTPE') {
     const dotpeWaba = config.dotpeWabaNumber || config.whatsappNumber?.replace(/\D/g, '') || '';
     const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
@@ -764,6 +791,7 @@ async function sendWhatsAppAutoReply(params: {
       apiKey: dotpeKey,
       toPhone: recipientDigits,
       bodyText,
+      imageUrl,
     });
     await WhatsAppConfig.updateOne(
       { _id: config._id },
@@ -791,13 +819,21 @@ async function sendWhatsAppAutoReply(params: {
     return;
   }
 
-  const messagePayload = {
-    messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to: recipientDigits,
-    type: 'text',
-    text: { body: bodyText },
-  };
+  const messagePayload = imageUrl
+    ? {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: recipientDigits,
+        type: 'image',
+        image: { link: imageUrl, caption: bodyText },
+      }
+    : {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: recipientDigits,
+        type: 'text',
+        text: { body: bodyText },
+      };
 
   try {
     const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {

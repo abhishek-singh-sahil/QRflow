@@ -26,6 +26,9 @@ export const updateWhatsAppConfigSchema = z
     defaultMessage: safeText(1, 1000).optional(),
     autoReplyEnabled: z.boolean().optional(),
     autoReplyMessage: safeText(1, 1000).optional(),
+    autoReplyImageUrl: z
+      .union([z.string().trim().url().max(500), z.literal(''), z.null()])
+      .optional(),
     autoReplyButtonText: safeText(1, 20).optional(),
     autoReplySequence: z
       .array(

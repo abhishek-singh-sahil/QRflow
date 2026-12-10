@@ -60,13 +60,14 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
     autoReplyEnabled: { type: Boolean, default: true },
     autoReplyMessage: {
       type: String,
-      default: 'Thank you for messaging us! Tap Pay Now below to enter your amount and complete payment via any UPI app.',
+      default:
+        'Welcome to Motel Divine International, {name}! Date: {date}. Your coupon code is {coupon}.',
       trim: true,
       maxlength: 1000,
     },
     autoReplyButtonText: {
       type: String,
-      default: 'Pay Now',
+      default: 'View Offer',
       trim: true,
       maxlength: 20,
     },

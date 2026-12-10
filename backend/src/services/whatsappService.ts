@@ -696,35 +696,25 @@ async function sendWhatsAppAutoReply(params: {
   couponCode?: string;
   offerTitle?: string;
 }) {
-  const { config, toWaId, customerName, formattedPhone, landingPageUrl, couponCode, offerTitle } = params;
+  const { config, toWaId, customerName, couponCode, offerTitle } = params;
 
-  const phoneNumberId = config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
-  const accessToken = config.encryptedAccessToken
-    ? decryptSecret(config.encryptedAccessToken)
-    : env.WHATSAPP_ACCESS_TOKEN;
+  const { dateStr } = formatDateAndTime(new Date());
+  const rawTpl =
+    config.autoReplyMessage &&
+    String(config.autoReplyMessage).trim() &&
+    !String(config.autoReplyMessage).includes('Tap Pay Now')
+      ? String(config.autoReplyMessage).trim()
+      : `Welcome to ${config.businessName || 'Motel Divine International'}, {name}! Date: {date}. Your coupon code is {coupon}.`;
 
-  if (!phoneNumberId || !accessToken) {
-    logger.warn(
-      { businessId: String(config.businessId) },
-      'WhatsApp auto-reply skipped: missing Phone Number ID or Access Token',
-    );
-    return;
+  let bodyText = rawTpl
+    .replace(/\{name\}/gi, customerName || 'Guest')
+    .replace(/\{date\}/gi, dateStr)
+    .replace(/\{coupon\}/gi, couponCode || 'WELCOME')
+    .replace(/\{offer\}/gi, offerTitle || 'Special Offer');
+
+  if (couponCode && !/\{coupon\}/i.test(rawTpl)) {
+    bodyText = `${bodyText}\nDate: ${dateStr}\nCoupon Code: ${couponCode}`;
   }
-
-  let targetUrl = '';
-  if (landingPageUrl && landingPageUrl.startsWith('https://')) {
-    targetUrl = appendCustomerPrefill(landingPageUrl, customerName, formattedPhone);
-  }
-
-  const baseMessage =
-    (config.autoReplyMessage && String(config.autoReplyMessage).trim()) ||
-    `Welcome to ${config.businessName || 'Motel Divine'}, ${customerName || 'Guest'}!`;
-  const bodyText = couponCode
-    ? `${baseMessage}\n\nToday's Offer: ${offerTitle || 'Special Offer'}\nCoupon Code: ${couponCode}`
-    : baseMessage;
-  const buttonText =
-    (config.autoReplyButtonText && String(config.autoReplyButtonText).trim().slice(0, 20)) ||
-    'View Offer';
 
   const recipientDigits = toWaId.replace(/\D/g, '');
 
@@ -733,12 +723,11 @@ async function sendWhatsAppAutoReply(params: {
     const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
     if (!dotpeWaba || !dotpeKey) return;
 
-    const fullText = targetUrl ? `${bodyText}\n\n${buttonText}: ${targetUrl}` : bodyText;
     const dotpeRes = await sendDotPeFreeFormMessage({
       wabaNumber: dotpeWaba,
       apiKey: dotpeKey,
       toPhone: recipientDigits,
-      bodyText: fullText,
+      bodyText,
     });
     await WhatsAppConfig.updateOne(
       { _id: config._id },
@@ -753,31 +742,26 @@ async function sendWhatsAppAutoReply(params: {
     return;
   }
 
-  const messagePayload = targetUrl
-    ? {
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: recipientDigits,
-        type: 'interactive',
-        interactive: {
-          type: 'cta_url',
-          body: { text: bodyText },
-          action: {
-            name: 'cta_url',
-            parameters: {
-              display_text: buttonText,
-              url: targetUrl,
-            },
-          },
-        },
-      }
-    : {
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: recipientDigits,
-        type: 'text',
-        text: { body: bodyText },
-      };
+  const phoneNumberId = config.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID;
+  const accessToken = config.encryptedAccessToken
+    ? decryptSecret(config.encryptedAccessToken)
+    : env.WHATSAPP_ACCESS_TOKEN;
+
+  if (!phoneNumberId || !accessToken) {
+    logger.warn(
+      { businessId: String(config.businessId) },
+      'WhatsApp auto-reply skipped: missing Phone Number ID or Access Token',
+    );
+    return;
+  }
+
+  const messagePayload = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: recipientDigits,
+    type: 'text',
+    text: { body: bodyText },
+  };
 
   try {
     const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {

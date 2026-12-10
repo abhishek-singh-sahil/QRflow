@@ -116,8 +116,9 @@ export default function WhatsAppManagementPage() {
     setWhatsappNumber(cfg.whatsappNumber);
     setDefaultMessage(cfg.defaultMessage);
     setAutoReplyMessage(
-      cfg.autoReplyMessage ||
-        'Welcome to Motel Divine! Your check-in is logged and your welcome coupon is on the way.',
+      cfg.autoReplyMessage && !cfg.autoReplyMessage.includes('Tap Pay Now')
+        ? cfg.autoReplyMessage
+        : 'Welcome to Motel Divine International, {name}! Date: {date}. Your coupon code is {coupon}.',
     );
     setAutoReplyButtonText(cfg.autoReplyButtonText || 'View Offer');
     setAutoReplySequence(Array.isArray(cfg.autoReplySequence) ? cfg.autoReplySequence : []);
@@ -435,52 +436,46 @@ export default function WhatsAppManagementPage() {
               <div className="p-4 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
                 <div>
                   <h3 className="text-sm font-semibold text-[#34251E]">
-                    Automatic WhatsApp Reply Message
+                    Automatic WhatsApp Greeting Message
                   </h3>
-                    <p className="text-xs text-[#958273] mt-0.5">
-                      Sent automatically when a customer messages your WhatsApp. If your active Daily Offer has a Landing Page URL, the button links directly to it.
-                    </p>
+                  <p className="text-xs text-[#958273] mt-0.5">
+                    Sent automatically when a guest messages your WhatsApp. Supports{' '}
+                    <code>{'{name}'}</code>, <code>{'{date}'}</code>, <code>{'{coupon}'}</code>, and{' '}
+                    <code>{'{offer}'}</code>.
+                  </p>
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-[#34251E]">
-                    Reply Message Text
+                    Greeting Message Text
                   </label>
                   <textarea
                     rows={2}
                     disabled={!isOwner}
                     value={autoReplyMessage}
                     onChange={(e) => setAutoReplyMessage(e.target.value)}
+                    placeholder="Welcome to Motel Divine International, {name}! Date: {date}. Your coupon code is {coupon}."
                     className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-sm focus:outline-none focus:border-[#49352A]"
                   />
                 </div>
-                <div className="grid sm:grid-cols-2 gap-3 items-end">
-                  <Input
-                    label="Button Label (max 20 chars)"
-                    maxLength={20}
-                    disabled={!isOwner}
-                    value={autoReplyButtonText}
-                    onChange={(e) => setAutoReplyButtonText(e.target.value)}
-                  />
-                  {cfg?.lastAutoReplyStatus && (
-                    <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white">
-                      <span className="font-medium text-[#34251E]">Last Auto-Reply: </span>
-                      <span
-                        className={
-                          cfg.lastAutoReplyStatus === 'SENT'
-                            ? 'text-[#47785B] font-semibold'
-                            : 'text-[#B94A48] font-semibold'
-                        }
-                      >
-                        {cfg.lastAutoReplyStatus}
-                      </span>
-                      {cfg.lastAutoReplyError && (
-                        <p className="text-[11px] text-[#B94A48] mt-0.5 break-all">
-                          {cfg.lastAutoReplyError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
+                {cfg?.lastAutoReplyStatus && (
+                  <div className="text-xs px-3 py-2 rounded border border-[#D4C0A5] bg-white">
+                    <span className="font-medium text-[#34251E]">Last Auto-Reply: </span>
+                    <span
+                      className={
+                        cfg.lastAutoReplyStatus === 'SENT'
+                          ? 'text-[#47785B] font-semibold'
+                          : 'text-[#B94A48] font-semibold'
+                      }
+                    >
+                      {cfg.lastAutoReplyStatus}
+                    </span>
+                    {cfg.lastAutoReplyError && (
+                      <p className="text-[11px] text-[#B94A48] mt-0.5 break-all">
+                        {cfg.lastAutoReplyError}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Sequential Timed Follow-Up Replies */}
                 <div className="pt-3 border-t border-[#D4C0A5]/70 space-y-3">

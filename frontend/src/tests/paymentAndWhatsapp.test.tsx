@@ -14,6 +14,12 @@ describe('Public WhatsApp & Room Assistant Pages', () => {
   it('renders PublicRoomAssistantPage and submits a room service request', async () => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       const u = String(url);
+      if (u.endsWith('/verify')) {
+        return new Response(JSON.stringify({ verified: true, verifyToken: 'signed.tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (u.endsWith('/query')) {
         return new Response(JSON.stringify({ item: { id: 'q1' } }), {
           status: 201,
@@ -22,6 +28,8 @@ describe('Public WhatsApp & Room Assistant Pages', () => {
       }
       return new Response(
         JSON.stringify({
+          checkedIn: true,
+          requiresPhoneVerification: true,
           business: { id: 'biz123456789012', name: 'Motel Divine', category: 'HOTEL' },
           location: { id: 'loc1', name: 'Room 203', code: 'room-203', locationType: 'ROOM' },
         }),
@@ -42,6 +50,14 @@ describe('Public WhatsApp & Room Assistant Pages', () => {
     await waitFor(() => {
       expect(screen.getByText('Motel Divine')).toBeInTheDocument();
       expect(screen.getByText('ROOM 203')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Last 4 digits of phone number/i)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/Last 4 digits of phone number/i), '3210');
+    await user.click(screen.getByRole('button', { name: /Verify & Open/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Room Service/i })).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /Room Service/i }));

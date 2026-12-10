@@ -166,6 +166,9 @@ export interface BusinessLocation {
   branchName?: string | null;
   qrToken?: string;
   isActive: boolean;
+  activeBookingId?: string | null;
+  assignedGuestName?: string | null;
+  assignedCheckOutAt?: string | null;
   _count?: { qrCodes: number; submissions: number };
 }
 
@@ -397,6 +400,11 @@ export interface ExternalApiLogRecord {
   bookingRef: string;
   amount: number;
   status: string;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  roomType?: string | null;
+  assignedRoomId?: string | null;
+  assignedRoomName?: string | null;
   whatsappSent: boolean;
   whatsappSentAt?: string | null;
   whatsappError?: string | null;

@@ -168,6 +168,9 @@ export async function handleResAvenueWebhook(
         phone: parsed.phone || 'N/A',
         amount: parsed.amount,
         status: statusLabel,
+        checkIn: parsed.checkIn || null,
+        checkOut: parsed.checkOut || null,
+        roomType: parsed.roomType || null,
         rawPayload: {
           ...parsed,
           rawXml,

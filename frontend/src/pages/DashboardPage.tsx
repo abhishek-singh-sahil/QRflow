@@ -15,11 +15,15 @@ import {
   CheckCircle2,
   Plus,
   Send,
+  Search,
+  KeyRound,
+  LogOut,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../services/apiClient';
 import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Card, Input, SkeletonDashboard } from '../components/ui';
 import type {
+  BusinessLocation,
   CustomerLogRecord,
   ExternalApiLogRecord,
   FoodOrderLogRecord,
@@ -46,11 +50,15 @@ export default function DashboardPage() {
 
   // Quick test modals/forms
   const [showAddBooking, setShowAddBooking] = useState(false);
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [assignRoomMap, setAssignRoomMap] = useState<Record<string, string>>({});
+  const [assigningBookingId, setAssigningBookingId] = useState<string | null>(null);
   const [bookingForm, setBookingForm] = useState({
     guestName: '',
     phone: '',
     bookingRef: '',
     amount: 2500,
+    checkOut: '',
     provider: 'ResAvenue',
   });
   const [showAddFood, setShowAddFood] = useState(false);
@@ -72,6 +80,12 @@ export default function DashboardPage() {
   const bookingsQuery = useQuery({
     queryKey: ['dashboard-resavenue-logs', activeBusiness?.id],
     queryFn: () => apiRequest<{ items: ExternalApiLogRecord[] }>('/external-logs'),
+    enabled: Boolean(activeBusiness?.id),
+  });
+
+  const locationsQuery = useQuery({
+    queryKey: ['locations', activeBusiness?.id],
+    queryFn: () => apiRequest<{ locations: BusinessLocation[] }>('/locations'),
     enabled: Boolean(activeBusiness?.id),
   });
 
@@ -207,14 +221,61 @@ export default function DashboardPage() {
           phone: bookingForm.phone,
           bookingRef: bookingForm.bookingRef || `RES-${Date.now().toString().slice(-6)}`,
           amount: Number(bookingForm.amount),
+          checkOut: bookingForm.checkOut || undefined,
           status: 'CONFIRMED',
         }),
       });
-      setBookingForm({ guestName: '', phone: '', bookingRef: '', amount: 2500, provider: 'ResAvenue' });
+      setBookingForm({ guestName: '', phone: '', bookingRef: '', amount: 2500, checkOut: '', provider: 'ResAvenue' });
       setShowAddBooking(false);
       await queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not add booking');
+    }
+  };
+
+  const handleAssignRoom = async (bookingId: string, locationId: string) => {
+    if (!locationId) {
+      setError('Select a room first.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setAssigningBookingId(bookingId);
+    try {
+      const res = await apiRequest<{ item: ExternalApiLogRecord }>(
+        `/external-logs/${bookingId}/assign-room`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ locationId }),
+        },
+      );
+      setNotice(`Room ${res.item.assignedRoomName} QR unlocked for ${res.item.guestName}.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to assign room');
+    } finally {
+      setAssigningBookingId(null);
+    }
+  };
+
+  const handleReleaseRoom = async (bookingId: string) => {
+    setError('');
+    setNotice('');
+    setAssigningBookingId(bookingId);
+    try {
+      await apiRequest(`/external-logs/${bookingId}/release-room`, { method: 'POST' });
+      setNotice('Guest checked out — Room QR is now locked.');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to release room');
+    } finally {
+      setAssigningBookingId(null);
     }
   };
 
@@ -283,7 +344,19 @@ export default function DashboardPage() {
   }
 
   const whatsappLogs = logsQuery.data?.logs ?? [];
-  const bookings = bookingsQuery.data?.items ?? [];
+  const allBookings = bookingsQuery.data?.items ?? [];
+  const roomsList = (locationsQuery.data?.locations ?? []).filter((l) => l.locationType === 'ROOM');
+  const bookings = bookingSearch.trim()
+    ? allBookings.filter((b) => {
+        const q = bookingSearch.trim().toLowerCase();
+        return (
+          b.guestName.toLowerCase().includes(q) ||
+          b.phone.toLowerCase().includes(q) ||
+          b.bookingRef.toLowerCase().includes(q) ||
+          (b.assignedRoomName || '').toLowerCase().includes(q)
+        );
+      })
+    : allBookings;
   const foodOrders = foodOrdersQuery.data?.items ?? [];
   const roomQueries = roomQueriesQuery.data?.items ?? [];
   const pendingAccess = (accessQuery.data?.requests ?? []).some((r) => r.status === 'PENDING');
@@ -511,7 +584,17 @@ export default function DashboardPage() {
                   ResAvenue bookings with standard A4/Letter sheet printing (not connected to thermal printer).
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#958273] absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                    placeholder="Search booking, guest, phone, room..."
+                    className="bg-white border border-[#D4C0A5] rounded-lg pl-8 pr-3 py-1.5 text-xs w-60 focus:outline-none focus:border-[#34251E]"
+                  />
+                </div>
                 <Button size="sm" variant="secondary" onClick={() => setShowAddBooking(!showAddBooking)}>
                   <Plus className="w-3.5 h-3.5" />
                   Add Booking
@@ -522,7 +605,7 @@ export default function DashboardPage() {
             {showAddBooking && (
               <form
                 onSubmit={handleCreateBooking}
-                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-5 gap-3 items-end"
+                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-6 gap-3 items-end"
               >
                 <Input
                   label="Guest Name"
@@ -543,6 +626,12 @@ export default function DashboardPage() {
                   onChange={(e) => setBookingForm({ ...bookingForm, bookingRef: e.target.value })}
                 />
                 <Input
+                  label="Check-Out Date"
+                  type="date"
+                  value={bookingForm.checkOut}
+                  onChange={(e) => setBookingForm({ ...bookingForm, checkOut: e.target.value })}
+                />
+                <Input
                   label="Amount (₹)"
                   type="number"
                   value={bookingForm.amount}
@@ -559,36 +648,79 @@ export default function DashboardPage() {
                 <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
                   <tr>
                     <th className="px-4 py-3">Booking Ref</th>
-                    <th className="px-4 py-3">Guest Name</th>
+                    <th className="px-4 py-3">Guest &amp; Stay</th>
                     <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Assign Room (QR Lock)</th>
                     <th className="px-4 py-3">Amount</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8DCC8]">
                   {bookings.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
-                        No ResAvenue bookings recorded yet.
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
+                        No ResAvenue bookings found.
                       </td>
                     </tr>
                   ) : (
                     bookings.map((b) => (
                       <tr key={b.id} className="hover:bg-[#F7F3EC]/50">
                         <td className="px-4 py-3 font-mono text-xs font-semibold text-[#34251E]">
-                          {b.bookingRef}
+                          <div>{b.bookingRef}</div>
+                          <span className="text-[10px] font-normal text-[#958273]">{b.status}</span>
                         </td>
-                        <td className="px-4 py-3 font-medium text-[#34251E]">{b.guestName}</td>
-                        <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{b.phone}</td>
-                        <td className="px-4 py-3 font-medium">₹{b.amount}</td>
                         <td className="px-4 py-3">
-                          <Badge tone="success">{b.status}</Badge>
+                          <div className="font-medium text-[#34251E]">{b.guestName}</div>
+                          {(b.checkIn || b.checkOut) && (
+                            <div className="text-[11px] text-[#958273]">
+                              {b.checkIn || '?'} → {b.checkOut || '?'}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-[#6A5243]">
-                          {new Date(b.createdAt).toLocaleDateString()}
+                        <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{b.phone}</td>
+                        <td className="px-4 py-3">
+                          {b.assignedRoomName ? (
+                            <div className="inline-flex items-center gap-2">
+                              <Badge tone="success">{b.assignedRoomName}</Badge>
+                              <button
+                                type="button"
+                                disabled={assigningBookingId === b.id}
+                                onClick={() => void handleReleaseRoom(b.id)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium border border-[#B94A48]/40 text-[#B94A48] hover:bg-[#B94A48]/10 cursor-pointer"
+                              >
+                                <LogOut className="w-3 h-3" />
+                                Check Out
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5">
+                              <select
+                                value={assignRoomMap[b.id] || ''}
+                                onChange={(e) =>
+                                  setAssignRoomMap((prev) => ({ ...prev, [b.id]: e.target.value }))
+                                }
+                                className="bg-white border border-[#D4C0A5] rounded px-2 py-1 text-xs"
+                              >
+                                <option value="">Select Room...</option>
+                                {roomsList.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    {r.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={assigningBookingId === b.id || !assignRoomMap[b.id]}
+                                onClick={() => void handleAssignRoom(b.id, assignRoomMap[b.id] || '')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#1B7B47] text-white hover:bg-[#156339] disabled:opacity-40 cursor-pointer"
+                              >
+                                <KeyRound className="w-3 h-3" />
+                                Check In
+                              </button>
+                            </div>
+                          )}
                         </td>
+                        <td className="px-4 py-3 font-medium">₹{b.amount}</td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-2">
                             <button

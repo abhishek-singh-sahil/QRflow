@@ -6,7 +6,7 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
 import { idParamSchema } from '../validators/formValidators.js';
-import { ExternalApiLog, ResAvenueConfig, parseObjectId } from '../models/index.js';
+import { BusinessLocation, ExternalApiLog, ResAvenueConfig, parseObjectId } from '../models/index.js';
 import { sendDirectWhatsAppMessage } from '../services/whatsappService.js';
 import { getOrCreateResAvenueConfig } from '../services/resavenueService.js';
 import { createNewSpreadsheet } from '../integrations/googleSheets.js';
@@ -19,6 +19,9 @@ const ingestSchema = z
     bookingRef: z.string().trim().min(1).max(120),
     amount: z.coerce.number().min(0).default(0),
     status: z.string().trim().max(64).default('CONFIRMED'),
+    checkIn: z.string().trim().max(40).optional(),
+    checkOut: z.string().trim().max(40).optional(),
+    roomType: z.string().trim().max(120).optional(),
     rawPayload: z.record(z.unknown()).optional(),
   })
   .strict();
@@ -79,6 +82,9 @@ router.post(
       bookingRef: body.bookingRef,
       amount: body.amount,
       status: body.status,
+      checkIn: body.checkIn || null,
+      checkOut: body.checkOut || null,
+      roomType: body.roomType || null,
       rawPayload: body.rawPayload ?? body,
       whatsappSent: false,
     });
@@ -265,6 +271,107 @@ router.post(
     );
 
     res.status(201).json({ config: updated!.toJSON(), spreadsheet: created });
+  }),
+);
+
+const assignRoomSchema = z
+  .object({
+    locationId: z.string().trim().min(12).max(64),
+  })
+  .strict();
+
+function parseCheckOutExpiry(checkOut?: string | null): Date {
+  if (checkOut) {
+    const cleaned = checkOut.trim();
+    // If YYYY-MM-DD, keep active until end of checkout day (23:59:59 IST)
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(cleaned)
+      ? `${cleaned}T23:59:59+05:30`
+      : cleaned;
+    const d = new Date(dateOnly);
+    if (!Number.isNaN(d.getTime()) && d.getTime() > Date.now()) {
+      return d;
+    }
+  }
+  return new Date(Date.now() + 48 * 60 * 60 * 1000);
+}
+
+router.post(
+  '/:id/assign-room',
+  validate({ params: idParamSchema, body: assignRoomSchema }),
+  asyncHandler(async (req, res) => {
+    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const bookingId = parseObjectId(String(req.params.id), 'externalLogId');
+    const { locationId } = req.body as z.infer<typeof assignRoomSchema>;
+    const locObjId = parseObjectId(locationId, 'locationId');
+
+    const [booking, room] = await Promise.all([
+      ExternalApiLog.findOne({ _id: bookingId, businessId: bizObjId }),
+      BusinessLocation.findOne({ _id: locObjId, businessId: bizObjId, archivedAt: null }),
+    ]);
+
+    if (!booking) throw Errors.notFound('Booking not found');
+    if (!room) throw Errors.notFound('Room not found');
+
+    // Clear any previous room assigned to this booking
+    if (booking.assignedRoomId && String(booking.assignedRoomId) !== String(room._id)) {
+      await BusinessLocation.updateOne(
+        { _id: booking.assignedRoomId, activeBookingId: booking._id },
+        {
+          $set: {
+            activeBookingId: null,
+            assignedGuestName: null,
+            assignedGuestPhone: null,
+            assignedCheckInAt: null,
+            assignedCheckOutAt: null,
+          },
+        },
+      );
+    }
+
+    const checkOutAt = parseCheckOutExpiry(booking.checkOut);
+    room.activeBookingId = booking._id;
+    room.assignedGuestName = booking.guestName;
+    room.assignedGuestPhone = booking.phone;
+    room.assignedCheckInAt = new Date();
+    room.assignedCheckOutAt = checkOutAt;
+    await room.save();
+
+    booking.assignedRoomId = room._id;
+    booking.assignedRoomName = room.name;
+    await booking.save();
+
+    res.json({ item: booking.toJSON(), room: room.toJSON() });
+  }),
+);
+
+router.post(
+  '/:id/release-room',
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const bookingId = parseObjectId(String(req.params.id), 'externalLogId');
+
+    const booking = await ExternalApiLog.findOne({ _id: bookingId, businessId: bizObjId });
+    if (!booking) throw Errors.notFound('Booking not found');
+
+    await BusinessLocation.updateMany(
+      { businessId: bizObjId, activeBookingId: booking._id },
+      {
+        $set: {
+          activeBookingId: null,
+          assignedGuestName: null,
+          assignedGuestPhone: null,
+          assignedCheckInAt: null,
+          assignedCheckOutAt: null,
+        },
+      },
+    );
+
+    booking.assignedRoomId = null;
+    booking.assignedRoomName = null;
+    await booking.save();
+
+    res.json({ item: booking.toJSON() });
   }),
 );
 

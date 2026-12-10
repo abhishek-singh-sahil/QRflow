@@ -13,6 +13,11 @@ export interface IBusinessLocation extends Document {
   branchName: string | null;
   qrToken: string;
   isActive: boolean;
+  activeBookingId: Types.ObjectId | null;
+  assignedGuestName: string | null;
+  assignedGuestPhone: string | null;
+  assignedCheckInAt: Date | null;
+  assignedCheckOutAt: Date | null;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -32,6 +37,11 @@ const BusinessLocationSchema = new Schema<IBusinessLocation>(
     branchName: { type: String, default: null, trim: true, maxlength: 80 },
     qrToken: { type: String, unique: true, sparse: true, trim: true, maxlength: 64 },
     isActive: { type: Boolean, default: true },
+    activeBookingId: { type: Schema.Types.ObjectId, ref: 'ExternalApiLog', default: null },
+    assignedGuestName: { type: String, default: null, trim: true, maxlength: 140 },
+    assignedGuestPhone: { type: String, default: null, trim: true, maxlength: 32 },
+    assignedCheckInAt: { type: Date, default: null },
+    assignedCheckOutAt: { type: Date, default: null },
     archivedAt: { type: Date, default: null },
   },
   { timestamps: true },

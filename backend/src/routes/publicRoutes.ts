@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import { publicSubmissionLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -25,6 +27,12 @@ const roomTokenParamsSchema = z.object({
   token: z.string().trim().min(10).max(64).regex(/^[a-zA-Z0-9_-]+$/),
 });
 
+const roomVerifySchema = z
+  .object({
+    last4: z.string().trim().regex(/^\d{4}$/, 'Enter the 4-digit phone suffix'),
+  })
+  .strict();
+
 const roomQueryBodySchema = z
   .object({
     category: z
@@ -33,8 +41,56 @@ const roomQueryBodySchema = z
     message: z.string().trim().min(1).max(600),
     guestName: z.string().trim().max(120).optional(),
     guestPhone: z.string().trim().max(32).optional(),
+    verifyToken: z.string().trim().optional(),
   })
   .strict();
+
+function signRoomVerifyToken(payload: { qrToken: string; bookingId: string; exp: number }): string {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', env.JWT_ACCESS_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyRoomTokenSignature(
+  tokenStr: string,
+  expectedQrToken: string,
+  expectedBookingId: string,
+): boolean {
+  const parts = tokenStr.split('.');
+  if (parts.length !== 2) return false;
+  const [data, sig] = parts;
+  if (!data || !sig) return false;
+
+  const expectedSig = crypto.createHmac('sha256', env.JWT_ACCESS_SECRET).update(data).digest('base64url');
+  if (sig.length !== expectedSig.length) return false;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return false;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as {
+      qrToken?: string;
+      bookingId?: string;
+      exp?: number;
+    };
+    if (parsed.qrToken !== expectedQrToken) return false;
+    if (parsed.bookingId !== expectedBookingId) return false;
+    if (!parsed.exp || parsed.exp <= Date.now()) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isRoomCurrentlyCheckedIn(location: {
+  activeBookingId?: any;
+  assignedGuestPhone?: string | null;
+  assignedCheckOutAt?: Date | null;
+}): boolean {
+  if (!location.activeBookingId || !location.assignedGuestPhone) return false;
+  if (location.assignedCheckOutAt && new Date(location.assignedCheckOutAt).getTime() <= Date.now()) {
+    return false;
+  }
+  return true;
+}
 
 const router = Router();
 
@@ -61,11 +117,11 @@ router.get(
       isActive: true,
       archivedAt: null,
     })
-      .select('businessId name code locationType branchName')
+      .select('businessId name code locationType branchName activeBookingId assignedGuestPhone assignedCheckOutAt')
       .lean();
 
     if (!location) {
-      throw Errors.notFound('Room or table QR not found');
+      throw Errors.notFound('Room QR not found');
     }
 
     const business = await Business.findById(location.businessId)
@@ -73,7 +129,12 @@ router.get(
       .lean();
     if (!business) throw Errors.notFound('Hotel property not found');
 
+    const checkedIn = isRoomCurrentlyCheckedIn(location);
+
     res.json({
+      checkedIn,
+      requiresPhoneVerification: checkedIn,
+      checkOutAt: checkedIn && location.assignedCheckOutAt ? location.assignedCheckOutAt : null,
       business: {
         id: String(business._id),
         name: business.name,
@@ -92,26 +153,82 @@ router.get(
 );
 
 router.post(
-  '/rooms/:token/query',
+  '/rooms/:token/verify',
   publicSubmissionLimiter,
-  validate({ params: roomTokenParamsSchema, body: roomQueryBodySchema }),
+  validate({ params: roomTokenParamsSchema, body: roomVerifySchema }),
   asyncHandler(async (req, res) => {
     const token = String(req.params.token).trim();
+    const { last4 } = req.body as z.infer<typeof roomVerifySchema>;
 
     const location = await BusinessLocation.findOne({
       qrToken: token,
       isActive: true,
       archivedAt: null,
     })
-      .select('_id businessId name code')
+      .select('_id activeBookingId assignedGuestPhone assignedCheckOutAt')
+      .lean();
+
+    if (!location) throw Errors.notFound('Room QR not found');
+    if (!isRoomCurrentlyCheckedIn(location)) {
+      throw Errors.forbidden('Check-in required. Please contact reception.');
+    }
+
+    const phoneDigits = String(location.assignedGuestPhone || '').replace(/\D/g, '');
+    if (phoneDigits.length < 4 || phoneDigits.slice(-4) !== last4) {
+      throw Errors.forbidden('Validation failed. Last 4 digits do not match your booking phone number.');
+    }
+
+    const exp = location.assignedCheckOutAt
+      ? new Date(location.assignedCheckOutAt).getTime()
+      : Date.now() + 24 * 60 * 60 * 1000;
+
+    const verifyToken = signRoomVerifyToken({
+      qrToken: token,
+      bookingId: String(location.activeBookingId),
+      exp,
+    });
+
+    res.json({ verified: true, verifyToken, expiresAt: new Date(exp).toISOString() });
+  }),
+);
+
+router.post(
+  '/rooms/:token/query',
+  publicSubmissionLimiter,
+  validate({ params: roomTokenParamsSchema, body: roomQueryBodySchema }),
+  asyncHandler(async (req, res) => {
+    const token = String(req.params.token).trim();
+    const body = req.body as z.infer<typeof roomQueryBodySchema>;
+
+    const location = await BusinessLocation.findOne({
+      qrToken: token,
+      isActive: true,
+      archivedAt: null,
+    })
+      .select('_id businessId name code activeBookingId assignedGuestName assignedGuestPhone assignedCheckOutAt')
       .lean();
 
     if (!location) {
-      throw Errors.notFound('Room or table QR not found');
+      throw Errors.notFound('Room QR not found');
+    }
+
+    if (!isRoomCurrentlyCheckedIn(location)) {
+      throw Errors.forbidden('Room is not checked in. Please contact reception.');
+    }
+
+    const headerToken =
+      typeof req.headers['x-room-verify-token'] === 'string'
+        ? req.headers['x-room-verify-token']
+        : body.verifyToken || '';
+
+    if (
+      !headerToken ||
+      !verifyRoomTokenSignature(headerToken, token, String(location.activeBookingId))
+    ) {
+      throw Errors.forbidden('Phone verification required before sending room requests.');
     }
 
     const businessId = String(location.businessId);
-    const body = req.body as z.infer<typeof roomQueryBodySchema>;
     const roomLabel = location.name || location.code.toUpperCase();
 
     const queryDoc = await RoomQueryLog.create({
@@ -120,8 +237,8 @@ router.post(
       roomNumber: roomLabel,
       category: body.category,
       message: body.message,
-      guestName: body.guestName || null,
-      guestPhone: body.guestPhone || null,
+      guestName: body.guestName || location.assignedGuestName || null,
+      guestPhone: body.guestPhone || location.assignedGuestPhone || null,
       voiceAnnounced: false,
       status: 'NEW',
     });

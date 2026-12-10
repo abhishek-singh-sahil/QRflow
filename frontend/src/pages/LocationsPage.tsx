@@ -23,13 +23,13 @@ export default function LocationsPage() {
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [locationType, setLocationType] = useState<LocationType>('ROOM');
+  const locationType: LocationType = 'ROOM';
   const [branchName, setBranchName] = useState('');
 
   const [prefix, setPrefix] = useState('Room');
   const [startNumber, setStartNumber] = useState(201);
   const [endNumber, setEndNumber] = useState(210);
-  const [batchType, setBatchType] = useState<LocationType>('ROOM');
+  const batchType: LocationType = 'ROOM';
 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -145,10 +145,10 @@ export default function LocationsPage() {
     <div className="space-y-6">
       <div className="border-b border-[#D4C0A5] pb-4">
         <h1 className="font-editorial text-3xl font-semibold text-[#34251E]">
-          Rooms &amp; Tables QR
+          Hotel Rooms QR
         </h1>
         <p className="text-sm text-[#958273] mt-0.5">
-          Generate QR codes for hotel rooms and dining tables. Guests scan to open the instant Guest Assistant &amp; voice request screen.
+          Generate secure Room QR codes. All Room QRs stay locked until assigned to a guest at check-in in the ResAvenue Booking Log. (Table QR creation is currently disabled.)
         </p>
       </div>
 
@@ -191,14 +191,11 @@ export default function LocationsPage() {
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-[#34251E]">Type</label>
                 <select
-                  value={locationType}
-                  onChange={(e) => setLocationType(e.target.value as LocationType)}
-                  className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2.5 text-sm"
+                  value="ROOM"
+                  disabled
+                  className="w-full bg-[#F7F3EC] border border-[#D4C0A5] rounded px-3 py-2.5 text-sm text-[#6A5243]"
                 >
-                  <option value="ROOM">Hotel Room</option>
-                  <option value="TABLE">Restaurant / Bar Table</option>
-                  <option value="AREA">Lounge / Area</option>
-                  <option value="BRANCH">Branch</option>
+                  <option value="ROOM">Hotel Room (Table QR disabled)</option>
                 </select>
               </div>
               <Input
@@ -248,13 +245,11 @@ export default function LocationsPage() {
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-[#34251E]">Type</label>
               <select
-                value={batchType}
-                onChange={(e) => setBatchType(e.target.value as LocationType)}
-                className="w-full bg-white border border-[#D4C0A5] rounded px-3 py-2.5 text-sm"
+                value="ROOM"
+                disabled
+                className="w-full bg-[#F7F3EC] border border-[#D4C0A5] rounded px-3 py-2.5 text-sm text-[#6A5243]"
               >
-                <option value="ROOM">Rooms</option>
-                <option value="TABLE">Tables</option>
-                <option value="AREA">Areas</option>
+                <option value="ROOM">Hotel Rooms Only</option>
               </select>
             </div>
             <Button type="submit" size="sm" variant="secondary" loading={creatingBatch} loadingText="Generating...">
@@ -271,7 +266,7 @@ export default function LocationsPage() {
               <tr>
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Floor / Wing</th>
                 <th className="px-4 py-3 text-right">Room QR &amp; Actions</th>
               </tr>
@@ -291,7 +286,13 @@ export default function LocationsPage() {
                       <code>{loc.code}</code>
                     </td>
                     <td className="px-4 py-3">
-                      <Badge tone="neutral">{loc.locationType}</Badge>
+                      {loc.activeBookingId && (!loc.assignedCheckOutAt || new Date(loc.assignedCheckOutAt).getTime() > Date.now()) ? (
+                        <Badge tone="success">
+                          Active: {loc.assignedGuestName || 'Guest'}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">Locked (Check-In Required)</Badge>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-[#958273]">{loc.branchName ?? '—'}</td>
                     <td className="px-4 py-3 text-right">

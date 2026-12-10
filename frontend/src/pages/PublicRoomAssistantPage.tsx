@@ -10,11 +10,16 @@ import {
   Send,
   CheckCircle2,
   Loader2,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import type { RoomQueryCategory } from '../types';
 
 interface RoomMetaResponse {
+  checkedIn: boolean;
+  requiresPhoneVerification?: boolean;
+  checkOutAt?: string | null;
   business: {
     id: string;
     name: string;
@@ -49,6 +54,13 @@ export default function PublicRoomAssistantPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
+  const [verifyToken, setVerifyToken] = useState<string>(() =>
+    token ? sessionStorage.getItem(`hotmag_room_verify_${token}`) || '' : '',
+  );
+  const [last4, setLast4] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState('');
+
   const [selectedCategory, setSelectedCategory] = useState<RoomQueryCategory>('General');
   const [message, setMessage] = useState('');
   const [listening, setListening] = useState(false);
@@ -64,7 +76,13 @@ export default function PublicRoomAssistantPage() {
       setLoadError('');
       try {
         const res = await apiRequest<RoomMetaResponse>(`/public/rooms/${token}`);
-        if (active) setMeta(res);
+        if (active) {
+          setMeta(res);
+          if (!res.checkedIn && token) {
+            sessionStorage.removeItem(`hotmag_room_verify_${token}`);
+            setVerifyToken('');
+          }
+        }
       } catch (err: any) {
         if (active) setLoadError(err?.message || 'Room QR not found');
       } finally {
@@ -84,6 +102,30 @@ export default function PublicRoomAssistantPage() {
     };
   }, [token]);
 
+  const handleVerifyPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setVerifying(true);
+    setVerifyError('');
+    try {
+      const res = await apiRequest<{ verified: boolean; verifyToken: string }>(
+        `/public/rooms/${token}/verify`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ last4: last4.trim() }),
+        },
+      );
+      sessionStorage.setItem(`hotmag_room_verify_${token}`, res.verifyToken);
+      setVerifyToken(res.verifyToken);
+    } catch (err: any) {
+      setVerifyError(
+        err?.message || 'Validation failed. Please check the last 4 digits of your booking phone.',
+      );
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const sendQuery = async (category: RoomQueryCategory, text: string) => {
     const trimmed = text.trim();
     if (!trimmed || !token) return;
@@ -93,6 +135,7 @@ export default function PublicRoomAssistantPage() {
     try {
       await apiRequest(`/public/rooms/${token}/query`, {
         method: 'POST',
+        headers: verifyToken ? { 'x-room-verify-token': verifyToken } : {},
         body: JSON.stringify({
           category,
           message: trimmed,
@@ -101,6 +144,10 @@ export default function PublicRoomAssistantPage() {
       setSentNotice(`Sent to reception (${category}).`);
       setMessage('');
     } catch (err: any) {
+      if (err?.status === 403 && token) {
+        sessionStorage.removeItem(`hotmag_room_verify_${token}`);
+        setVerifyToken('');
+      }
       setErrorMsg(err?.message || 'Could not send request. Please try again.');
     } finally {
       setSubmitting(false);
@@ -186,6 +233,86 @@ export default function PublicRoomAssistantPage() {
   }
 
   const roomBadge = meta.location.name.toUpperCase();
+
+  // GATE 1: Room not checked in yet
+  if (!meta.checkedIn) {
+    return (
+      <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white rounded-[28px] border border-[#E2E8E4] shadow-sm p-7 text-center space-y-4">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#1B7B47] uppercase">
+            {meta.business.name}
+          </h1>
+          <span className="inline-block px-3.5 py-1 rounded-full bg-[#D8F3E2] text-[#166534] text-xs font-bold uppercase">
+            {roomBadge}
+          </span>
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FEF3C7] text-[#B45309] flex items-center justify-center">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-base font-bold text-[#111827]">Check-In Required</p>
+            <p className="text-xs text-[#64748B]">
+              This Room QR is currently locked. Please complete check-in at reception to activate room services.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // GATE 2: Last 4 digits of booking phone verification
+  if (!verifyToken) {
+    return (
+      <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white rounded-[28px] border border-[#E2E8E4] shadow-sm p-7 space-y-5">
+          <div className="text-center space-y-1.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#1B7B47] uppercase">
+              {meta.business.name}
+            </h1>
+            <span className="inline-block px-3.5 py-1 rounded-full bg-[#D8F3E2] text-[#166534] text-xs font-bold uppercase">
+              {roomBadge}
+            </span>
+          </div>
+
+          <div className="text-center space-y-1">
+            <div className="w-10 h-10 mx-auto rounded-xl bg-[#ECFDF3] text-[#1B7B47] flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#111827]">Verify Your Room</h2>
+            <p className="text-xs text-[#64748B]">
+              Enter the last 4 digits of the phone number used for your booking.
+            </p>
+          </div>
+
+          <form onSubmit={handleVerifyPhone} className="space-y-3">
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={4}
+              required
+              pattern="\d{4}"
+              value={last4}
+              onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="e.g. 4321"
+              aria-label="Last 4 digits of phone number"
+              className="w-full text-center text-xl font-bold tracking-[0.4em] bg-[#F8FAF9] border border-[#D1DDD6] rounded-2xl py-3 px-4 focus:outline-none focus:border-[#1B7B47]"
+            />
+            {verifyError && (
+              <div className="text-center text-xs font-medium text-[#B91C1C] bg-[#FEE2E2] border border-[#FECACA] rounded-xl py-2 px-3">
+                {verifyError}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={verifying || last4.length !== 4}
+              className="w-full py-3 rounded-2xl bg-[#1B7B47] text-white text-sm font-bold hover:bg-[#156339] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {verifying ? 'Verifying...' : 'Verify & Open'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F7F5] flex items-center justify-center p-4">

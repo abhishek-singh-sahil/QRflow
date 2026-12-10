@@ -11,6 +11,11 @@ export interface IExternalApiLog extends Document {
   bookingRef: string;
   amount: number;
   status: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  roomType: string | null;
+  assignedRoomId: Types.ObjectId | null;
+  assignedRoomName: string | null;
   rawPayload: Record<string, unknown>;
   whatsappSent: boolean;
   whatsappSentAt: Date | null;
@@ -28,6 +33,11 @@ const ExternalApiLogSchema = new Schema<IExternalApiLog>(
     bookingRef: { type: String, required: true, trim: true, maxlength: 120 },
     amount: { type: Number, default: 0, min: 0 },
     status: { type: String, default: 'CONFIRMED', trim: true, maxlength: 64 },
+    checkIn: { type: String, default: null, trim: true, maxlength: 40 },
+    checkOut: { type: String, default: null, trim: true, maxlength: 40 },
+    roomType: { type: String, default: null, trim: true, maxlength: 120 },
+    assignedRoomId: { type: Schema.Types.ObjectId, ref: 'BusinessLocation', default: null },
+    assignedRoomName: { type: String, default: null, trim: true, maxlength: 80 },
     rawPayload: { type: Schema.Types.Mixed, default: {} },
     whatsappSent: { type: Boolean, default: false },
     whatsappSentAt: { type: Date, default: null },

@@ -12,7 +12,6 @@ import {
   parseObjectId,
 } from '../models/index.js';
 import { appendRowToGoogleSheet, type SheetAppendInput } from '../integrations/googleSheets.js';
-import { processPendingPaymentSyncs } from '../services/paymentService.js';
 import { processPendingWhatsAppSyncs, processScheduledWhatsAppReplies } from '../services/whatsappService.js';
 import { processScheduledPrintJobs } from '../services/receptionAutomationService.js';
 
@@ -290,12 +289,6 @@ export async function processDueSyncJobs(limit = 20): Promise<number> {
       for (const job of dueJobs) {
         await processSyncJobById(job.id);
         processed++;
-      }
-
-      try {
-        processed += await processPendingPaymentSyncs(limit);
-      } catch (err) {
-        logger.warn({ err }, 'Pending payment sheet sync cycle failed');
       }
 
       try {

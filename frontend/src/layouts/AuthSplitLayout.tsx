@@ -17,10 +17,10 @@ export function AuthSplitLayout({
         <div>
           <Link to="/" className="inline-flex items-center gap-3">
             <div className="w-9 h-9 bg-[#E8DCC8] text-[#34251E] flex items-center justify-center font-editorial font-bold text-lg rounded">
-              Q
+              H
             </div>
             <span className="text-xl font-semibold tracking-tight text-[#FFFFFF]">
-              QRFlow
+              HotMag
             </span>
           </Link>
         </div>

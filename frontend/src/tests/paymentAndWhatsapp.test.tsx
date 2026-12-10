@@ -3,79 +3,52 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import PublicPaymentPage from '../pages/PublicPaymentPage';
 import PublicWhatsAppPage from '../pages/PublicWhatsAppPage';
+import PublicRoomAssistantPage from '../pages/PublicRoomAssistantPage';
 
-describe('Public QR Payment & WhatsApp Pages', () => {
+describe('Public WhatsApp & Room Assistant Pages', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('renders PublicPaymentPage with fixed entry fee, validates inputs, and returns UPI intent on Pay Now', async () => {
-    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+  it('renders PublicRoomAssistantPage and submits a room service request', async () => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       const u = String(url);
-      if (u.includes('/public/payments/entry-150') && (!init || !init.method || init.method === 'GET')) {
-        return new Response(
-          JSON.stringify({
-            payment: {
-              publicSlug: 'entry-150',
-              businessName: 'Club Heritage',
-              entryFeeAmount: 150,
-              pageHeading: 'Entry Fee Payment',
-              pageDescription: 'Pay directly via any UPI app.',
-              brandColor: '#49352A',
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
+      if (u.endsWith('/query')) {
+        return new Response(JSON.stringify({ item: { id: 'q1' } }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
       }
-      if (u.includes('/public/payments/entry-150/submit')) {
-        return new Response(
-          JSON.stringify({
-            submissionId: 'sub-pay-1',
-            referenceId: 'ENT-20261202-A1B2C3',
-            entryAmount: 150,
-            paymentStatus: 'Pending Manual Verification',
-            upiIntentUrl: 'upi://pay?pa=club@okaxis&pn=Club+Heritage&am=150&cu=INR',
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      return new Response('{}', { status: 404 });
+      return new Response(
+        JSON.stringify({
+          business: { id: 'biz123456789012', name: 'Motel Divine', category: 'HOTEL' },
+          location: { id: 'loc1', name: 'Room 203', code: 'room-203', locationType: 'ROOM' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
     });
-
     vi.stubGlobal('fetch', fetchMock);
-    const user = userEvent.setup();
 
+    const user = userEvent.setup();
     render(
-      <MemoryRouter initialEntries={['/pay/entry-150?t=tok1']}>
+      <MemoryRouter initialEntries={['/room/biz123456789012/room-203']}>
         <Routes>
-          <Route path="/pay/:slug" element={<PublicPaymentPage />} />
+          <Route path="/room/:businessId/:code" element={<PublicRoomAssistantPage />} />
         </Routes>
       </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Entry Fee Payment')).toBeInTheDocument();
+      expect(screen.getByText('Motel Divine')).toBeInTheDocument();
+      expect(screen.getByText('ROOM 203')).toBeInTheDocument();
     });
-    expect(screen.getByText('150')).toBeInTheDocument();
 
-    // Validation check
-    await user.click(screen.getByRole('button', { name: /Pay Now/i }));
-    expect(screen.getByText('Please enter your full name')).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/Customer Name/i), 'Riya Sen');
-    await user.type(screen.getByLabelText(/Mobile Number/i), '9876543210');
-    await user.click(screen.getByRole('button', { name: /Pay Now/i }));
+    await user.click(screen.getByRole('button', { name: /Room Service/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Complete UPI Payment')).toBeInTheDocument();
-      expect(screen.getByText('ENT-20261202-A1B2C3')).toBeInTheDocument();
-      expect(screen.getByText(/Details saved — opening your UPI app now/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sent to reception \(Room Service\)/i)).toBeInTheDocument();
     });
-
-    const upiLink = screen.getByRole('link', { name: /Open UPI App to Pay ₹150/i });
-    expect(upiLink).toHaveAttribute('href', expect.stringContaining('upi://pay?'));
   });
 
   it('renders PublicWhatsAppPage with prefilled message and wa.me action link', async () => {

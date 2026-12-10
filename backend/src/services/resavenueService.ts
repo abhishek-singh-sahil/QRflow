@@ -118,9 +118,14 @@ const RESAVENUE_SHEET_HEADERS = [
   'Received At',
 ];
 
-export async function handleResAvenueWebhook(businessId: string, rawXml: string): Promise<{
+export async function handleResAvenueWebhook(
+  businessId: string,
+  rawXml: string,
+  incomingHeaders?: { contentType?: string; authorization?: string },
+): Promise<{
   ok: boolean;
   statusCode: number;
+  contentType: string;
   xmlResponse: string;
 }> {
   const config = await getOrCreateResAvenueConfig(businessId);
@@ -130,6 +135,7 @@ export async function handleResAvenueWebhook(businessId: string, rawXml: string)
     return {
       ok: false,
       statusCode: 403,
+      contentType: 'application/xml; charset=utf-8',
       xmlResponse:
         '<?xml version="1.0" encoding="UTF-8"?><OTA_HotelResNotifRS xmlns="http://www.opentravel.org/OTA/2003/05" Version="1.0"><Errors><Error Type="6">ResAvenue integration disabled</Error></Errors></OTA_HotelResNotifRS>',
     };
@@ -144,6 +150,7 @@ export async function handleResAvenueWebhook(businessId: string, rawXml: string)
     return {
       ok: false,
       statusCode: 403,
+      contentType: 'application/xml; charset=utf-8',
       xmlResponse:
         '<?xml version="1.0" encoding="UTF-8"?><OTA_HotelResNotifRS xmlns="http://www.opentravel.org/OTA/2003/05" Version="1.0"><Errors><Error Type="4">Authentication failed</Error></Errors></OTA_HotelResNotifRS>',
     };
@@ -205,26 +212,49 @@ export async function handleResAvenueWebhook(businessId: string, rawXml: string)
     }
   }
 
-  // Optional non-blocking relay to existing PMS endpoint so it is never disturbed
+  // Relay raw XML + Content-Type + Authorization to existing PMS endpoint and pass back its 2xx XML response
   if (
     config.forwardUrl &&
     config.forwardUrl.startsWith('http') &&
     !config.forwardUrl.includes('/api/webhooks/resavenue')
   ) {
     const targetUrl = config.forwardUrl;
-    void fetch(targetUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/xml' },
-      body: rawXml,
-      signal: AbortSignal.timeout(8000),
-    }).catch((err) => {
-      logger.warn({ err, targetUrl }, 'Optional ResAvenue forward relay failed');
-    });
+    try {
+      const forwardHeaders: Record<string, string> = {
+        'Content-Type': incomingHeaders?.contentType || 'application/xml; charset=utf-8',
+      };
+      if (incomingHeaders?.authorization) {
+        forwardHeaders.Authorization = incomingHeaders.authorization;
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method: 'POST',
+        headers: forwardHeaders,
+        body: rawXml,
+        signal: AbortSignal.timeout(10000),
+      });
+      const upstreamBody = await upstream.text();
+      if (upstream.ok && upstreamBody.trim()) {
+        return {
+          ok: true,
+          statusCode: upstream.status,
+          contentType: upstream.headers.get('content-type') || 'application/xml; charset=utf-8',
+          xmlResponse: upstreamBody,
+        };
+      }
+      logger.warn(
+        { targetUrl, status: upstream.status },
+        'Upstream PMS relay returned non-OK status; returning HotMag OTA_HotelResNotifRS Success',
+      );
+    } catch (err) {
+      logger.warn({ err, targetUrl }, 'Upstream PMS relay failed/timed out; returning HotMag OTA_HotelResNotifRS Success');
+    }
   }
 
   return {
     ok: true,
     statusCode: 200,
+    contentType: 'application/xml; charset=utf-8',
     xmlResponse:
       '<?xml version="1.0" encoding="UTF-8"?><OTA_HotelResNotifRS xmlns="http://www.opentravel.org/OTA/2003/05" Version="1.0"><Success/></OTA_HotelResNotifRS>',
   };

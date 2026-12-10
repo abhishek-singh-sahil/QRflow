@@ -21,8 +21,17 @@ router.post(
         : rawBody
           ? rawBody.toString('utf8')
           : JSON.stringify(req.body || {});
-    const result = await handleResAvenueWebhook(String(req.params.businessId), rawXml);
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    const result = await handleResAvenueWebhook(String(req.params.businessId), rawXml, {
+      contentType:
+        typeof req.headers['content-type'] === 'string'
+          ? req.headers['content-type']
+          : undefined,
+      authorization:
+        typeof req.headers.authorization === 'string'
+          ? req.headers.authorization
+          : undefined,
+    });
+    res.setHeader('Content-Type', result.contentType || 'application/xml; charset=utf-8');
     res.status(result.statusCode).send(result.xmlResponse);
   }),
 );

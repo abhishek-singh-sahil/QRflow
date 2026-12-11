@@ -650,21 +650,6 @@ export default function WhatsAppManagementPage() {
                           </select>
                         </div>
                         <div className="flex items-center gap-3">
-                          <label className="inline-flex items-center gap-1.5 text-xs text-[#34251E] cursor-pointer">
-                            <input
-                              type="checkbox"
-                              disabled={!isOwner}
-                              checked={step.includeOfferLink}
-                              onChange={(e) =>
-                                setAutoReplySequence((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, includeOfferLink: e.target.checked } : item,
-                                  ),
-                                )
-                              }
-                            />
-                            Include Offer Link
-                          </label>
                           <button
                             type="button"
                             disabled={!isOwner}

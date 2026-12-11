@@ -1210,8 +1210,8 @@ export async function processWhatsAppWebhookPayload(
                   toPhone: fromId.replace(/\D/g, ''),
                   customerName,
                   messageText: personalized,
-                  buttonText: step.includeOfferLink && buttonUrl ? buttonText : null,
-                  buttonUrl: step.includeOfferLink && buttonUrl ? buttonUrl : null,
+                  buttonText: null,
+                  buttonUrl: null,
                   sendAt: new Date(nowMs + Math.max(1, Number(step.delayValue) || 1) * mult),
                   status: 'PENDING',
                   deliveryStatus: 'PENDING',
@@ -1510,15 +1510,11 @@ export async function processScheduledWhatsAppReplies(): Promise<number> {
         );
         continue;
       }
-      const fullText =
-        job.buttonUrl && job.buttonText
-          ? `${job.messageText}\n\n${job.buttonText}: ${job.buttonUrl}`
-          : job.messageText;
       const dotpeRes = await sendDotPeFreeFormMessage({
         wabaNumber: dotpeWaba,
         apiKey: dotpeKey,
         toPhone: job.toPhone,
-        bodyText: fullText,
+        bodyText: job.messageText,
       });
       if (!dotpeRes.sent) {
         await ScheduledWhatsAppReply.updateOne(
@@ -1560,32 +1556,13 @@ export async function processScheduledWhatsAppReplies(): Promise<number> {
       continue;
     }
 
-    const payload =
-      job.buttonUrl && job.buttonText
-        ? {
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: job.toPhone,
-            type: 'interactive',
-            interactive: {
-              type: 'cta_url',
-              body: { text: job.messageText },
-              action: {
-                name: 'cta_url',
-                parameters: {
-                  display_text: job.buttonText,
-                  url: job.buttonUrl,
-                },
-              },
-            },
-          }
-        : {
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: job.toPhone,
-            type: 'text',
-            text: { body: job.messageText },
-          };
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: job.toPhone,
+      type: 'text',
+      text: { body: job.messageText },
+    };
 
     try {
       const res = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {

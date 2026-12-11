@@ -24,4 +24,5 @@ export { ScheduledWhatsAppReply } from './ScheduledWhatsAppReply.js';
 export { RoomQueryLog } from './RoomQueryLog.js';
 export { FoodOrderLog } from './FoodOrderLog.js';
 export { ResAvenueConfig } from './ResAvenueConfig.js';
+export { PublicMedia } from './PublicMedia.js';
 export { OBJECT_ID_REGEX, parseObjectId } from './schemaHelpers.js';

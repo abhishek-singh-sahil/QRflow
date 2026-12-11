@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { env } from '../config/env.js';
 import { Errors } from '../utils/errors.js';
 import { LOGO_UPLOAD_RULES, saveVerifiedUpload } from '../utils/fileSecurity.js';
+import { PublicMedia, parseObjectId } from '../models/index.js';
 import * as whatsappService from '../services/whatsappService.js';
 
 export async function getConfig(req: Request, res: Response) {
@@ -82,6 +83,12 @@ export async function uploadGreetingImage(req: Request, res: Response) {
     throw Errors.badRequest('Image file is required');
   }
   const saved = await saveVerifiedUpload(req.file, 'logos', LOGO_UPLOAD_RULES);
+  await PublicMedia.create({
+    businessId: parseObjectId(req.auth!.businessId, 'businessId'),
+    filename: saved.storedName,
+    mimeType: saved.mimeType,
+    data: req.file.buffer,
+  });
   const imageUrl = `${env.API_URL.replace(/\/$/, '')}/api/public/logos/${saved.storedName}`;
   await whatsappService.updateWhatsAppConfig(req.auth!.businessId, req.auth!.userId, {
     autoReplyImageUrl: imageUrl,

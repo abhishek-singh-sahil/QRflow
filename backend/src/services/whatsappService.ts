@@ -697,9 +697,22 @@ async function sendDotPeFreeFormMessage(params: {
   const wabaNumber = rawWaba.length === 10 ? `91${rawWaba}` : rawWaba;
   const rawRecipient = params.toPhone.replace(/\D/g, '');
   const recipient = rawRecipient.length === 10 ? `91${rawRecipient}` : rawRecipient;
-  const cleanImage = params.imageUrl && /^https?:\/\//i.test(params.imageUrl.trim())
+  let cleanImage = params.imageUrl && /^https?:\/\//i.test(params.imageUrl.trim())
     ? params.imageUrl.trim()
     : '';
+
+  if (cleanImage) {
+    try {
+      const probe = await fetch(cleanImage, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
+      if (!probe.ok) {
+        logger.warn({ cleanImage, status: probe.status }, 'Greeting image URL unreachable; falling back to text-only greeting');
+        cleanImage = '';
+      }
+    } catch {
+      logger.warn({ cleanImage }, 'Greeting image URL timed out; falling back to text-only greeting');
+      cleanImage = '';
+    }
+  }
 
   const payload = cleanImage
     ? {

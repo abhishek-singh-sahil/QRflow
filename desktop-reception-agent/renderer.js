@@ -2,6 +2,7 @@ const el = (id) => document.getElementById(id);
 
 let currentConfig = {};
 let roomQueriesCache = [];
+let allEdgeVoices = [];
 
 // 5-Second Sequential Announcement Queue
 const speechQueue = [];
@@ -32,10 +33,13 @@ async function playSpeechJob(job) {
       ? currentConfig.roomSpeakerId || 'default'
       : currentConfig.welcomeSpeakerId || 'default';
 
-  const wavDataUrl = await window.receptionAgent.synthesizeSpeech(job.text);
-  if (wavDataUrl) {
+  const voiceShortName =
+    job.voiceShortName || currentConfig.voiceShortName || 'en-IN-NeerjaNeural';
+
+  const audioDataUrl = await window.receptionAgent.synthesizeSpeech(job.text, voiceShortName);
+  if (audioDataUrl) {
     await new Promise((resolve) => {
-      const audio = new Audio(wavDataUrl);
+      const audio = new Audio(audioDataUrl);
       const finish = () => resolve();
       audio.onended = finish;
       audio.onerror = finish;
@@ -106,6 +110,70 @@ async function populateSpeakers() {
     }
   } catch {
     // ignore permission errors
+  }
+}
+
+function formatVoiceLabel(v) {
+  const shortPart = String(v.ShortName || '').split('-').slice(2).join('-') || v.ShortName;
+  const cleanName = shortPart.replace(/Neural$/i, '');
+  return v.Gender ? `${cleanName} (${v.Gender})` : cleanName;
+}
+
+function renderVoiceOptionsForLocale(locale, preferredVoice) {
+  const voiceSel = el('voiceShortName');
+  const filtered = allEdgeVoices.filter((v) => v.Locale === locale);
+  voiceSel.innerHTML = '';
+  filtered.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.ShortName;
+    opt.textContent = formatVoiceLabel(v);
+    voiceSel.appendChild(opt);
+  });
+  if (preferredVoice && filtered.some((v) => v.ShortName === preferredVoice)) {
+    voiceSel.value = preferredVoice;
+  } else if (filtered.length > 0) {
+    voiceSel.value = filtered[0].ShortName;
+  }
+}
+
+async function populateVoices(savedVoiceShortName) {
+  try {
+    allEdgeVoices = await window.receptionAgent.getVoices();
+    if (!Array.isArray(allEdgeVoices) || allEdgeVoices.length === 0) return;
+
+    const localeMap = new Map();
+    allEdgeVoices.forEach((v) => {
+      if (!localeMap.has(v.Locale)) {
+        localeMap.set(v.Locale, v.LocaleName || v.Locale);
+      }
+    });
+
+    const priority = ['en-IN', 'hi-IN', 'en-US', 'en-GB'];
+    const locales = Array.from(localeMap.entries()).sort((a, b) => {
+      const ia = priority.indexOf(a[0]);
+      const ib = priority.indexOf(b[0]);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return String(a[1]).localeCompare(String(b[1]));
+    });
+
+    const locSel = el('voiceLocale');
+    locSel.innerHTML = '';
+    locales.forEach(([loc, name]) => {
+      const opt = document.createElement('option');
+      opt.value = loc;
+      opt.textContent = `${name} [${loc}]`;
+      locSel.appendChild(opt);
+    });
+
+    const targetVoice = savedVoiceShortName || 'en-IN-NeerjaNeural';
+    const matched = allEdgeVoices.find((v) => v.ShortName === targetVoice);
+    const targetLocale = matched ? matched.Locale : locales[0][0];
+    locSel.value = targetLocale;
+    renderVoiceOptionsForLocale(targetLocale, targetVoice);
+  } catch {
+    // ignore voice load error
   }
 }
 
@@ -225,6 +293,7 @@ el('btnSave').addEventListener('click', async () => {
     roomSpeakerId: el('roomSpeakerId').value,
     voiceTemplate: el('voiceTemplate').value,
     roomVoiceTemplate: el('roomVoiceTemplate').value,
+    voiceShortName: el('voiceShortName').value || 'en-IN-NeerjaNeural',
     autoStart: el('autoStart').checked,
   });
   void refreshDashboard();
@@ -265,6 +334,19 @@ el('btnAutoDetect').addEventListener('click', async () => {
     };
     box.appendChild(b);
   });
+});
+
+el('voiceLocale').addEventListener('change', () => {
+  renderVoiceOptionsForLocale(el('voiceLocale').value);
+});
+
+el('btnPreviewVoice').addEventListener('click', () => {
+  const selectedVoice = el('voiceShortName').value || 'en-IN-NeerjaNeural';
+  const locale = el('voiceLocale').value || 'en-IN';
+  const sampleText = locale.startsWith('hi-')
+    ? 'नमस्ते, मोटल डिवाइन इंटरनेशनल में आपका स्वागत है।'
+    : (el('voiceTemplate').value || 'Welcome to Motel Divine, {name}').replace(/\{name\}/gi, 'Abhishek');
+  enqueueSpeech({ channel: 'welcome', text: sampleText, voiceShortName: selectedVoice });
 });
 
 el('btnTestVoice').addEventListener('click', () => void window.receptionAgent.testVoice());
@@ -314,7 +396,10 @@ async function init() {
     currentConfig.roomVoiceTemplate || 'Attention reception. {room}, {category}. {message}';
   el('autoStart').checked = Boolean(currentConfig.autoStart);
   togglePrinterModeUI();
-  await populateSpeakers();
+  await Promise.all([
+    populateSpeakers(),
+    populateVoices(currentConfig.voiceShortName || 'en-IN-NeerjaNeural'),
+  ]);
   if (currentConfig.welcomeSpeakerId) el('welcomeSpeakerId').value = currentConfig.welcomeSpeakerId;
   if (currentConfig.roomSpeakerId) el('roomSpeakerId').value = currentConfig.roomSpeakerId;
   await refreshDashboard();

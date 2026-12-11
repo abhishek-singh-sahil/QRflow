@@ -425,6 +425,17 @@
             <label>Room Query Voice Template</label>
             <input id="roomVoiceTemplate" placeholder="Attention reception. {room}, {category}. {message}" />
           </div>
+          <div>
+            <label>Voice Language (Edge Neural TTS)</label>
+            <select id="voiceLocale"><option value="en-IN">English (India)</option></select>
+          </div>
+          <div>
+            <label>Neural Voice</label>
+            <div style="display:flex;gap:6px;">
+              <select id="voiceShortName"><option value="en-IN-NeerjaNeural">Neerja (Female)</option></select>
+              <button class="btn" id="btnPreviewVoice" type="button" style="white-space:nowrap;">Preview</button>
+            </div>
+          </div>
         </div>
 
         <div id="detectedBox" class="hidden" style="margin-top:10px;padding:10px;border-radius:8px;background:#0b0f17;border:1px solid #263144;font-size:12px;"></div>

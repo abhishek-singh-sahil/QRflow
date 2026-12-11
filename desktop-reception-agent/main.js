@@ -8,6 +8,9 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { io } = require('socket.io-client');
 const { ThermalPrinter, PrinterTypes } = require('node-thermal-printer');
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+
+let cachedEdgeVoices = null;
 
 let sayLib = null;
 try {
@@ -35,6 +38,7 @@ function loadConfig() {
     printerType: 'epson',
     voiceTemplate: 'Welcome to Motel Divine, {name}',
     roomVoiceTemplate: 'Attention reception. Room {room}, {category}. {message}',
+    voiceShortName: 'en-IN-NeerjaNeural',
     welcomeSpeakerId: 'default',
     roomSpeakerId: 'default',
     autoStart: false,
@@ -160,36 +164,55 @@ function speakRoomQuery(payload) {
   sendToUi('agent:speak-job', { channel: 'room', text: spokenText });
 }
 
-function synthesizeSpeechWav(text) {
-  return new Promise((resolve) => {
-    const tmpFile = path.join(os.tmpdir(), `hotmag-tts-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
-    const safeText = String(text || '').replace(/'/g, "''");
-    const psScript = [
-      'Add-Type -AssemblyName System.Speech;',
-      '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
-      `$s.SetOutputToWaveFile('${tmpFile.replace(/'/g, "''")}');`,
-      `$s.Speak('${safeText}');`,
-      '$s.Dispose();',
-    ].join(' ');
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', psScript],
-      { timeout: 10000 },
-      (err) => {
-        if (err) {
-          resolve(null);
-          return;
-        }
-        try {
-          const buf = fs.readFileSync(tmpFile);
-          fs.unlinkSync(tmpFile);
-          resolve(`data:audio/wav;base64,${buf.toString('base64')}`);
-        } catch {
-          resolve(null);
-        }
-      },
-    );
-  });
+const FALLBACK_EDGE_VOICES = [
+  { ShortName: 'en-IN-NeerjaNeural', Gender: 'Female', Locale: 'en-IN', LocaleName: 'English (India)', FriendlyName: 'Microsoft Neerja Online (Natural) - English (India)' },
+  { ShortName: 'en-IN-PrabhatNeural', Gender: 'Male', Locale: 'en-IN', LocaleName: 'English (India)', FriendlyName: 'Microsoft Prabhat Online (Natural) - English (India)' },
+  { ShortName: 'hi-IN-SwaraNeural', Gender: 'Female', Locale: 'hi-IN', LocaleName: 'Hindi (India)', FriendlyName: 'Microsoft Swara Online (Natural) - Hindi (India)' },
+  { ShortName: 'hi-IN-MadhurNeural', Gender: 'Male', Locale: 'hi-IN', LocaleName: 'Hindi (India)', FriendlyName: 'Microsoft Madhur Online (Natural) - Hindi (India)' },
+  { ShortName: 'en-US-JennyNeural', Gender: 'Female', Locale: 'en-US', LocaleName: 'English (United States)', FriendlyName: 'Microsoft Jenny Online (Natural) - English (United States)' },
+  { ShortName: 'en-US-GuyNeural', Gender: 'Male', Locale: 'en-US', LocaleName: 'English (United States)', FriendlyName: 'Microsoft Guy Online (Natural) - English (United States)' },
+];
+
+async function getEdgeVoices() {
+  if (cachedEdgeVoices && cachedEdgeVoices.length > 0) return cachedEdgeVoices;
+  try {
+    const tts = new MsEdgeTTS();
+    const voices = await tts.getVoices();
+    if (Array.isArray(voices) && voices.length > 0) {
+      cachedEdgeVoices = voices.map((v) => ({
+        ShortName: v.ShortName,
+        Gender: v.Gender,
+        Locale: v.Locale,
+        LocaleName: v.LocaleName || v.Locale,
+        FriendlyName: v.FriendlyName || v.ShortName,
+      }));
+      return cachedEdgeVoices;
+    }
+  } catch (err) {
+    pushLog('VOICE', `Failed to fetch Edge voices: ${err?.message || err}`, 'error');
+  }
+  return FALLBACK_EDGE_VOICES;
+}
+
+async function synthesizeSpeechEdge(text, voiceShortName) {
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return null;
+  const voice = String(voiceShortName || currentConfig?.voiceShortName || 'en-IN-NeerjaNeural').trim();
+  try {
+    const tts = new MsEdgeTTS();
+    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(cleanText);
+    const chunks = [];
+    for await (const chunk of audioStream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    if (!chunks.length) return null;
+    const buf = Buffer.concat(chunks);
+    return `data:audio/mpeg;base64,${buf.toString('base64')}`;
+  } catch (err) {
+    pushLog('VOICE', `Edge TTS failed (${voice}): ${err?.message || err}`, 'error');
+    return null;
+  }
 }
 
 async function renderSimulatedPdfSlip(slip) {
@@ -563,6 +586,7 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
     roomVoiceTemplate:
       String(next.roomVoiceTemplate || '').trim() ||
       'Attention reception. {room}, {category}. {message}',
+    voiceShortName: String(next.voiceShortName || '').trim() || 'en-IN-NeerjaNeural',
     welcomeSpeakerId: String(next.welcomeSpeakerId || 'default'),
     roomSpeakerId: String(next.roomSpeakerId || 'default'),
     autoStart: Boolean(next.autoStart),
@@ -577,8 +601,10 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
   return currentConfig;
 });
 
-ipcMain.handle('agent:synthesize-speech', async (_e, text) => {
-  return synthesizeSpeechWav(text);
+ipcMain.handle('agent:get-voices', async () => getEdgeVoices());
+
+ipcMain.handle('agent:synthesize-speech', async (_e, text, voiceShortName) => {
+  return synthesizeSpeechEdge(text, voiceShortName);
 });
 
 ipcMain.handle('agent:test-room-voice', () => {

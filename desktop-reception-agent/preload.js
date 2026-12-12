@@ -14,9 +14,13 @@ contextBridge.exposeInMainWorld('receptionAgent', {
   getVoices: () => ipcRenderer.invoke('agent:get-voices'),
   synthesizeSpeech: (text, voiceShortName) =>
     ipcRenderer.invoke('agent:synthesize-speech', text, voiceShortName),
+  getVersion: () => ipcRenderer.invoke('agent:get-version'),
+  checkUpdates: () => ipcRenderer.invoke('agent:check-updates'),
+  installUpdate: () => ipcRenderer.invoke('agent:install-update'),
   onServerStatus: (cb) => ipcRenderer.on('agent:server-status', (_e, data) => cb(data)),
   onPrinterStatus: (cb) => ipcRenderer.on('agent:printer-status', (_e, data) => cb(data)),
   onLog: (cb) => ipcRenderer.on('agent:log', (_e, data) => cb(data)),
   onSpeakJob: (cb) => ipcRenderer.on('agent:speak-job', (_e, data) => cb(data)),
   onDataRefresh: (cb) => ipcRenderer.on('agent:data-refresh', (_e, data) => cb(data)),
+  onUpdateStatus: (cb) => ipcRenderer.on('agent:update-status', (_e, data) => cb(data)),
 });

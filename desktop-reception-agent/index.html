@@ -300,10 +300,17 @@
           <h1>HotMag Reception</h1>
         </div>
         <div class="status-strip">
+          <span class="pill" id="versionPill">v1.1.1</span>
           <span class="pill"><span id="serverDot" class="dot"></span><span id="serverLabel">Connecting...</span></span>
           <span class="pill"><span id="printerDot" class="dot"></span><span id="printerLabel">Printer</span></span>
           <span id="queuePill" class="pill hidden">Queue: <strong id="queueCount">0</strong></span>
         </div>
+      </div>
+
+      <!-- Auto-Update Banner -->
+      <div id="updateBanner" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:12px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);font-size:12px;">
+        <span id="updateText" style="color:#a7f3d0;font-weight:600;">Update ready</span>
+        <button class="btn btn-primary" id="btnInstallUpdate" type="button">Restart &amp; Install</button>
       </div>
 
       <!-- Navigation & Quick Controls -->
@@ -318,6 +325,7 @@
           <button class="btn" id="btnTestVoice">Test Greet</button>
           <button class="btn" id="btnTestRoomVoice">Test Room Voice</button>
           <button class="btn" id="btnTestPrint">Test Print</button>
+          <button class="btn" id="btnCheckUpdates">Check Updates</button>
           <button class="btn" id="btnInfo" title="Setup Guide">ⓘ</button>
         </div>
       </div>

@@ -373,6 +373,13 @@ el('btnPreviewVoice').addEventListener('click', () => {
 el('btnTestVoice').addEventListener('click', () => void window.receptionAgent.testVoice());
 el('btnTestRoomVoice').addEventListener('click', () => void window.receptionAgent.testRoomVoice());
 el('btnTestPrint').addEventListener('click', () => void window.receptionAgent.testPrint());
+el('btnCheckUpdates')?.addEventListener('click', async () => {
+  const btn = el('btnCheckUpdates');
+  if (btn) btn.textContent = 'Checking...';
+  await window.receptionAgent.checkUpdates();
+  if (btn) btn.textContent = 'Check Updates';
+});
+el('btnInstallUpdate')?.addEventListener('click', () => void window.receptionAgent.installUpdate());
 el('btnInfo').addEventListener('click', () => el('infoModal').classList.remove('hidden'));
 el('btnCloseInfo').addEventListener('click', () => el('infoModal').classList.add('hidden'));
 
@@ -403,7 +410,27 @@ window.receptionAgent.onDataRefresh(() => {
   void refreshDashboard();
 });
 
+window.receptionAgent.onUpdateStatus((u) => {
+  const pill = el('versionPill');
+  const banner = el('updateBanner');
+  const text = el('updateText');
+  if (u?.state === 'ready') {
+    if (banner && text) {
+      text.textContent = u.message || 'New update downloaded and ready!';
+      banner.classList.remove('hidden');
+      banner.style.display = 'flex';
+    }
+  } else if (pill && u?.message) {
+    pill.title = u.message;
+    if (u.state === 'downloading' || u.state === 'latest') {
+      pill.textContent = u.message;
+    }
+  }
+});
+
 async function init() {
+  const ver = await window.receptionAgent.getVersion().catch(() => '1.1.1');
+  if (el('versionPill')) el('versionPill').textContent = `v${ver}`;
   currentConfig = await window.receptionAgent.getConfig();
   el('backendUrl').value = currentConfig.backendUrl || '';
   el('businessId').value = currentConfig.businessId || '';

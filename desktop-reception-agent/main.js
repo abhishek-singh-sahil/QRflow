@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { io } = require('socket.io-client');
 const { ThermalPrinter, PrinterTypes } = require('node-thermal-printer');
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
@@ -805,7 +806,91 @@ ipcMain.handle('agent:test-print', async () => {
 
 ipcMain.handle('agent:check-printer', () => checkPrinterHealth());
 
-app.whenReady().then(createWindow);
+ipcMain.handle('agent:get-version', () => app.getVersion());
+
+ipcMain.handle('agent:check-updates', async () => {
+  if (!app.isPackaged) {
+    sendToUi('agent:update-status', {
+      state: 'idle',
+      message: 'Auto-update runs only in packaged .exe builds.',
+    });
+    return { dev: true };
+  }
+  try {
+    await autoUpdater.checkForUpdates();
+    return { ok: true };
+  } catch (err) {
+    const msg = err?.message || 'Update check failed';
+    sendToUi('agent:update-status', { state: 'error', message: msg });
+    return { ok: false, error: msg };
+  }
+});
+
+ipcMain.handle('agent:install-update', () => {
+  if (app.isPackaged) {
+    autoUpdater.quitAndInstall(false, true);
+  }
+  return { ok: true };
+});
+
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    sendToUi('agent:update-status', { state: 'checking', message: 'Checking for updates...' });
+  });
+  autoUpdater.on('update-available', (info) => {
+    logJob('UPDATE', `New version v${info.version} found — downloading...`, 'ok');
+    sendToUi('agent:update-status', {
+      state: 'downloading',
+      version: info.version,
+      message: `Downloading v${info.version}...`,
+    });
+  });
+  autoUpdater.on('update-not-available', () => {
+    sendToUi('agent:update-status', {
+      state: 'latest',
+      message: `Up to date (v${app.getVersion()})`,
+    });
+  });
+  autoUpdater.on('download-progress', (p) => {
+    const pct = Math.round(p?.percent || 0);
+    sendToUi('agent:update-status', {
+      state: 'downloading',
+      message: `Downloading update... ${pct}%`,
+    });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    logJob('UPDATE', `v${info.version} ready — click Restart to install.`, 'ok');
+    sendToUi('agent:update-status', {
+      state: 'ready',
+      version: info.version,
+      message: `Update v${info.version} ready to install`,
+    });
+  });
+  autoUpdater.on('error', (err) => {
+    logJob('UPDATE', `Auto-update check error: ${err?.message || err}`, 'error');
+    sendToUi('agent:update-status', {
+      state: 'error',
+      message: 'Update check unavailable right now',
+    });
+  });
+
+  if (app.isPackaged) {
+    setTimeout(() => {
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    }, 3500);
+    setInterval(() => {
+      autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    }, 4 * 60 * 60 * 1000);
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  setupAutoUpdater();
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

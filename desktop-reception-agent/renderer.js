@@ -363,14 +363,20 @@ el('voiceLocale').addEventListener('change', () => {
 
 el('btnPreviewVoice').addEventListener('click', () => {
   const selectedVoice = el('voiceShortName').value || 'en-IN-NeerjaNeural';
-  const locale = el('voiceLocale').value || 'en-IN';
-  const sampleText = locale.startsWith('hi-')
-    ? 'नमस्ते, मोटल डिवाइन इंटरनेशनल में आपका स्वागत है।'
-    : (el('voiceTemplate').value || 'Welcome to Motel Divine, {name}').replace(/\{name\}/gi, 'Abhishek');
+  const sampleText = 'Mr Abhishek Singh, welcome to our hotel.';
   enqueueSpeech({ channel: 'welcome', text: sampleText, voiceShortName: selectedVoice });
 });
 
-el('btnTestVoice').addEventListener('click', () => void window.receptionAgent.testVoice());
+el('btnTestVoice').addEventListener('click', () => {
+  const tpl =
+    (el('voiceTemplate')?.value && el('voiceTemplate').value.trim()) ||
+    currentConfig.voiceTemplate ||
+    'Welcome to Motel Divine, {name}';
+  const selectedVoice =
+    el('voiceShortName')?.value || currentConfig.voiceShortName || 'en-IN-NeerjaNeural';
+  const spokenText = tpl.replace(/\{name\}/gi, 'Mr. Shyam');
+  enqueueSpeech({ channel: 'welcome', text: spokenText, voiceShortName: selectedVoice });
+});
 el('btnTestRoomVoice').addEventListener('click', () => void window.receptionAgent.testRoomVoice());
 el('btnTestPrint').addEventListener('click', () => void window.receptionAgent.testPrint());
 el('btnCheckUpdates')?.addEventListener('click', async () => {

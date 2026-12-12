@@ -225,7 +225,12 @@ async function getEdgeVoices() {
 async function synthesizeSpeechEdge(text, voiceShortName) {
   const cleanText = String(text || '').trim();
   if (!cleanText) return null;
-  const voice = String(voiceShortName || currentConfig?.voiceShortName || 'en-IN-NeerjaNeural').trim();
+  let voice = String(voiceShortName || currentConfig?.voiceShortName || 'en-IN-NeerjaNeural').trim();
+  // English Edge voices skip Devanagari Hindi characters; auto-route to bilingual Hindi neural voice when Hindi text is present
+  if (/[\u0900-\u097F]/.test(cleanText) && !voice.toLowerCase().startsWith('hi-')) {
+    const isMale = /prabhat|madhur|guy|andrew|brian|christopher|eric|roger|steffan|ryan|liam|connor|william/i.test(voice);
+    voice = isMale ? 'hi-IN-MadhurNeural' : 'hi-IN-SwaraNeural';
+  }
   try {
     const tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);

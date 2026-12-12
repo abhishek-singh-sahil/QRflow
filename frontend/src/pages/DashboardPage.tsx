@@ -655,14 +655,27 @@ export default function DashboardPage() {
                   <Icon className="w-5 h-5" />
                 </div>
                 <span
-                  className={`text-2xl font-bold tabular-nums ${
+                  className={`text-2xl font-bold tabular-nums flex items-center gap-1.5 ${
                     isActive ? 'text-white' : 'text-[#34251E]'
                   }`}
                 >
                   {tab.unlocked ? (
                     tab.count
                   ) : (
-                    <Lock className={`w-5 h-5 ${isActive ? 'text-white/90' : 'text-[#958273]'}`} />
+                    <>
+                      {tab.id !== 'whatsapp' && (
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                            isActive
+                              ? 'bg-amber-400/20 text-amber-100 border-amber-300/40'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          Not Ready
+                        </span>
+                      )}
+                      <Lock className={`w-4 h-4 ${isActive ? 'text-white/90' : 'text-[#958273]'}`} />
+                    </>
                   )}
                 </span>
               </div>
@@ -679,8 +692,14 @@ export default function DashboardPage() {
             <div className="w-12 h-12 rounded-2xl bg-[#F3ECE1] text-[#B45309] flex items-center justify-center mx-auto mb-4">
               <Lock className="w-6 h-6" />
             </div>
+            {activeModuleKey !== 'whatsapp' && (
+              <div className="mb-3">
+                <Badge tone="warning">Not Ready · Coming Soon</Badge>
+              </div>
+            )}
             <h2 className="font-editorial text-2xl font-bold text-[#34251E]">
-              {MODULE_MAP[activeModuleKey]?.label} is Locked
+              {MODULE_MAP[activeModuleKey]?.label}{' '}
+              {activeModuleKey !== 'whatsapp' ? 'is Not Ready Yet' : 'is Locked'}
             </h2>
             <p className="text-sm text-[#6A5243] mt-2">
               {MODULE_MAP[activeModuleKey]?.description}

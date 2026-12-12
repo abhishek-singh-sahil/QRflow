@@ -7,11 +7,12 @@ export default function TermsOfServicePage() {
     <div className="min-h-screen bg-[#F7F3EC] text-[#302720] flex flex-col">
       <header className="border-b border-[#D4C0A5] bg-white">
         <div className="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-[#34251E] text-[#E8DCC8] rounded flex items-center justify-center font-editorial font-bold">
-              Q
-            </div>
-            <span className="font-semibold text-lg text-[#34251E]">QRFlow</span>
+          <Link to="/" className="flex items-center">
+            <img
+              src="/hotmag-logo.png"
+              alt="HotMag"
+              className="h-9 w-auto rounded-lg bg-[#120F0D] px-2.5 py-1 object-contain"
+            />
           </Link>
           <Link
             to="/"

@@ -15,13 +15,12 @@ export function AuthSplitLayout({
       {/* Left Hospitality Editorial Panel */}
       <div className="hidden lg:flex lg:col-span-5 bg-[#34251E] text-[#F7F3EC] p-12 flex-col justify-between border-r border-[#49352A]">
         <div>
-          <Link to="/" className="inline-flex items-center gap-3">
-            <div className="w-9 h-9 bg-[#E8DCC8] text-[#34251E] flex items-center justify-center font-editorial font-bold text-lg rounded">
-              H
-            </div>
-            <span className="text-xl font-semibold tracking-tight text-[#FFFFFF]">
-              HotMag
-            </span>
+          <Link to="/" className="inline-flex items-center">
+            <img
+              src="/hotmag-logo.png"
+              alt="HotMag"
+              className="h-11 w-auto rounded-lg object-contain"
+            />
           </Link>
         </div>
 
@@ -56,11 +55,14 @@ export function AuthSplitLayout({
       {/* Right Auth Form Panel */}
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md">
-          <div className="lg:hidden mb-8 flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-[#49352A] text-[#FFFFFF] flex items-center justify-center font-editorial font-bold rounded">
-              Q
-            </div>
-            <span className="text-lg font-semibold text-[#34251E]">QRFlow</span>
+          <div className="lg:hidden mb-8 flex items-center">
+            <Link to="/" className="inline-flex items-center">
+              <img
+                src="/hotmag-logo.png"
+                alt="HotMag"
+                className="h-9 w-auto rounded-lg bg-[#120F0D] px-2.5 py-1 object-contain"
+              />
+            </Link>
           </div>
 
           <div className="bg-white border border-[#D4C0A5] rounded-lg p-7 sm:p-9 shadow-[0_1px_4px_rgba(52,37,30,0.05)]">

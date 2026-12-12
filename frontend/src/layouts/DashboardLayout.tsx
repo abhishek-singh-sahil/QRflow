@@ -172,13 +172,14 @@ export function DashboardLayout() {
     <div className="min-h-screen bg-[#F7F3EC] text-[#302720] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col bg-[#34251E] text-[#F7F3EC] border-r border-[#49352A] no-print">
-        <div className="h-16 px-6 flex items-center gap-3 border-b border-[#49352A]">
-          <div className="w-8 h-8 bg-[#E8DCC8] text-[#34251E] rounded flex items-center justify-center font-editorial font-bold">
-            H
-          </div>
-          <span className="font-semibold text-lg tracking-tight text-white">HotMag</span>
+        <div className="h-16 px-4 flex items-center gap-2 border-b border-[#49352A]">
+          <img
+            src="/hotmag-logo.png"
+            alt="HotMag"
+            className="h-9 w-auto max-w-[155px] rounded-md object-contain"
+          />
           {user?.isPlatformAdmin && (
-            <span className="ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#47785B] text-white font-semibold">
+            <span className="ml-auto text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-[#47785B] text-white font-semibold shrink-0">
               Owner
             </span>
           )}
@@ -242,10 +243,11 @@ export function DashboardLayout() {
         )}
         <header className="md:hidden h-14 bg-[#34251E] text-white px-4 flex items-center justify-between no-print">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 bg-[#E8DCC8] text-[#34251E] rounded flex items-center justify-center font-editorial font-bold text-sm">
-              H
-            </div>
-            <span className="font-semibold">HotMag</span>
+            <img
+              src="/hotmag-logo.png"
+              alt="HotMag"
+              className="h-8 w-auto rounded-md object-contain"
+            />
           </div>
           <button
             onClick={() => setMobileOpen(!mobileOpen)}

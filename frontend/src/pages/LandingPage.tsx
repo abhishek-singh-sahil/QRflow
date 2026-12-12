@@ -218,13 +218,12 @@ export default function LandingPage() {
 
         {/* Top Minimal Header */}
         <header className="relative z-20 max-w-7xl w-full mx-auto px-4 sm:px-8 h-20 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded-lg border border-white/30 bg-white/10 backdrop-blur-md flex items-center justify-center font-editorial font-bold text-lg text-white group-hover:bg-white group-hover:text-[#120F0D] transition-colors">
-              H
-            </div>
-            <span className="font-editorial text-xl tracking-[0.18em] font-semibold uppercase">
-              HotMag
-            </span>
+          <Link to="/" className="flex items-center group">
+            <img
+              src="/hotmag-logo.png"
+              alt="HotMag"
+              className="h-10 sm:h-11 w-auto rounded-lg object-contain"
+            />
           </Link>
 
           <nav className="hidden md:flex items-center gap-8 text-xs tracking-[0.2em] uppercase text-white/80">

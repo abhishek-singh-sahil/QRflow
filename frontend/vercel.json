@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://qrflow-cfme.onrender.com/api/:path*"
+      "destination": "https://qrflow-ing2.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/|.*\\.(?:html|js|css|svg|png|jpg|jpeg|webp|ico|txt|json)).*)",

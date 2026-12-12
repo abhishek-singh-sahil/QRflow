@@ -28,7 +28,7 @@ function getConfigPath() {
 
 function loadConfig() {
   const defaults = {
-    backendUrl: (process.env.BACKEND_URL || 'https://qrflow-cfme.onrender.com').replace(/\/$/, ''),
+    backendUrl: (process.env.BACKEND_URL || 'https://qrflow-ing2.onrender.com').replace(/\/$/, ''),
     businessId: (process.env.BUSINESS_ID || '').trim(),
     receptionKey: (process.env.RECEPTION_DESKTOP_KEY || '').trim(),
     printerMode: 'simulator',

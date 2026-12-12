@@ -34,12 +34,12 @@ export const BACKEND_ORIGIN = (() => {
     }
   }
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
-    return 'https://qrflow-cfme.onrender.com';
+    return 'https://qrflow-ing2.onrender.com';
   }
   if (typeof window !== 'undefined') {
     return window.location.origin;
   }
-  return 'https://qrflow-cfme.onrender.com';
+  return 'https://qrflow-ing2.onrender.com';
 })();
 
 export class ApiError extends Error {

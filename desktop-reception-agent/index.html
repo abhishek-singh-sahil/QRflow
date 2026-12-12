@@ -243,6 +243,11 @@
         padding: 8px 10px;
         font-size: 12px;
         outline: none;
+        color-scheme: dark;
+      }
+      select option {
+        background: #121826;
+        color: #f3f4f6;
       }
       input:focus, select:focus {
         border-color: #10b981;
@@ -394,8 +399,9 @@
             <label>Printer Mode</label>
             <select id="printerMode">
               <option value="simulator">Virtual PDF Preview (No Printer)</option>
-              <option value="lan">Network / LAN Printer</option>
-              <option value="usb">USB / Shared Windows Printer</option>
+              <option value="windows">Windows Printer (Canon Inkjet / Laser / Any USB)</option>
+              <option value="lan">Thermal Network / LAN Printer (ESC/POS)</option>
+              <option value="usb">Thermal USB Share (Raw ESC/POS)</option>
             </select>
           </div>
           <div id="lanFields">
@@ -406,8 +412,9 @@
             </div>
           </div>
           <div id="usbFields" class="hidden">
-            <label>Windows Printer Share Name</label>
-            <input id="printerShare" placeholder="POS-80" />
+            <label id="printerShareLabel">Windows Printer Name</label>
+            <input id="printerShare" list="windowsPrinterList" placeholder="e.g. Canon G2010 series or POS-80" />
+            <datalist id="windowsPrinterList"></datalist>
           </div>
           <div>
             <label>Speaker 1 — Welcome Greets</label>

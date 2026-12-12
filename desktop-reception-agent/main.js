@@ -63,6 +63,9 @@ function resolvePrinterInterface(cfg) {
   if (cfg.printerMode === 'simulator') {
     return 'simulator://pdf-preview';
   }
+  if (cfg.printerMode === 'windows') {
+    return `windows://${(cfg.printerShare || 'Default Printer').trim()}`;
+  }
   if (cfg.printerMode === 'usb') {
     const clean = (cfg.printerShare || 'POS-80').trim();
     if (clean.startsWith('//') || clean.startsWith('printer:')) return clean;
@@ -106,6 +109,30 @@ async function checkPrinterHealth() {
       label: 'Virtual Simulator / PDF Preview Ready',
     });
     return true;
+  }
+  if (currentConfig.printerMode === 'windows') {
+    try {
+      const printers =
+        mainWindow && !mainWindow.isDestroyed()
+          ? await mainWindow.webContents.getPrintersAsync()
+          : [];
+      const target = (currentConfig.printerShare || '').trim();
+      const matched = target
+        ? printers.find((p) => p.name.toLowerCase() === target.toLowerCase())
+        : printers.find((p) => p.isDefault) || printers[0];
+      const ready = Boolean(matched);
+      sendToUi('agent:printer-status', {
+        ready,
+        label: ready ? `Ready (${matched.name})` : `Printer not found: ${target || 'Default'}`,
+      });
+      return ready;
+    } catch (err) {
+      sendToUi('agent:printer-status', {
+        ready: false,
+        label: `Error: ${err.message || 'Windows printer unavailable'}`,
+      });
+      return false;
+    }
   }
   const iface = resolvePrinterInterface(currentConfig);
   try {
@@ -215,7 +242,7 @@ async function synthesizeSpeechEdge(text, voiceShortName) {
   }
 }
 
-async function renderSimulatedPdfSlip(slip) {
+function buildSlipHtml(slip) {
   const esc = (s) =>
     String(s || '')
       .replace(/&/g, '&amp;')
@@ -224,7 +251,7 @@ async function renderSimulatedPdfSlip(slip) {
   const payImg = slip.paymentQrDataUrl
     ? `<div style="text-align:center;padding:4px 0;"><img src="${slip.paymentQrDataUrl}" style="width:128px;height:128px;border:1px solid #cbd5e1;padding:4px;display:block;margin:0 auto;"/><div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin-top:4px;">Scan to Pay</div></div>`
     : '';
-  const html = `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:16px auto;color:#0f172a;font-size:12px;background:#fff;padding:18px;border:1px dashed #94a3b8;">
+  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:16px auto;color:#0f172a;font-size:12px;background:#fff;padding:18px;border:1px dashed #94a3b8;">
     <div style="text-align:center;border-bottom:1px dashed #cbd5e1;padding-bottom:10px;margin-bottom:10px;">
       <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;">MOTEL DIVINE INTERNATIONAL</div>
       <div style="font-size:11px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
@@ -243,7 +270,10 @@ async function renderSimulatedPdfSlip(slip) {
     </div>
     <div style="border-top:1px dashed #cbd5e1;padding-top:8px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}</div>
   </body></html>`;
+}
 
+async function renderSimulatedPdfSlip(slip) {
+  const html = buildSlipHtml(slip);
   const previewWin = new BrowserWindow({
     width: 360,
     height: 620,
@@ -263,12 +293,56 @@ async function renderSimulatedPdfSlip(slip) {
   }
 }
 
+async function printWindowsSilentSlip(slip) {
+  const html = buildSlipHtml(slip);
+  const printWin = new BrowserWindow({
+    show: false,
+    width: 380,
+    height: 640,
+  });
+  try {
+    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const deviceName = (currentConfig.printerShare || '').trim();
+    await new Promise((resolve, reject) => {
+      printWin.webContents.print(
+        {
+          silent: true,
+          printBackground: true,
+          ...(deviceName ? { deviceName } : {}),
+          margins: { marginType: 'none' },
+        },
+        (success, failureReason) => {
+          if (success) resolve();
+          else reject(new Error(failureReason || 'Windows print failed'));
+        },
+      );
+    });
+    sendToUi('agent:printer-status', { ready: true, label: `Ready (${deviceName || 'Default'})` });
+    logJob('PRINT', `Auto-printed slip ${slip.couponCode} to ${deviceName || 'Default Printer'}`, 'ok');
+    if (slip.logId && !String(slip.logId).startsWith('test-')) {
+      await acknowledgeLog(slip.logId);
+    }
+  } finally {
+    if (!printWin.isDestroyed()) printWin.close();
+  }
+}
+
 async function printCouponSlip(slip) {
   if (currentConfig.printerMode === 'simulator') {
     await renderSimulatedPdfSlip(slip);
     logJob('PRINT', `Simulated slip ${slip.couponCode} for ${slip.name}`, 'ok');
     if (slip.logId && !String(slip.logId).startsWith('test-')) {
       await acknowledgeLog(slip.logId);
+    }
+    return;
+  }
+  if (currentConfig.printerMode === 'windows') {
+    try {
+      await printWindowsSilentSlip(slip);
+    } catch (err) {
+      const msg = err?.message || 'Windows print failed';
+      sendToUi('agent:printer-status', { ready: false, label: `Error: ${msg}` });
+      logJob('PRINT', `Print failed (${slip.couponCode}): ${msg}`, 'error');
     }
     return;
   }
@@ -497,35 +571,65 @@ function getLocalSubnets() {
   return { subnets: Array.from(subnets), localIps };
 }
 
-function listWindowsPrinters() {
-  return new Promise((resolve) => {
-    if (process.platform !== 'win32') return resolve([]);
-    execFile(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-Command',
-        'Get-Printer | Select-Object Name,PortName,ShareName | ConvertTo-Json -Compress',
-      ],
-      { timeout: 5000 },
-      (err, stdout) => {
-        if (err || !stdout) return resolve([]);
-        try {
-          const parsed = JSON.parse(stdout.trim());
-          const arr = Array.isArray(parsed) ? parsed : [parsed];
-          resolve(
-            arr.map((p) => ({
-              name: p.Name || '',
-              portName: p.PortName || '',
-              shareName: p.ShareName || '',
-            })),
-          );
-        } catch {
-          resolve([]);
-        }
-      },
-    );
-  });
+async function listWindowsPrinters() {
+  const byName = new Map();
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const electronPrinters = await mainWindow.webContents.getPrintersAsync();
+      for (const p of electronPrinters) {
+        if (!p?.name) continue;
+        byName.set(p.name.toLowerCase(), {
+          name: p.name,
+          displayName: p.displayName || p.name,
+          isDefault: Boolean(p.isDefault),
+          portName: '',
+          shareName: '',
+        });
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  if (process.platform === 'win32') {
+    await new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          'Get-Printer | Select-Object Name,PortName,ShareName | ConvertTo-Json -Compress',
+        ],
+        { timeout: 5000 },
+        (err, stdout) => {
+          if (!err && stdout) {
+            try {
+              const parsed = JSON.parse(stdout.trim());
+              const arr = Array.isArray(parsed) ? parsed : [parsed];
+              for (const p of arr) {
+                if (!p?.Name) continue;
+                const key = String(p.Name).toLowerCase();
+                const existing = byName.get(key) || {
+                  name: p.Name,
+                  displayName: p.Name,
+                  isDefault: false,
+                };
+                byName.set(key, {
+                  ...existing,
+                  portName: p.PortName || existing.portName || '',
+                  shareName: p.ShareName || existing.shareName || '',
+                });
+              }
+            } catch {
+              // ignore
+            }
+          }
+          resolve();
+        },
+      );
+    });
+  }
+  return Array.from(byName.values());
 }
 
 async function autoDetectPrinters() {

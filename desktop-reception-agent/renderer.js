@@ -88,7 +88,14 @@ async function processSpeechQueue() {
 function togglePrinterModeUI() {
   const mode = el('printerMode').value;
   el('lanFields').classList.toggle('hidden', mode !== 'lan');
-  el('usbFields').classList.toggle('hidden', mode !== 'usb');
+  el('usbFields').classList.toggle('hidden', mode !== 'usb' && mode !== 'windows');
+  const lbl = el('printerShareLabel');
+  if (lbl) {
+    lbl.textContent =
+      mode === 'windows'
+        ? 'Windows Printer Name (Inkjet / Laser / Any)'
+        : 'Windows Printer Share Name (Raw ESC/POS)';
+  }
 }
 
 async function populateSpeakers() {
@@ -322,18 +329,32 @@ el('btnAutoDetect').addEventListener('click', async () => {
     };
     box.appendChild(b);
   });
-  res.usbPrinters.forEach((name) => {
+  res.usbPrinters.forEach((p) => {
+    const printerName = typeof p === 'string' ? p : p?.name || p?.shareName || '';
+    if (!printerName) return;
     const b = document.createElement('button');
     b.className = 'btn';
     b.style.marginRight = '6px';
-    b.textContent = `Use USB: ${name}`;
+    b.style.marginBottom = '6px';
+    b.textContent = p?.isDefault ? `Use Printer: ${printerName} (Default)` : `Use Printer: ${printerName}`;
     b.onclick = () => {
-      el('printerMode').value = 'usb';
-      el('printerShare').value = name;
+      el('printerMode').value = 'windows';
+      el('printerShare').value = printerName;
       togglePrinterModeUI();
     };
     box.appendChild(b);
   });
+  const dl = el('windowsPrinterList');
+  if (dl) {
+    dl.innerHTML = '';
+    res.usbPrinters.forEach((p) => {
+      const printerName = typeof p === 'string' ? p : p?.name || p?.shareName || '';
+      if (!printerName) return;
+      const opt = document.createElement('option');
+      opt.value = printerName;
+      dl.appendChild(opt);
+    });
+  }
 });
 
 el('voiceLocale').addEventListener('change', () => {

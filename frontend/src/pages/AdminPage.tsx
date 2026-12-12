@@ -7,27 +7,22 @@ import {
   CheckCircle2,
   XCircle,
   Search,
-  FileSpreadsheet,
-  IndianRupee,
   MessageSquare,
+  CalendarCheck2,
+  UtensilsCrossed,
+  BellRing,
   RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
-import {
-  Badge,
-  Button,
-  Card,
-  SkeletonDashboard,
-} from '../components/ui';
+import { MODULE_DEFINITIONS, MODULE_MAP } from '../config/modules';
+import { Badge, Button, Card, SkeletonDashboard } from '../components/ui';
 import type { AdminOverviewResponse, AdminUserRecord, ModuleKey } from '../types';
 
-const MODULE_META: Record<
-  ModuleKey,
-  { label: string; icon: React.ComponentType<{ className?: string }> }
-> = {
-  form: { label: 'Forms & QR', icon: FileSpreadsheet },
-  payment: { label: 'QR Payments', icon: IndianRupee },
-  whatsapp: { label: 'WhatsApp QR', icon: MessageSquare },
+const MODULE_ICONS: Record<ModuleKey, React.ComponentType<{ className?: string }>> = {
+  whatsapp: MessageSquare,
+  booking: CalendarCheck2,
+  food_order: UtensilsCrossed,
+  room_query: BellRing,
 };
 
 export default function AdminPage() {
@@ -55,7 +50,7 @@ export default function AdminPage() {
       setErrorMessage(null);
       setStatusMessage(
         vars.action === 'approve'
-          ? 'Access request approved and module unlocked.'
+          ? 'Access request approved and linked features unlocked.'
           : 'Access request rejected.',
       );
       void queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
@@ -78,9 +73,8 @@ export default function AdminPage() {
     },
     onSuccess: (_data, vars) => {
       setErrorMessage(null);
-      setStatusMessage(
-        `${MODULE_META[vars.module].label} ${vars.enabled ? 'granted' : 'revoked'} successfully.`,
-      );
+      const label = MODULE_MAP[vars.module]?.label || vars.module;
+      setStatusMessage(`${label} ${vars.enabled ? 'allowed' : 'revoked'} successfully.`);
       void queryClient.invalidateQueries({ queryKey: ['admin-overview'] });
     },
     onError: (err: any) => {
@@ -107,30 +101,32 @@ export default function AdminPage() {
     return <SkeletonDashboard />;
   }
 
-  const data = overviewQuery.data;
+  const stats = overviewQuery.data?.stats;
+  const pendingRequests = overviewQuery.data?.pendingRequests ?? [];
+  const recentRequests = overviewQuery.data?.recentRequests ?? [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D4C0A5] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.15em] text-[#47785B] font-semibold flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1F7A52]">
+            <ShieldCheck className="w-4 h-4" />
             Owner Control Center
-          </p>
-          <h1 className="font-editorial text-3xl font-semibold text-[#34251E] mt-1">
-            SaaS Admin &amp; Module Permissions
+          </div>
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[#34251E] mt-1">
+            Module Allowance &amp; User Permissions
           </h1>
-          <p className="text-sm text-[#49352A]/80 mt-0.5">
-            Approve client access requests, view registered businesses, and grant or revoke the 3 data modules.
+          <p className="text-sm text-[#6A5243] mt-1">
+            All 4 dashboard modules start locked for new accounts. Granting or revoking a module
+            automatically controls its linked sidebar pages and APIs.
           </p>
         </div>
-
         <Button
-          variant="outline"
-          loading={overviewQuery.isFetching}
-          loadingText="Refreshing..."
+          variant="secondary"
           onClick={() => void overviewQuery.refetch()}
+          loading={overviewQuery.isFetching}
+          className="self-start sm:self-auto"
         >
           <RefreshCw className="w-4 h-4" />
           Refresh
@@ -138,106 +134,151 @@ export default function AdminPage() {
       </div>
 
       {statusMessage && (
-        <div className="p-3.5 rounded-lg border border-[#47785B]/40 bg-[#47785B]/10 text-sm text-[#47785B] flex items-center justify-between gap-3">
-          <span>{statusMessage}</span>
-          <button
-            type="button"
-            onClick={() => setStatusMessage(null)}
-            className="text-xs underline cursor-pointer"
-          >
-            Dismiss
-          </button>
+        <div className="rounded-xl border border-[#BBE0CC] bg-[#E8F5EE] px-4 py-3 text-sm text-[#1B6443]">
+          {statusMessage}
         </div>
       )}
-
       {errorMessage && (
-        <div className="p-3.5 rounded-lg border border-[#B94A48]/40 bg-[#B94A48]/10 text-sm text-[#B94A48]">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {errorMessage}
         </div>
       )}
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Registered Users</p>
-          <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-            {data?.stats.totalUsers ?? 0}
+      {/* Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>Total Users</span>
+            <Users className="w-4 h-4 text-[#8C6D58]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#34251E]">{stats?.totalUsers ?? 0}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>Pending Requests</span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-amber-700">{stats?.pendingRequests ?? 0}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>WhatsApp Log</span>
+            <MessageSquare className="w-4 h-4 text-[#1F7A52]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#34251E]">
+            {stats?.whatsappEnabledUsers ?? 0}
           </p>
         </Card>
-        <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Pending Requests</p>
-          <p className="text-3xl font-semibold text-[#B94A48] mt-2 tabular-nums">
-            {data?.stats.pendingRequests ?? 0}
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>ResAvenue</span>
+            <CalendarCheck2 className="w-4 h-4 text-[#1F7A52]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#34251E]">
+            {stats?.bookingEnabledUsers ?? 0}
           </p>
         </Card>
-        <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">Forms &amp; QR Active</p>
-          <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-            {data?.stats.formEnabledUsers ?? 0}
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>Food Order</span>
+            <UtensilsCrossed className="w-4 h-4 text-[#1F7A52]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#34251E]">
+            {stats?.foodOrderEnabledUsers ?? 0}
           </p>
         </Card>
-        <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">QR Payments Active</p>
-          <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-            {data?.stats.paymentEnabledUsers ?? 0}
-          </p>
-        </Card>
-        <Card className="p-5">
-          <p className="text-xs text-[#958273] uppercase tracking-wider">WhatsApp QR Active</p>
-          <p className="text-3xl font-semibold text-[#34251E] mt-2 tabular-nums">
-            {data?.stats.whatsappEnabledUsers ?? 0}
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[#6A5243]">
+            <span>Room Query</span>
+            <BellRing className="w-4 h-4 text-[#1F7A52]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#34251E]">
+            {stats?.roomQueryEnabledUsers ?? 0}
           </p>
         </Card>
       </div>
 
-      {/* Pending Requests Queue */}
-      <Card className="p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3">
+      {/* Linked Module Map */}
+      <Card className="p-4 sm:p-5 bg-[#FBF8F3]">
+        <h2 className="text-sm font-semibold text-[#34251E] mb-3">
+          Linked Module Dependencies
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {MODULE_DEFINITIONS.map((mod) => {
+            const Icon = MODULE_ICONS[mod.key];
+            return (
+              <div
+                key={mod.key}
+                className="rounded-xl border border-[#E2D6C5] bg-white p-3 space-y-1.5"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#34251E]">
+                  <Icon className="w-4 h-4 text-[#1F7A52]" />
+                  {mod.label}
+                </div>
+                <p className="text-xs text-[#6A5243]">
+                  Controls: {mod.linkedFeatures.join(' · ')}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Pending Access Requests */}
+      <Card className="p-4 sm:p-6">
+        <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="font-editorial text-xl font-semibold text-[#34251E] flex items-center gap-2">
-              <Clock className="w-5 h-5 text-[#49352A]" />
-              Pending Access Requests
+            <h2 className="font-editorial text-lg font-bold text-[#34251E]">
+              Pending Access Requests ({pendingRequests.length})
             </h2>
-            <p className="text-xs text-[#958273] mt-0.5">
-              Clients who signed up and requested access to a data-collection model.
+            <p className="text-xs text-[#6A5243]">
+              Approve to unlock the requested module and all linked pages for that user.
             </p>
           </div>
-          <Badge tone={data?.pendingRequests.length ? 'warning' : 'success'}>
-            {data?.pendingRequests.length ?? 0} pending
-          </Badge>
         </div>
 
-        {!data?.pendingRequests.length ? (
-          <div className="py-8 text-center text-sm text-[#958273] border border-dashed border-[#D4C0A5] rounded-lg">
+        {pendingRequests.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#D9CBB8] bg-[#FBF8F3] p-6 text-center text-sm text-[#857263]">
             No pending module access requests right now.
           </div>
         ) : (
-          <div className="divide-y divide-[#E8DCC8]">
-            {data.pendingRequests.map((req) => {
-              const meta = MODULE_META[req.module];
-              const Icon = meta.icon;
+          <div className="space-y-3">
+            {pendingRequests.map((req) => {
+              const meta = MODULE_MAP[req.module];
+              const Icon = MODULE_ICONS[req.module] || ShieldCheck;
+              const approving = busyRequestId === `${req.id}:approve`;
+              const rejecting = busyRequestId === `${req.id}:reject`;
               return (
                 <div
                   key={req.id}
-                  className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-xl border border-[#E2D6C5] bg-[#FFFDF9] p-4"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-[#34251E]">
                         {req.user?.fullName || 'Unknown User'}
                       </span>
-                      <span className="text-xs text-[#958273]">{req.user?.email}</span>
-                      <Badge tone="accent">
-                        <Icon className="w-3 h-3 mr-1" />
-                        {meta.label}
-                      </Badge>
+                      <span className="text-xs text-[#857263]">({req.user?.email})</span>
+                      {req.business && (
+                        <Badge tone="neutral">{req.business.name}</Badge>
+                      )}
                     </div>
-                    <p className="text-xs text-[#49352A]">
-                      Business: <strong>{req.business?.name || 'N/A'}</strong> ({req.business?.category || 'OTHER'}) · Requested{' '}
-                      {new Date(req.createdAt).toLocaleString()}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-[#4A3B31]">
+                      <Icon className="w-4 h-4 text-[#1F7A52]" />
+                      <span>
+                        Requested: <strong>{meta?.label || req.module}</strong>
+                      </span>
+                      <span className="text-xs text-[#857263]">
+                        · {new Date(req.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    {meta?.linkedFeatures?.length ? (
+                      <p className="text-xs text-[#1F7A52]">
+                        Unlocks: {meta.linkedFeatures.join(', ')}
+                      </p>
+                    ) : null}
                     {req.note && (
-                      <p className="text-xs bg-[#F7F3EC] border border-[#E8DCC8] rounded px-3 py-1.5 text-[#302720] mt-1">
+                      <p className="text-xs text-[#6A5243] bg-[#F6F1E9] rounded-lg px-3 py-1.5 mt-1">
                         “{req.note}”
                       </p>
                     )}
@@ -246,23 +287,26 @@ export default function AdminPage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <Button
                       size="sm"
-                      loading={busyRequestId === `${req.id}:approve`}
-                      loadingText="Approving..."
-                      disabled={busyRequestId !== null}
-                      onClick={() => decisionMutation.mutate({ id: req.id, action: 'approve' })}
+                      variant="primary"
+                      loading={approving}
+                      disabled={Boolean(busyRequestId)}
+                      onClick={() =>
+                        decisionMutation.mutate({ id: req.id, action: 'approve' })
+                      }
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <CheckCircle2 className="w-4 h-4" />
                       Approve
                     </Button>
                     <Button
                       size="sm"
-                      variant="outline"
-                      loading={busyRequestId === `${req.id}:reject`}
-                      loadingText="Rejecting..."
-                      disabled={busyRequestId !== null}
-                      onClick={() => decisionMutation.mutate({ id: req.id, action: 'reject' })}
+                      variant="danger"
+                      loading={rejecting}
+                      disabled={Boolean(busyRequestId)}
+                      onClick={() =>
+                        decisionMutation.mutate({ id: req.id, action: 'reject' })
+                      }
                     >
-                      <XCircle className="w-3.5 h-3.5" />
+                      <XCircle className="w-4 h-4" />
                       Reject
                     </Button>
                   </div>
@@ -273,86 +317,164 @@ export default function AdminPage() {
         )}
       </Card>
 
-      {/* All Registered Users & Module Permissions */}
-      <Card className="p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Registered Users & Live Permission Toggles */}
+      <Card className="p-4 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="font-editorial text-xl font-semibold text-[#34251E] flex items-center gap-2">
-              <Users className="w-5 h-5 text-[#49352A]" />
-              Registered Users &amp; Module Access
+            <h2 className="font-editorial text-lg font-bold text-[#34251E]">
+              Registered Users ({filteredUsers.length})
             </h2>
-            <p className="text-xs text-[#958273] mt-0.5">
-              Grant or revoke access to Forms &amp; QR, QR Payments, and WhatsApp QR for any client at any time.
+            <p className="text-xs text-[#6A5243]">
+              Allow or revoke any dashboard module per user at any time.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#958273] absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-[#958273] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type="search"
+              type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, email, business..."
-              className="w-full bg-white border border-[#D4C0A5] rounded pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-[#49352A]"
+              placeholder="Search user, email, or hotel..."
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-[#D9CBB8] bg-white text-[#34251E] focus:outline-none focus:ring-2 focus:ring-[#1F7A52]/25"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+        {/* Mobile / Tablet Card View */}
+        <div className="grid grid-cols-1 gap-3 lg:hidden">
+          {filteredUsers.map((u: AdminUserRecord) => (
+            <div
+              key={u.id}
+              className="rounded-xl border border-[#E2D6C5] bg-[#FFFDF9] p-4 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-[#34251E] flex flex-wrap items-center gap-1.5">
+                    {u.fullName}
+                    {u.isPlatformAdmin && <Badge tone="success">Owner Admin</Badge>}
+                  </div>
+                  <div className="text-xs text-[#6A5243] break-all">{u.email}</div>
+                  {u.businesses.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {u.businesses.map((b) => (
+                        <span
+                          key={b.id}
+                          className="text-[11px] px-2 py-0.5 rounded-full bg-[#EFE7DB] text-[#4A3B31]"
+                        >
+                          {b.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {MODULE_DEFINITIONS.map((mod) => {
+                  const enabled = Boolean(u.modulePermissions?.[mod.key]);
+                  const busy = busyToggleKey === `${u.id}:${mod.key}`;
+                  const Icon = MODULE_ICONS[mod.key];
+                  return (
+                    <button
+                      key={mod.key}
+                      type="button"
+                      disabled={u.isPlatformAdmin || busy}
+                      onClick={() =>
+                        togglePermissionMutation.mutate({
+                          userId: u.id,
+                          module: mod.key,
+                          enabled: !enabled,
+                        })
+                      }
+                      className={`flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                        enabled
+                          ? 'bg-[#E6F4EC] text-[#176440] border-[#B2DEC5]'
+                          : 'bg-[#F5EFE6] text-[#7D6B5D] border-[#E0D4C3]'
+                      } ${u.isPlatformAdmin ? 'opacity-70 cursor-not-allowed' : ''}`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{mod.shortLabel}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold">
+                        {busy ? '...' : enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden lg:block overflow-x-auto">
+          <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-[#D4C0A5] text-xs uppercase tracking-wider text-[#958273]">
-                <th className="py-3 pr-4">User &amp; Business</th>
-                <th className="py-3 px-3">Forms &amp; QR</th>
-                <th className="py-3 px-3">QR Payments</th>
-                <th className="py-3 px-3">WhatsApp QR</th>
-                <th className="py-3 pl-3">Joined</th>
+              <tr className="border-b border-[#E7DDD0] text-left text-xs uppercase tracking-wider text-[#857263]">
+                <th className="py-3 pr-4">User</th>
+                <th className="py-3 pr-4">Hotel / Business</th>
+                {MODULE_DEFINITIONS.map((mod) => (
+                  <th key={mod.key} className="py-3 px-2 text-center">
+                    {mod.shortLabel}
+                  </th>
+                ))}
+                <th className="py-3 pl-4 text-right">Joined</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E8DCC8]">
+            <tbody className="divide-y divide-[#EFE7DB]">
               {filteredUsers.map((u: AdminUserRecord) => (
-                <tr key={u.id} className="align-middle">
-                  <td className="py-4 pr-4">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#34251E]">{u.fullName}</span>
+                <tr key={u.id} className="hover:bg-[#FBF8F3]">
+                  <td className="py-3.5 pr-4">
+                    <div className="font-semibold text-[#34251E] flex items-center gap-2">
+                      {u.fullName}
                       {u.isPlatformAdmin && <Badge tone="success">Owner Admin</Badge>}
                     </div>
-                    <p className="text-xs text-[#958273]">{u.email}</p>
-                    {u.businesses.length > 0 && (
-                      <p className="text-xs text-[#49352A] mt-0.5">
-                        {u.businesses.map((b) => `${b.name} (${b.category})`).join(', ')}
-                      </p>
+                    <div className="text-xs text-[#6A5243]">{u.email}</div>
+                  </td>
+                  <td className="py-3.5 pr-4">
+                    {u.businesses.length === 0 ? (
+                      <span className="text-xs text-[#958273]">No workspace</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {u.businesses.map((b) => (
+                          <span
+                            key={b.id}
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-[#EFE7DB] text-[#4A3B31]"
+                          >
+                            {b.name}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </td>
-
-                  {(['form', 'payment', 'whatsapp'] as ModuleKey[]).map((mod) => {
-                    const enabled = u.modulePermissions[mod];
-                    const busy = busyToggleKey === `${u.id}:${mod}`;
+                  {MODULE_DEFINITIONS.map((mod) => {
+                    const enabled = Boolean(u.modulePermissions?.[mod.key]);
+                    const busy = busyToggleKey === `${u.id}:${mod.key}`;
                     return (
-                      <td key={mod} className="py-4 px-3">
-                        {u.isPlatformAdmin ? (
-                          <Badge tone="success">Always Enabled</Badge>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant={enabled ? 'secondary' : 'outline'}
-                            loading={busy}
-                            loadingText="Saving..."
-                            onClick={() =>
-                              togglePermissionMutation.mutate({
-                                userId: u.id,
-                                module: mod,
-                                enabled: !enabled,
-                              })
-                            }
-                          >
-                            {enabled ? 'Granted · Revoke' : 'Locked · Grant'}
-                          </Button>
-                        )}
+                      <td key={mod.key} className="py-3.5 px-2 text-center">
+                        <button
+                          type="button"
+                          disabled={u.isPlatformAdmin || busy}
+                          onClick={() =>
+                            togglePermissionMutation.mutate({
+                              userId: u.id,
+                              module: mod.key,
+                              enabled: !enabled,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                            enabled
+                              ? 'bg-[#E6F4EC] text-[#176440] border border-[#B2DEC5] hover:bg-[#D5ECDF]'
+                              : 'bg-[#F5EFE6] text-[#7D6B5D] border border-[#E0D4C3] hover:bg-[#EDE4D6]'
+                          } ${u.isPlatformAdmin ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          {busy ? '...' : enabled ? 'Allowed' : 'Locked'}
+                        </button>
                       </td>
                     );
                   })}
-
-                  <td className="py-4 pl-3 text-xs text-[#958273] whitespace-nowrap">
+                  <td className="py-3.5 pl-4 text-right text-xs text-[#857263]">
                     {new Date(u.createdAt).toLocaleDateString()}
                   </td>
                 </tr>
@@ -361,6 +483,44 @@ export default function AdminPage() {
           </table>
         </div>
       </Card>
+
+      {/* Recent Decision History */}
+      {recentRequests.length > 0 && (
+        <Card className="p-4 sm:p-6">
+          <h2 className="font-editorial text-lg font-bold text-[#34251E] mb-3">
+            Recent Request History
+          </h2>
+          <div className="space-y-2">
+            {recentRequests.slice(0, 10).map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-xs py-2 border-b border-[#EFE7DB] last:border-b-0"
+              >
+                <div className="text-[#4A3B31]">
+                  <strong>{r.user?.fullName || r.user?.email}</strong> ·{' '}
+                  {MODULE_MAP[r.module]?.label || r.module}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    tone={
+                      r.status === 'APPROVED'
+                        ? 'success'
+                        : r.status === 'REJECTED'
+                          ? 'error'
+                          : 'warning'
+                    }
+                  >
+                    {r.status}
+                  </Badge>
+                  <span className="text-[#958273]">
+                    {new Date(r.createdAt).toLocaleDateString()}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

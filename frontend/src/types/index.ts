@@ -73,12 +73,13 @@ export interface BusinessSummary {
   role: MembershipRole;
 }
 
-export type ModuleKey = 'form' | 'payment' | 'whatsapp';
+export type ModuleKey = 'whatsapp' | 'booking' | 'food_order' | 'room_query';
 
 export interface ModulePermissions {
-  form: boolean;
-  payment: boolean;
   whatsapp: boolean;
+  booking: boolean;
+  food_order: boolean;
+  room_query: boolean;
 }
 
 export type AccessRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -111,9 +112,10 @@ export interface AdminOverviewResponse {
   stats: {
     totalUsers: number;
     pendingRequests: number;
-    formEnabledUsers: number;
-    paymentEnabledUsers: number;
     whatsappEnabledUsers: number;
+    bookingEnabledUsers: number;
+    foodOrderEnabledUsers: number;
+    roomQueryEnabledUsers: number;
   };
   pendingRequests: ModuleAccessRequestRecord[];
   recentRequests: ModuleAccessRequestRecord[];

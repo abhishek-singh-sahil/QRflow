@@ -78,9 +78,10 @@ export enum PaymentStatus {
 }
 
 export enum AppModule {
-  FORM = 'form',
-  PAYMENT = 'payment',
   WHATSAPP = 'whatsapp',
+  BOOKING = 'booking',
+  FOOD_ORDER = 'food_order',
+  ROOM_QUERY = 'room_query',
 }
 
 export enum AccessRequestStatus {

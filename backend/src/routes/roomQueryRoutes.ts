@@ -1,7 +1,8 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireModule } from '../middleware/auth.js';
+import { AppModule } from '../types/enums.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
@@ -24,7 +25,10 @@ function requireAuthOrDesktopKey(req: Request, res: Response, next: NextFunction
     }
     return next(Errors.forbidden('Invalid reception desktop key'));
   }
-  return requireAuth(req, res, next);
+  return requireAuth(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    return requireModule(AppModule.ROOM_QUERY)(req, res, next);
+  });
 }
 
 function resolveBusinessId(req: Request): string {

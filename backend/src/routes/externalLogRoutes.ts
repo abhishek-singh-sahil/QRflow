@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireModule } from '../middleware/auth.js';
+import { AppModule } from '../types/enums.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
@@ -35,7 +36,7 @@ const sendWhatsAppSchema = z
   .strict();
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireModule(AppModule.BOOKING));
 
 router.get(
   '/',

@@ -21,9 +21,10 @@ const reviewDecisionSchema = z
 
 const updatePermissionsSchema = z
   .object({
-    form: z.boolean().optional(),
-    payment: z.boolean().optional(),
     whatsapp: z.boolean().optional(),
+    booking: z.boolean().optional(),
+    food_order: z.boolean().optional(),
+    room_query: z.boolean().optional(),
   })
   .strict();
 
@@ -74,11 +75,12 @@ router.get(
         emailVerified: Boolean(u.emailVerifiedAt),
         isPlatformAdmin: isAdmin,
         modulePermissions: isAdmin
-          ? { form: true, payment: true, whatsapp: true }
+          ? { whatsapp: true, booking: true, food_order: true, room_query: true }
           : {
-              form: Boolean(u.modulePermissions?.form),
-              payment: Boolean(u.modulePermissions?.payment),
               whatsapp: Boolean(u.modulePermissions?.whatsapp),
+              booking: Boolean(u.modulePermissions?.booking),
+              food_order: Boolean(u.modulePermissions?.food_order),
+              room_query: Boolean(u.modulePermissions?.room_query),
             },
         businesses: bizByUser.get(uid) ?? [],
         lastLoginAt: u.lastLoginAt,
@@ -86,21 +88,24 @@ router.get(
       };
     });
 
-    const formattedRequests = requests.map((r) => {
-      const u = r.userId as any;
-      const b = r.businessId as any;
-      return {
-        id: String(r._id),
-        module: r.module,
-        status: r.status,
-        note: r.note,
-        adminNote: r.adminNote,
-        createdAt: r.createdAt,
-        reviewedAt: r.reviewedAt,
-        user: u ? { id: String(u._id), email: u.email, fullName: u.fullName } : null,
-        business: b ? { id: String(b._id), name: b.name, category: b.category } : null,
-      };
-    });
+    const validModules = new Set<string>(Object.values(AppModule));
+    const formattedRequests = requests
+      .filter((r) => validModules.has(r.module))
+      .map((r) => {
+        const u = r.userId as any;
+        const b = r.businessId as any;
+        return {
+          id: String(r._id),
+          module: r.module,
+          status: r.status,
+          note: r.note,
+          adminNote: r.adminNote,
+          createdAt: r.createdAt,
+          reviewedAt: r.reviewedAt,
+          user: u ? { id: String(u._id), email: u.email, fullName: u.fullName } : null,
+          business: b ? { id: String(b._id), name: b.name, category: b.category } : null,
+        };
+      });
 
     const pendingRequests = formattedRequests.filter((r) => r.status === AccessRequestStatus.PENDING);
 
@@ -108,9 +113,10 @@ router.get(
       stats: {
         totalUsers: formattedUsers.length,
         pendingRequests: pendingRequests.length,
-        formEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.form).length,
-        paymentEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.payment).length,
         whatsappEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.whatsapp).length,
+        bookingEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.booking).length,
+        foodOrderEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.food_order).length,
+        roomQueryEnabledUsers: formattedUsers.filter((u) => u.modulePermissions.room_query).length,
       },
       pendingRequests,
       recentRequests: formattedRequests.slice(0, 30),
@@ -194,7 +200,12 @@ router.patch(
     const updates = req.body as z.infer<typeof updatePermissionsSchema>;
     const adminId = parseObjectId(req.auth!.userId, 'adminId');
 
-    for (const mod of [AppModule.FORM, AppModule.PAYMENT, AppModule.WHATSAPP]) {
+    for (const mod of [
+      AppModule.WHATSAPP,
+      AppModule.BOOKING,
+      AppModule.FOOD_ORDER,
+      AppModule.ROOM_QUERY,
+    ]) {
       const nextVal = updates[mod];
       if (typeof nextVal === 'boolean') {
         user.modulePermissions[mod] = nextVal;
@@ -221,9 +232,10 @@ router.patch(
         id: user.id,
         email: user.email,
         modulePermissions: {
-          form: Boolean(user.modulePermissions.form),
-          payment: Boolean(user.modulePermissions.payment),
           whatsapp: Boolean(user.modulePermissions.whatsapp),
+          booking: Boolean(user.modulePermissions.booking),
+          food_order: Boolean(user.modulePermissions.food_order),
+          room_query: Boolean(user.modulePermissions.room_query),
         },
       },
     });

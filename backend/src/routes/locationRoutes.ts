@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireModule } from '../middleware/auth.js';
+import { AppModule } from '../types/enums.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as locationController from '../controllers/locationController.js';
@@ -11,7 +12,7 @@ import {
 } from '../validators/locationValidators.js';
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireModule(AppModule.ROOM_QUERY));
 
 router.get('/', asyncHandler(locationController.listLocations));
 router.post('/', validate({ body: createLocationSchema }), asyncHandler(locationController.createLocation));

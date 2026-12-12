@@ -11,9 +11,10 @@ export interface IUser extends Document {
   emailVerifiedAt: Date | null;
   isPlatformAdmin: boolean;
   modulePermissions: {
-    form: boolean;
-    payment: boolean;
     whatsapp: boolean;
+    booking: boolean;
+    food_order: boolean;
+    room_query: boolean;
   };
   failedLoginAttempts: number;
   lockedUntil: Date | null;
@@ -50,9 +51,10 @@ const UserSchema = new Schema<IUser>(
     emailVerifiedAt: { type: Date, default: null },
     isPlatformAdmin: { type: Boolean, default: false, index: true },
     modulePermissions: {
-      form: { type: Boolean, default: false },
-      payment: { type: Boolean, default: false },
       whatsapp: { type: Boolean, default: false },
+      booking: { type: Boolean, default: false },
+      food_order: { type: Boolean, default: false },
+      room_query: { type: Boolean, default: false },
     },
     failedLoginAttempts: { type: Number, default: 0, min: 0 },
     lockedUntil: { type: Date, default: null },

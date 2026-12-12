@@ -38,7 +38,7 @@ const navGroups: NavGroup[] = [
     id: 'operations',
     label: 'Hotel Operations',
     items: [
-      { to: '/locations', label: 'Rooms & Tables', icon: MapPin },
+      { to: '/locations', label: 'Rooms & Tables', icon: MapPin, module: 'room_query' },
       { to: '/offers', label: 'Daily Offers', icon: Tag, module: 'whatsapp' },
       { to: '/whatsapp', label: 'WhatsApp Setup', icon: MessageSquare, module: 'whatsapp' },
     ],
@@ -257,16 +257,42 @@ export function DashboardLayout() {
         </header>
 
         {mobileOpen && (
-          <div className="md:hidden bg-[#34251E] text-white p-3 space-y-2 border-b border-[#49352A] no-print">
+          <div className="md:hidden bg-[#34251E] text-white p-3 space-y-3 border-b border-[#49352A] no-print">
+            {businesses.length > 0 && (
+              <div className="px-1">
+                <label className="block text-[10px] uppercase tracking-wider text-[#D4C0A5] mb-1">
+                  Active Property
+                </label>
+                <select
+                  aria-label="Active Property Mobile"
+                  disabled={switchingBiz}
+                  value={activeBusiness?.id ?? ''}
+                  onChange={(e) => void handleBusinessChange(e.target.value)}
+                  className="w-full bg-[#49352A] text-white text-sm px-3 py-2 rounded border border-[#958273]/40 focus:outline-none"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {renderSidebarNav(() => setMobileOpen(false))}
-            <button
-              onClick={() => void handleLogout()}
-              disabled={signingOut}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[#D4C0A5] disabled:opacity-60"
-            >
-              {signingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
-              {signingOut ? 'Signing Out...' : 'Sign Out'}
-            </button>
+            <div className="pt-2 border-t border-[#49352A] flex items-center justify-between gap-2 px-2">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-white truncate">{user?.fullName}</p>
+                <p className="text-[11px] text-[#D4C0A5] truncate">{user?.email}</p>
+              </div>
+              <button
+                onClick={() => void handleLogout()}
+                disabled={signingOut}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-[#49352A] text-[#F7F3EC] disabled:opacity-60 shrink-0"
+              >
+                {signingOut ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
+                {signingOut ? 'Signing Out...' : 'Sign Out'}
+              </button>
+            </div>
           </div>
         )}
 

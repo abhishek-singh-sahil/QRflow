@@ -112,7 +112,14 @@ export default function App() {
                 }
               >
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/locations" element={<LocationsPage />} />
+                <Route
+                  path="/locations"
+                  element={
+                    <ModuleRoute module="room_query">
+                      <LocationsPage />
+                    </ModuleRoute>
+                  }
+                />
                 <Route
                   path="/whatsapp"
                   element={

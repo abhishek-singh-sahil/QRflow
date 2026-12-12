@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest, ApiError, BACKEND_ORIGIN } from '../services/apiClient';
+import { MODULE_MAP } from '../config/modules';
 import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Card, Input, SkeletonDashboard } from '../components/ui';
 import type {
@@ -29,6 +30,7 @@ import type {
   ExternalApiLogRecord,
   FoodOrderLogRecord,
   ModuleAccessRequestRecord,
+  ModuleKey,
   RoomQueryLogRecord,
   RoomQueryStatus,
 } from '../types';
@@ -39,6 +41,12 @@ export default function DashboardPage() {
   const { activeBusiness, hasModuleAccess } = useAuth();
   const queryClient = useQueryClient();
   const whatsappUnlocked = hasModuleAccess('whatsapp');
+  const bookingUnlocked = hasModuleAccess('booking');
+  const foodOrderUnlocked = hasModuleAccess('food_order');
+  const roomQueryUnlocked = hasModuleAccess('room_query');
+  const anyLocked = !whatsappUnlocked || !bookingUnlocked || !foodOrderUnlocked || !roomQueryUnlocked;
+  const [requestingModule, setRequestingModule] = useState<ModuleKey | null>(null);
+  const [requestNote, setRequestNote] = useState('');
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('whatsapp');
   const activeTabRef = useRef<DashboardTab>('whatsapp');
@@ -107,31 +115,34 @@ export default function DashboardPage() {
   const bookingsQuery = useQuery({
     queryKey: ['dashboard-resavenue-logs', activeBusiness?.id],
     queryFn: () => apiRequest<{ items: ExternalApiLogRecord[] }>('/external-logs'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && bookingUnlocked,
   });
 
   const locationsQuery = useQuery({
     queryKey: ['locations', activeBusiness?.id],
     queryFn: () => apiRequest<{ locations: BusinessLocation[] }>('/locations'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && (bookingUnlocked || roomQueryUnlocked),
   });
 
   const foodOrdersQuery = useQuery({
     queryKey: ['dashboard-food-orders', activeBusiness?.id],
     queryFn: () => apiRequest<{ items: FoodOrderLogRecord[] }>('/food-orders'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && foodOrderUnlocked,
   });
 
   const roomQueriesQuery = useQuery({
     queryKey: ['dashboard-room-queries', activeBusiness?.id],
     queryFn: () => apiRequest<{ items: RoomQueryLogRecord[] }>('/room-queries'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && roomQueryUnlocked,
   });
 
   const accessQuery = useQuery({
     queryKey: ['access-requests', activeBusiness?.id],
-    queryFn: () => apiRequest<{ requests: ModuleAccessRequestRecord[] }>('/access'),
-    enabled: Boolean(activeBusiness?.id) && !whatsappUnlocked,
+    queryFn: () =>
+      apiRequest<{ latestByModule?: Partial<Record<ModuleKey, ModuleAccessRequestRecord>> }>(
+        '/access/my-requests',
+      ),
+    enabled: Boolean(activeBusiness?.id) && anyLocked,
   });
 
   // Real-time Socket.io updates across all 4 dashboard tabs
@@ -226,18 +237,25 @@ export default function DashboardPage() {
     };
   }, [activeBusiness?.id, queryClient]);
 
-  const handleRequestAccess = async () => {
+  const handleRequestAccess = async (mod: ModuleKey) => {
     setError('');
     setNotice('');
+    setRequestingModule(mod);
     try {
       await apiRequest('/access/request', {
         method: 'POST',
-        body: JSON.stringify({ module: 'whatsapp', note: 'Requesting HotMag Hotel Suite access' }),
+        body: JSON.stringify({
+          module: mod,
+          note: requestNote.trim() || `Requesting ${MODULE_MAP[mod]?.label || mod} access`,
+        }),
       });
-      setNotice('Access request sent to owner.');
+      setRequestNote('');
+      setNotice(`Access request for ${MODULE_MAP[mod]?.label || mod} sent to owner.`);
       await queryClient.invalidateQueries({ queryKey: ['access-requests', activeBusiness?.id] });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to send request');
+    } finally {
+      setRequestingModule(null);
     }
   };
 
@@ -448,10 +466,21 @@ export default function DashboardPage() {
     : allBookings;
   const foodOrders = foodOrdersQuery.data?.items ?? [];
   const roomQueries = roomQueriesQuery.data?.items ?? [];
-  const pendingAccess = (accessQuery.data?.requests ?? []).some((r) => r.status === 'PENDING');
+  const latestByModule = accessQuery.data?.latestByModule ?? {};
+
+  const tabModuleMap: Record<DashboardTab, ModuleKey> = {
+    whatsapp: 'whatsapp',
+    resavenue: 'booking',
+    food: 'food_order',
+    'room-query': 'room_query',
+  };
+  const activeModuleKey = tabModuleMap[activeTab];
+  const activeTabUnlocked = hasModuleAccess(activeModuleKey);
 
   const tabs: Array<{
     id: DashboardTab;
+    module: ModuleKey;
+    unlocked: boolean;
     label: string;
     count: number;
     icon: React.ComponentType<{ className?: string }>;
@@ -459,6 +488,8 @@ export default function DashboardPage() {
   }> = [
     {
       id: 'whatsapp',
+      module: 'whatsapp',
+      unlocked: whatsappUnlocked,
       label: 'WhatsApp Log',
       count: whatsappLogs.length,
       icon: MessageSquare,
@@ -466,6 +497,8 @@ export default function DashboardPage() {
     },
     {
       id: 'resavenue',
+      module: 'booking',
+      unlocked: bookingUnlocked,
       label: 'Booking Log (ResAvenue)',
       count: bookings.length,
       icon: CalendarCheck2,
@@ -473,6 +506,8 @@ export default function DashboardPage() {
     },
     {
       id: 'food',
+      module: 'food_order',
+      unlocked: foodOrderUnlocked,
       label: 'Online Food Order',
       count: foodOrders.length,
       icon: UtensilsCrossed,
@@ -480,6 +515,8 @@ export default function DashboardPage() {
     },
     {
       id: 'room-query',
+      module: 'room_query',
+      unlocked: roomQueryUnlocked,
       label: 'Room Query Log',
       count: roomQueries.length,
       icon: BellRing,
@@ -530,27 +567,27 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Contact / Approval Banner if locked */}
-      {!whatsappUnlocked && (
-        <Card className="p-5 bg-[#FFFDF9] border-[#D4C0A5] flex flex-wrap items-center justify-between gap-4 no-print">
+      {/* Contact / Approval Banner if any module is locked */}
+      {anyLocked && (
+        <Card className="p-4 sm:p-5 bg-[#FFFDF9] border-[#D4C0A5] flex flex-wrap items-center justify-between gap-4 no-print">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[#34251E] font-semibold">
-              <Lock className="w-4 h-4 text-[#B45309]" />
-              <span>Reception Automation &amp; Desktop App Locked</span>
+            <div className="flex items-center gap-2 text-[#34251E] font-semibold text-sm sm:text-base">
+              <Lock className="w-4 h-4 text-[#B45309] shrink-0" />
+              <span>Select any locked module below to request activation</span>
             </div>
-            <p className="text-sm text-[#6A5243]">
-              Contact <strong className="text-[#34251E]">Abhishek Singh Sahil</strong> at{' '}
-              <strong className="text-[#1B7B47]">+91 6204635073</strong> for activation.
+            <p className="text-xs sm:text-sm text-[#6A5243]">
+              Need quick activation? Contact{' '}
+              <strong className="text-[#34251E]">Abhishek Singh Sahil</strong> at{' '}
+              <strong className="text-[#1B7B47]">+91 6204635073</strong>.
             </p>
           </div>
-          {pendingAccess ? (
-            <Badge tone="neutral">Request Pending Approval</Badge>
-          ) : (
-            <Button size="sm" onClick={() => void handleRequestAccess()}>
-              <Phone className="w-4 h-4" />
-              Request Access
-            </Button>
-          )}
+          <a
+            href="tel:+916204635073"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#D4C0A5] bg-white text-xs sm:text-sm font-semibold text-[#34251E] hover:bg-[#F7F3EC]"
+          >
+            <Phone className="w-4 h-4 text-[#1B7B47]" />
+            +91 6204635073
+          </a>
         </Card>
       )}
 
@@ -622,7 +659,11 @@ export default function DashboardPage() {
                     isActive ? 'text-white' : 'text-[#34251E]'
                   }`}
                 >
-                  {tab.count}
+                  {tab.unlocked ? (
+                    tab.count
+                  ) : (
+                    <Lock className={`w-5 h-5 ${isActive ? 'text-white/90' : 'text-[#958273]'}`} />
+                  )}
                 </span>
               </div>
               <p className="mt-4 font-semibold text-base tracking-tight">{tab.label}</p>
@@ -633,6 +674,62 @@ export default function DashboardPage() {
 
       {/* Active Section Content */}
       <div className="no-print">
+        {!activeTabUnlocked ? (
+          <Card className="p-6 sm:p-8 bg-[#FFFDF9] border-[#D4C0A5] text-center max-w-2xl mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#F3ECE1] text-[#B45309] flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h2 className="font-editorial text-2xl font-bold text-[#34251E]">
+              {MODULE_MAP[activeModuleKey]?.label} is Locked
+            </h2>
+            <p className="text-sm text-[#6A5243] mt-2">
+              {MODULE_MAP[activeModuleKey]?.description}
+            </p>
+            {MODULE_MAP[activeModuleKey]?.linkedFeatures?.length ? (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <span className="text-xs text-[#857263]">Unlocks:</span>
+                {MODULE_MAP[activeModuleKey].linkedFeatures.map((feat) => (
+                  <Badge key={feat} tone="neutral">
+                    {feat}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="mt-6 max-w-md mx-auto space-y-3">
+              {latestByModule[activeModuleKey]?.status === 'PENDING' ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 font-medium">
+                  Your access request is pending approval from Owner Admin.
+                </div>
+              ) : (
+                <>
+                  {latestByModule[activeModuleKey]?.status === 'REJECTED' && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
+                      Previous request was declined. You can submit a new request below.
+                    </div>
+                  )}
+                  <Input
+                    value={requestNote}
+                    onChange={(e) => setRequestNote(e.target.value)}
+                    placeholder="Optional note (e.g., Hotel name or branch)"
+                  />
+                  <Button
+                    className="w-full"
+                    loading={requestingModule === activeModuleKey}
+                    onClick={() => void handleRequestAccess(activeModuleKey)}
+                  >
+                    <Send className="w-4 h-4" />
+                    Request Access to {MODULE_MAP[activeModuleKey]?.shortLabel}
+                  </Button>
+                </>
+              )}
+              <p className="text-xs text-[#857263] pt-1">
+                Direct Support: <strong>Abhishek Singh Sahil · +91 6204635073</strong>
+              </p>
+            </div>
+          </Card>
+        ) : (
+          <>
         {/* 1. WHATSAPP LOG */}
         {activeTab === 'whatsapp' && (
           <Card className="overflow-hidden">
@@ -1115,6 +1212,8 @@ export default function DashboardPage() {
               </table>
             </div>
           </Card>
+        )}
+          </>
         )}
       </div>
 

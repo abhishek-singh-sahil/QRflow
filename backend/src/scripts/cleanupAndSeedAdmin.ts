@@ -42,9 +42,10 @@ async function main() {
       emailVerifiedAt: new Date(),
       isPlatformAdmin: true,
       modulePermissions: {
-        form: true,
-        payment: true,
         whatsapp: true,
+        booking: true,
+        food_order: true,
+        room_query: true,
       },
     });
 
@@ -65,9 +66,10 @@ async function main() {
     owner.emailVerifiedAt = owner.emailVerifiedAt ?? new Date();
     owner.isPlatformAdmin = true;
     owner.modulePermissions = {
-      form: true,
-      payment: true,
       whatsapp: true,
+      booking: true,
+      food_order: true,
+      room_query: true,
     };
     owner.failedLoginAttempts = 0;
     owner.lockedUntil = null;

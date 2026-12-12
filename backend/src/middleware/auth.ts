@@ -95,11 +95,12 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     const isPlatformAdmin = Boolean(user.isPlatformAdmin);
     const modulePermissions: ModulePermissions = isPlatformAdmin
-      ? { form: true, payment: true, whatsapp: true }
+      ? { whatsapp: true, booking: true, food_order: true, room_query: true }
       : {
-          form: Boolean(user.modulePermissions?.form),
-          payment: Boolean(user.modulePermissions?.payment),
           whatsapp: Boolean(user.modulePermissions?.whatsapp),
+          booking: Boolean(user.modulePermissions?.booking),
+          food_order: Boolean(user.modulePermissions?.food_order),
+          room_query: Boolean(user.modulePermissions?.room_query),
         };
 
     req.auth = {

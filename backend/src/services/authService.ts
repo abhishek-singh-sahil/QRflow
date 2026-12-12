@@ -80,7 +80,12 @@ function formatUserPayload(user: {
   fullName: string;
   emailVerifiedAt: Date | null;
   isPlatformAdmin?: boolean;
-  modulePermissions?: { form?: boolean; payment?: boolean; whatsapp?: boolean };
+  modulePermissions?: {
+    whatsapp?: boolean;
+    booking?: boolean;
+    food_order?: boolean;
+    room_query?: boolean;
+  };
 }) {
   const isPlatformAdmin = Boolean(user.isPlatformAdmin);
   return {
@@ -90,11 +95,12 @@ function formatUserPayload(user: {
     emailVerified: Boolean(user.emailVerifiedAt),
     isPlatformAdmin,
     modulePermissions: isPlatformAdmin
-      ? { form: true, payment: true, whatsapp: true }
+      ? { whatsapp: true, booking: true, food_order: true, room_query: true }
       : {
-          form: Boolean(user.modulePermissions?.form),
-          payment: Boolean(user.modulePermissions?.payment),
           whatsapp: Boolean(user.modulePermissions?.whatsapp),
+          booking: Boolean(user.modulePermissions?.booking),
+          food_order: Boolean(user.modulePermissions?.food_order),
+          room_query: Boolean(user.modulePermissions?.room_query),
         },
   };
 }

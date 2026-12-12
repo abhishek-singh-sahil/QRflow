@@ -1,9 +1,10 @@
 import { MembershipRole } from './enums.js';
 
 export interface ModulePermissions {
-  form: boolean;
-  payment: boolean;
   whatsapp: boolean;
+  booking: boolean;
+  food_order: boolean;
+  room_query: boolean;
 }
 
 export interface AuthContext {

@@ -1,6 +1,6 @@
 {
   "name": "hotmag-reception",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "author": "HotMag Hotel Management",
   "description": "HotMag Reception Desktop Companion — Dual-Speaker Voice Alerts, Room Query Monitor & Silent 80mm Thermal Printing",
   "main": "main.js",
@@ -15,7 +15,8 @@
       {
         "provider": "github",
         "owner": "abhishek-singh-sahil",
-        "repo": "QRflow"
+        "repo": "QRflow",
+        "releaseType": "release"
       }
     ],
     "win": {

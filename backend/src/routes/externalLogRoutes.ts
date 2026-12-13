@@ -318,6 +318,16 @@ router.post(
 
     if (!booking) throw Errors.notFound('Booking not found');
     if (!room) throw Errors.notFound('Room not found');
+    if (booking.status === 'CHECKED_OUT') {
+      throw Errors.conflict(
+        'This guest has already checked out. Create a new booking to check in again.',
+      );
+    }
+    if (room.activeBookingId && String(room.activeBookingId) !== String(booking._id)) {
+      throw Errors.conflict(
+        `${room.name} is already occupied by ${room.assignedGuestName || 'another guest'}. Check out that room first.`,
+      );
+    }
 
     // Clear any previous room assigned to this booking
     if (booking.assignedRoomId && String(booking.assignedRoomId) !== String(room._id)) {
@@ -376,8 +386,8 @@ router.post(
       },
     );
 
+    booking.status = 'CHECKED_OUT';
     booking.assignedRoomId = null;
-    booking.assignedRoomName = null;
     await booking.save();
 
     const itemJson = booking.toJSON();

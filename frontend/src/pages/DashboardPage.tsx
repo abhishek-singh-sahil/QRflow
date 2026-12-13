@@ -550,6 +550,15 @@ export default function DashboardPage() {
   const whatsappLogs = logsQuery.data?.logs ?? [];
   const allBookings = bookingsQuery.data?.items ?? [];
   const roomsList = (locationsQuery.data?.locations ?? []).filter((l) => l.locationType === 'ROOM');
+  const occupiedRoomIds = new Set<string>([
+    ...roomsList
+      .filter((r) => Boolean(r.activeBookingId || r.assignedGuestName))
+      .map((r) => r.id),
+    ...allBookings
+      .filter((b) => b.assignedRoomId && b.status !== 'CHECKED_OUT')
+      .map((b) => String(b.assignedRoomId)),
+  ]);
+  const availableRooms = roomsList.filter((r) => !occupiedRoomIds.has(r.id));
   const bookings = bookingSearch.trim()
     ? allBookings.filter((b) => {
         const q = bookingSearch.trim().toLowerCase();
@@ -941,9 +950,21 @@ export default function DashboardPage() {
           <Card className="overflow-hidden">
             <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
               <div>
-                <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                  Booking Log
-                </h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
+                    Booking Log
+                  </h2>
+                  {roomsList.length > 0 && (
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534]">
+                        Available: {availableRooms.length}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F3ECE1] text-[#6A5243]">
+                        Occupied: {roomsList.length - availableRooms.length}
+                      </span>
+                    </div>
+                  )}
+                </div>
                 <p className="text-xs text-[#958273]">
                   Walk-in, WhatsApp, and online bookings with room QR activation &amp; standard A4/Letter sheet printing.
                 </p>
@@ -992,8 +1013,10 @@ export default function DashboardPage() {
                     onChange={(e) => setBookingForm({ ...bookingForm, locationId: e.target.value })}
                     className="w-full bg-white border border-[#D4C0A5] rounded-lg px-2.5 py-2 text-xs text-[#34251E]"
                   >
-                    <option value="">Select Room (Optional)...</option>
-                    {roomsList.map((r) => (
+                    <option value="">
+                      {availableRooms.length === 0 ? 'All rooms occupied' : 'Select Room (Optional)...'}
+                    </option>
+                    {availableRooms.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
                       </option>
@@ -1072,9 +1095,20 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{b.phone}</td>
                         <td className="px-4 py-3">
-                          {b.assignedRoomName ? (
+                          {b.status === 'CHECKED_OUT' ? (
                             <div className="inline-flex items-center gap-2">
+                              <Badge tone="neutral">
+                                Checked Out{b.assignedRoomName ? ` · ${b.assignedRoomName}` : ''}
+                              </Badge>
+                            </div>
+                          ) : b.assignedRoomId || b.assignedRoomName ? (
+                            <div className="flex flex-wrap items-center gap-2">
                               <Badge tone="success">{b.assignedRoomName}</Badge>
+                              {b.phone && b.phone.replace(/\D/g, '').length >= 4 && (
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#F3ECE1] text-[#49352A] border border-[#D4C0A5]">
+                                  QR PIN: {b.phone.replace(/\D/g, '').slice(-4)}
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 disabled={assigningBookingId === b.id}
@@ -1094,8 +1128,10 @@ export default function DashboardPage() {
                                 }
                                 className="bg-white border border-[#D4C0A5] rounded px-2 py-1 text-xs"
                               >
-                                <option value="">Select Room...</option>
-                                {roomsList.map((r) => (
+                                <option value="">
+                                  {availableRooms.length === 0 ? 'No free rooms' : 'Select Room...'}
+                                </option>
+                                {availableRooms.map((r) => (
                                   <option key={r.id} value={r.id}>
                                     {r.name}
                                   </option>
@@ -1483,18 +1519,24 @@ export default function DashboardPage() {
                   }
                   className="w-full bg-white border border-[#D4C0A5] rounded-lg px-3 py-2 text-sm text-[#34251E] focus:outline-none focus:border-[#1B7B47]"
                 >
-                  <option value="">Choose a room...</option>
-                  {roomsList.map((r) => (
+                  <option value="">
+                    {availableRooms.length === 0 ? 'All rooms are currently occupied' : 'Choose an available room...'}
+                  </option>
+                  {availableRooms.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.name}
                     </option>
                   ))}
                 </select>
-                {roomsList.length === 0 && (
+                {roomsList.length === 0 ? (
                   <p className="text-[11px] text-amber-700 mt-1">
                     No rooms found. Add rooms in Rooms &amp; Tables first.
                   </p>
-                )}
+                ) : availableRooms.length === 0 ? (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    All {roomsList.length} rooms are currently occupied. Check out a guest in Booking Log first.
+                  </p>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

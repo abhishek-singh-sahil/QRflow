@@ -205,7 +205,7 @@ export default function OffersPage() {
     return <SkeletonWorkspaceSplit />;
   }
 
-  const sampleCoupon = `${(couponPrefix || 'DIVINE').toUpperCase()}-${selectedDay.slice(0, 3)}-4821`;
+  const sampleCoupon = `${(couponPrefix || 'DIVINE').toUpperCase()}-${selectedDay}-4821`;
 
   return (
     <div className="space-y-6">
@@ -504,7 +504,8 @@ export default function OffersPage() {
             <Badge tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Active' : 'Paused'}</Badge>
           </div>
 
-          <div className="max-w-[310px] min-h-[11cm] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm flex flex-col justify-between gap-2.5">
+          <div className="max-w-[310px] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm space-y-2.5">
+            <div className="min-h-[11cm] flex flex-col justify-between gap-2.5">
             <div className="border-2 border-slate-900 px-2 py-2 bg-slate-50 flex items-center gap-2.5">
               {hotelLogoDataUrl && (
                 <img
@@ -600,18 +601,19 @@ export default function OffersPage() {
               </div>
             )}
 
+            <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] text-slate-600 text-center">
+              {termsAndConditions}
+            </div>
+            </div>
+
             {paymentQrDataUrl && (
-              <div className="text-center space-y-1 pt-1 border-t border-dashed border-slate-300">
+              <div className="text-center space-y-1 pt-2 border-t border-dashed border-slate-300">
                 <img src={paymentQrDataUrl} alt="Hotel Payment QR" className="w-28 h-28 mx-auto border border-slate-300 p-1" />
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">
                   Scan to Pay
                 </p>
               </div>
             )}
-
-            <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] text-slate-600 text-center">
-              {termsAndConditions}
-            </div>
           </div>
         </Card>
       </div>

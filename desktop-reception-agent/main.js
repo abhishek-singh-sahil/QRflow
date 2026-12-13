@@ -323,7 +323,8 @@ function buildSlipHtml(slip) {
     : '';
   const headerAlign = slip.hotelLogoDataUrl ? 'text-align:left;' : 'text-align:center;';
 
-  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;min-height:11cm;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;display:flex;flex-direction:column;justify-content:space-between;">
+  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;">
+    <div style="min-height:11cm;display:flex;flex-direction:column;justify-content:space-between;">
     <div>
     <div style="border:2px solid #0f172a;background:#f8fafc;padding:8px 8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
       ${logoImg}
@@ -346,9 +347,10 @@ function buildSlipHtml(slip) {
       <div style="font-size:10px;color:#64748b;margin-top:4px;">Valid: ${esc(slip.validHours || 'Valid Today')}</div>
     </div>
     ${menuHtml}
-    ${payImg}
     </div>
     <div style="border-top:1px dashed #cbd5e1;padding-top:7px;margin-top:10px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}<div style="margin-top:4px;font-weight:700;color:#0f172a;">THANK YOU · VISIT AGAIN</div></div>
+    </div>
+    ${payImg}
   </body></html>`;
 }
 
@@ -535,6 +537,18 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '    }',
       '    $y += 4',
       '  }',
+      '  if ($data.terms -and $data.terms.Trim().Length -gt 0) {',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 6',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 44)',
+      '    $g.DrawString($data.terms, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '    $y += 46',
+      '  }',
+      '  # Ensure base slip without QR is at least 11 cm (~420px at 100 DPI); QR appends below if present',
+      '  $y = [Math]::Max($y, 420)',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '  $g.DrawString("THANK YOU · VISIT AGAIN", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 18',
       '  if ($data.qrPath -and (Test-Path $data.qrPath)) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 6',
@@ -548,17 +562,6 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '    $g.DrawString("SCAN TO PAY", $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
       '    $y += 16',
       '  }',
-      '  if ($data.terms -and $data.terms.Trim().Length -gt 0) {',
-      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
-      '    $y += 6',
-      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 44)',
-      '    $g.DrawString($data.terms, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
-      '    $y += 46',
-      '  }',
-      '  # Ensure slip is at least 11 cm (~435px at 100 DPI)',
-      '  $y = [Math]::Max($y, 420)',
-      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
-      '  $g.DrawString("THANK YOU · VISIT AGAIN", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
       '  $ev.HasMorePages = $false',
       '})',
       '$pd.Print()',

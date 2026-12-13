@@ -46,9 +46,9 @@ export async function resolveActiveOfferForToday(businessId: string, timezone = 
 
 function generateCouponCode(prefix: string, dayOfWeek: string): string {
   const cleanPrefix = (prefix || 'DIVINE').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 12) || 'DIVINE';
-  const dayShort = dayOfWeek.slice(0, 3).toUpperCase();
+  const dayFull = (dayOfWeek || 'DEFAULT').toUpperCase();
   const num = crypto.randomInt(1000, 9999);
-  return `${cleanPrefix}-${dayShort}-${num}`;
+  return `${cleanPrefix}-${dayFull}-${num}`;
 }
 
 export function buildPrintSlipPayload(log: {

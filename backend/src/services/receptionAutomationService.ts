@@ -63,6 +63,7 @@ export function buildPrintSlipPayload(log: {
   validHours?: string;
   landingPageUrl: string;
   paymentQrDataUrl?: string | null;
+  hotelLogoDataUrl?: string | null;
   importantContacts?: string;
   menuHighlights?: string;
   checkInTime: Date;
@@ -79,6 +80,7 @@ export function buildPrintSlipPayload(log: {
     validHours: log.validHours || 'Valid Today',
     landingPageUrl: log.landingPageUrl,
     paymentQrDataUrl: log.paymentQrDataUrl || null,
+    hotelLogoDataUrl: log.hotelLogoDataUrl || null,
     importantContacts: log.importantContacts || '',
     menuHighlights: log.menuHighlights || '',
     timestamp: (log.checkInTime || new Date()).toISOString(),
@@ -97,6 +99,7 @@ export async function buildLivePrintSlipPayload(log: any) {
         termsAndConditions: activeOffer.termsAndConditions || base.termsAndConditions,
         validHours: activeOffer.validHours || base.validHours,
         paymentQrDataUrl: activeOffer.paymentQrDataUrl ?? base.paymentQrDataUrl ?? null,
+        hotelLogoDataUrl: activeOffer.hotelLogoDataUrl ?? base.hotelLogoDataUrl ?? null,
         importantContacts: activeOffer.importantContacts || base.importantContacts || '',
         menuHighlights: activeOffer.menuHighlights || base.menuHighlights || '',
       };

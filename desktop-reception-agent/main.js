@@ -318,15 +318,25 @@ function buildSlipHtml(slip) {
     ? `<div style="text-align:center;padding:6px 0;border-top:1px dashed #cbd5e1;margin-top:8px;"><img src="${slip.paymentQrDataUrl}" style="width:116px;height:116px;border:1px solid #cbd5e1;padding:4px;display:block;margin:0 auto;"/><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin-top:4px;">Scan to Pay</div></div>`
     : '';
 
-  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;">
-    <div style="text-align:center;border:2px solid #0f172a;background:#f8fafc;padding:8px 6px;margin-bottom:8px;">
-      <div style="font-size:14px;font-weight:800;letter-spacing:0.04em;">MOTEL DIVINE INTERNATIONAL</div>
-      <div style="font-size:10px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
+  const logoImg = slip.hotelLogoDataUrl
+    ? `<img src="${slip.hotelLogoDataUrl}" style="width:40px;height:40px;object-fit:contain;border:1px solid #cbd5e1;background:#fff;padding:2px;flex-shrink:0;"/>`
+    : '';
+  const headerAlign = slip.hotelLogoDataUrl ? 'text-align:left;' : 'text-align:center;';
+
+  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;min-height:11cm;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+    <div style="border:2px solid #0f172a;background:#f8fafc;padding:8px 8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+      ${logoImg}
+      <div style="${headerAlign}flex:1;">
+        <div style="font-size:14px;font-weight:800;letter-spacing:0.04em;line-height:1.2;">MOTEL DIVINE INTERNATIONAL</div>
+        <div style="font-size:10px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
+      </div>
     </div>
     <div style="border-bottom:1px dashed #cbd5e1;padding:5px 0 7px;margin-bottom:8px;font-size:11px;line-height:1.5;">
       <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Guest :</span><span style="font-weight:700;">${esc(slip.name || 'Guest')}</span></div>
       <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Mobile :</span><span>${esc(slip.phone || '-')}</span></div>
       <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Date :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
+      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Time :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
     </div>
     ${contactsHtml}
     <div style="border:2px solid #0f172a;background:#f8fafc;padding:9px;margin:8px 0;text-align:center;">
@@ -337,7 +347,8 @@ function buildSlipHtml(slip) {
     </div>
     ${menuHtml}
     ${payImg}
-    <div style="border-top:1px dashed #cbd5e1;padding-top:7px;margin-top:8px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}</div>
+    </div>
+    <div style="border-top:1px dashed #cbd5e1;padding-top:7px;margin-top:10px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}<div style="margin-top:4px;font-weight:700;color:#0f172a;">THANK YOU · VISIT AGAIN</div></div>
   </body></html>`;
 }
 
@@ -375,6 +386,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
     const tmpJsonPath = path.join(os.tmpdir(), `hotmag-data-${uid}.json`);
     const tmpPs1Path = path.join(os.tmpdir(), `hotmag-print-${uid}.ps1`);
     let tmpQrPath = '';
+    let tmpLogoPath = '';
 
     if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
       const m = String(slip.paymentQrDataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
@@ -384,14 +396,24 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
         fs.writeFileSync(tmpQrPath, Buffer.from(m[2], 'base64'));
       }
     }
+    if (slip.hotelLogoDataUrl && String(slip.hotelLogoDataUrl).startsWith('data:image/')) {
+      const m = String(slip.hotelLogoDataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (m && m[2]) {
+        const ext = m[1].toLowerCase().includes('png') ? 'png' : 'jpg';
+        tmpLogoPath = path.join(os.tmpdir(), `hotmag-logo-${uid}.${ext}`);
+        fs.writeFileSync(tmpLogoPath, Buffer.from(m[2], 'base64'));
+      }
+    }
 
+    const dtObj = new Date(slip.timestamp || Date.now());
     const payload = {
       printerName: resolvedDevice || '',
       header: 'MOTEL DIVINE INTERNATIONAL',
       subheader: 'We welcome you at Motel Divine International',
       name: String(slip.name || 'Guest'),
       phone: String(slip.phone || '-'),
-      date: new Date(slip.timestamp || Date.now()).toLocaleDateString(),
+      date: dtObj.toLocaleDateString(),
+      time: dtObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       offerTitle: String(slip.offerTitle || 'WELCOME OFFER').toUpperCase(),
       discountText: String(slip.discountText || ''),
       couponCode: String(slip.couponCode || ''),
@@ -400,6 +422,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       contacts: parseSlipContacts(slip.importantContacts),
       menu: parseSlipMenu(slip.menuHighlights),
       qrPath: tmpQrPath,
+      logoPath: tmpLogoPath,
     };
     fs.writeFileSync(tmpJsonPath, '\uFEFF' + JSON.stringify(payload), 'utf8');
 
@@ -437,17 +460,29 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  $penDash = New-Object System.Drawing.Pen([System.Drawing.Color]::Gray, 1)',
       '  $penDash.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash',
       '  $penBox = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 1.5)',
-      '  $g.DrawRectangle($penBox, $x, $y, $w, 42)',
-      '  $r = New-Object System.Drawing.RectangleF($x, ($y + 5), $w, 20)',
-      '  $g.DrawString($data.header, $fHead, [System.Drawing.Brushes]::Black, $r, $center)',
-      '  $r = New-Object System.Drawing.RectangleF($x, ($y + 23), $w, 16)',
-      '  $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
-      '  $y += 50',
+      '  $g.DrawRectangle($penBox, $x, $y, $w, 46)',
+      '  if ($data.logoPath -and (Test-Path $data.logoPath)) {',
+      '    $limg = [System.Drawing.Image]::FromFile($data.logoPath)',
+      '    $g.DrawImage($limg, ($x + 5), ($y + 5), 36, 36)',
+      '    $limg.Dispose()',
+      '    $r = New-Object System.Drawing.RectangleF(($x + 45), ($y + 6), ($w - 48), 20)',
+      '    $g.DrawString($data.header, $fHead, [System.Drawing.Brushes]::Black, $r)',
+      '    $r = New-Object System.Drawing.RectangleF(($x + 45), ($y + 25), ($w - 48), 16)',
+      '    $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r)',
+      '  } else {',
+      '    $r = New-Object System.Drawing.RectangleF($x, ($y + 6), $w, 20)',
+      '    $g.DrawString($data.header, $fHead, [System.Drawing.Brushes]::Black, $r, $center)',
+      '    $r = New-Object System.Drawing.RectangleF($x, ($y + 25), $w, 16)',
+      '    $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '  }',
+      '  $y += 54',
       '  $g.DrawString(("Guest  : " + $data.name), $fMonoBold, [System.Drawing.Brushes]::Black, $x, $y)',
       '  $y += 14',
       '  $g.DrawString(("Mobile : " + $data.phone), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
       '  $y += 14',
       '  $g.DrawString(("Date   : " + $data.date), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 14',
+      '  $g.DrawString(("Time   : " + $data.time), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
       '  $y += 18',
       '  if ($data.contacts -and $data.contacts.Count -gt 0) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
@@ -516,9 +551,14 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  if ($data.terms -and $data.terms.Trim().Length -gt 0) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 6',
-      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 48)',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 44)',
       '    $g.DrawString($data.terms, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '    $y += 46',
       '  }',
+      '  # Ensure slip is at least 11 cm (~435px at 100 DPI)',
+      '  $y = [Math]::Max($y, 420)',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '  $g.DrawString("THANK YOU · VISIT AGAIN", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
       '  $ev.HasMorePages = $false',
       '})',
       '$pd.Print()',
@@ -532,7 +572,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1Path, '-DataPath', tmpJsonPath],
       { timeout: 25000 },
       (err, stdout, stderr) => {
-        for (const f of [tmpJsonPath, tmpPs1Path, tmpQrPath]) {
+        for (const f of [tmpJsonPath, tmpPs1Path, tmpQrPath, tmpLogoPath]) {
           if (f) {
             try { fs.unlinkSync(f); } catch {}
           }
@@ -1132,6 +1172,7 @@ ipcMain.handle('agent:test-print', async () => {
     termsAndConditions:
       liveOffer?.termsAndConditions || 'Test receipt generated from HotMag Reception.',
     paymentQrDataUrl: liveOffer?.paymentQrDataUrl || null,
+    hotelLogoDataUrl: liveOffer?.hotelLogoDataUrl || null,
     importantContacts: liveOffer?.importantContacts || '',
     menuHighlights: liveOffer?.menuHighlights || '',
     timestamp: new Date().toISOString(),

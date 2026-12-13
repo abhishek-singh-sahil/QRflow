@@ -27,6 +27,7 @@ export interface IDailyOffer extends Document {
   printDelayMinutes: number;
   landingPageUrl: string;
   paymentQrDataUrl: string | null;
+  hotelLogoDataUrl: string | null;
   importantContacts: string;
   menuHighlights: string;
   isActive: boolean;
@@ -60,6 +61,7 @@ const DailyOfferSchema = new Schema<IDailyOffer>(
       maxlength: 500,
     },
     paymentQrDataUrl: { type: String, default: null, maxlength: 450000 },
+    hotelLogoDataUrl: { type: String, default: null, maxlength: 250000 },
     importantContacts: { type: String, default: '', trim: true, maxlength: 1000 },
     menuHighlights: { type: String, default: '', trim: true, maxlength: 2500 },
     isActive: { type: Boolean, default: true },

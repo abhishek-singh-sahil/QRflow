@@ -86,6 +86,7 @@ export default function OffersPage() {
   const [printDelayMinutes, setPrintDelayMinutes] = useState(0);
   const [landingPageUrl, setLandingPageUrl] = useState('https://qrformflow.vercel.app');
   const [paymentQrDataUrl, setPaymentQrDataUrl] = useState<string | null>(null);
+  const [hotelLogoDataUrl, setHotelLogoDataUrl] = useState<string | null>(null);
   const [importantContacts, setImportantContacts] = useState(DEFAULT_CONTACTS);
   const [menuHighlights, setMenuHighlights] = useState('');
   const [termsAndConditions, setTermsAndConditions] = useState(
@@ -114,6 +115,7 @@ export default function OffersPage() {
       setPrintDelayMinutes(existing.printDelayMinutes);
       setLandingPageUrl(existing.landingPageUrl);
       setPaymentQrDataUrl(existing.paymentQrDataUrl ?? null);
+      setHotelLogoDataUrl(existing.hotelLogoDataUrl ?? null);
       setImportantContacts(existing.importantContacts ?? DEFAULT_CONTACTS);
       setMenuHighlights(existing.menuHighlights ?? '');
       setTermsAndConditions(existing.termsAndConditions);
@@ -126,6 +128,7 @@ export default function OffersPage() {
       setPrintDelayMinutes(0);
       setLandingPageUrl('https://qrformflow.vercel.app');
       setPaymentQrDataUrl(null);
+      setHotelLogoDataUrl(null);
       setImportantContacts(DEFAULT_CONTACTS);
       setMenuHighlights(selectedDay === 'SATURDAY' ? SAMPLE_MENU_HIGHLIGHTS : '');
       setTermsAndConditions('Valid on dine-in or stay during active hours. One coupon per check-in.');
@@ -153,6 +156,7 @@ export default function OffersPage() {
           printDelayMinutes: Number(printDelayMinutes),
           landingPageUrl,
           paymentQrDataUrl,
+          hotelLogoDataUrl,
           importantContacts,
           menuHighlights,
           termsAndConditions,
@@ -171,14 +175,17 @@ export default function OffersPage() {
     },
   });
 
-  const handlePaymentQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    setter: (url: string | null) => void,
+    size = 280,
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const size = 280;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -187,7 +194,7 @@ export default function OffersPage() {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, 0, 0, size, size);
-        setPaymentQrDataUrl(canvas.toDataURL('image/png'));
+        setter(canvas.toDataURL('image/png'));
       };
       img.src = String(reader.result);
     };
@@ -330,6 +337,48 @@ export default function OffersPage() {
               onChange={(e) => setLandingPageUrl(e.target.value)}
             />
 
+            <div className="p-3.5 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-[#34251E]">
+                    Hotel Logo (Left of Hotel Name on Slip)
+                  </p>
+                  <p className="text-xs text-[#958273]">
+                    Optional square logo printed beside MOTEL DIVINE INTERNATIONAL.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-white border border-[#D4C0A5] text-xs font-medium text-[#34251E] hover:bg-[#F7F3EC] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    {hotelLogoDataUrl ? 'Replace Logo' : 'Upload Logo'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => handleImageUpload(e, setHotelLogoDataUrl, 128)}
+                      className="hidden"
+                    />
+                  </label>
+                  {hotelLogoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setHotelLogoDataUrl(null)}
+                      className="p-1.5 rounded border border-[#B94A48]/40 text-[#B94A48] hover:bg-[#B94A48]/10 cursor-pointer"
+                      title="Remove Logo"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {hotelLogoDataUrl && (
+                <img
+                  src={hotelLogoDataUrl}
+                  alt="Hotel Logo"
+                  className="w-14 h-14 rounded border border-[#D4C0A5] bg-white p-1"
+                />
+              )}
+            </div>
+
             <div className="p-3.5 rounded-lg border border-[#D4C0A5] bg-[#F7F3EC] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -337,7 +386,7 @@ export default function OffersPage() {
                     Hotel Payment QR Code (Optional)
                   </p>
                   <p className="text-xs text-[#958273]">
-                    Upload your hotel/UPI QR image — printed directly on the welcome slip above Guest Name &amp; Mobile.
+                    Upload your hotel/UPI QR image — printed directly on the welcome slip.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -347,7 +396,7 @@ export default function OffersPage() {
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
-                      onChange={handlePaymentQrUpload}
+                      onChange={(e) => handleImageUpload(e, setPaymentQrDataUrl, 280)}
                       className="hidden"
                     />
                   </label>
@@ -455,12 +504,23 @@ export default function OffersPage() {
             <Badge tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Active' : 'Paused'}</Badge>
           </div>
 
-          <div className="max-w-[310px] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm space-y-2.5">
-            <div className="text-center border-2 border-slate-900 px-2 py-2 bg-slate-50">
-              <p className="text-sm font-extrabold tracking-wide">MOTEL DIVINE INTERNATIONAL</p>
-              <p className="text-[10px] text-slate-600 mt-0.5">
-                We welcome you at Motel Divine International
-              </p>
+          <div className="max-w-[310px] min-h-[11cm] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm flex flex-col justify-between gap-2.5">
+            <div className="border-2 border-slate-900 px-2 py-2 bg-slate-50 flex items-center gap-2.5">
+              {hotelLogoDataUrl && (
+                <img
+                  src={hotelLogoDataUrl}
+                  alt="Logo"
+                  className="w-10 h-10 object-contain shrink-0 border border-slate-300 bg-white p-0.5"
+                />
+              )}
+              <div className={hotelLogoDataUrl ? 'text-left flex-1' : 'text-center flex-1'}>
+                <p className="text-sm font-extrabold tracking-wide leading-tight">
+                  MOTEL DIVINE INTERNATIONAL
+                </p>
+                <p className="text-[10px] text-slate-600 mt-0.5">
+                  We welcome you at Motel Divine International
+                </p>
+              </div>
             </div>
 
             <div className="space-y-0.5 text-[11px] border-b border-dashed border-slate-300 pb-2">
@@ -475,6 +535,10 @@ export default function OffersPage() {
               <div className="flex justify-between">
                 <span className="text-slate-500">Date :</span>
                 <span>{new Date().toLocaleDateString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Time :</span>
+                <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
             </div>
 

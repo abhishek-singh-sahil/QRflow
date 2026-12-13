@@ -20,6 +20,7 @@ const upsertOfferSchema = z
     printDelayMinutes: z.coerce.number().int().min(0).max(1440).default(0),
     landingPageUrl: z.string().trim().url().max(500).default('https://qrformflow.vercel.app'),
     paymentQrDataUrl: z.string().max(450000).nullable().optional(),
+    hotelLogoDataUrl: z.string().max(250000).nullable().optional(),
     importantContacts: z.string().trim().max(1000).optional().default(''),
     menuHighlights: z.string().trim().max(2500).optional().default(''),
     isActive: z.boolean().default(true),

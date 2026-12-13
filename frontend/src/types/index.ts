@@ -398,6 +398,7 @@ export interface DailyOfferRecord {
   printDelayMinutes: number;
   landingPageUrl: string;
   paymentQrDataUrl?: string | null;
+  hotelLogoDataUrl?: string | null;
   importantContacts?: string;
   menuHighlights?: string;
   isActive: boolean;

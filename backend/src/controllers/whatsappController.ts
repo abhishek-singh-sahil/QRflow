@@ -10,6 +10,11 @@ export async function getConfig(req: Request, res: Response) {
   res.json({ config });
 }
 
+export async function listDotPeTemplates(req: Request, res: Response) {
+  const templates = await whatsappService.listDotPeApprovedTemplates(req.auth!.businessId);
+  res.json({ templates });
+}
+
 export async function updateConfig(req: Request, res: Response) {
   const config = await whatsappService.updateWhatsAppConfig(
     req.auth!.businessId,

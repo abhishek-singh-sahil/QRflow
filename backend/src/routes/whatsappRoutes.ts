@@ -20,6 +20,7 @@ const router = Router();
 router.use(requireAuth, requireModule(AppModule.WHATSAPP));
 
 router.get('/config', asyncHandler(whatsappController.getConfig));
+router.get('/dotpe/templates', asyncHandler(whatsappController.listDotPeTemplates));
 router.put('/config', requireRole(MembershipRole.OWNER), validate({ body: updateWhatsAppConfigSchema }), asyncHandler(whatsappController.updateConfig));
 router.post('/greeting-image', requireRole(MembershipRole.OWNER), uploadImage.single('image'), asyncHandler(whatsappController.uploadGreetingImage));
 router.post('/qr/regenerate', requireRole(MembershipRole.OWNER), asyncHandler(whatsappController.regenerateQr));

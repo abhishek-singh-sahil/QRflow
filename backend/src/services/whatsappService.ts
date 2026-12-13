@@ -262,6 +262,11 @@ export async function updateWhatsAppConfig(
     dotpeWabaNumber?: string | null;
     dotpeApiKey?: string | null;
     clearDotpeApiKey?: boolean;
+    dotpeUseTemplate?: boolean;
+    dotpeTemplateName?: string | null;
+    dotpeTemplateLanguage?: string | null;
+    dotpeTemplateHeaderParam?: string | null;
+    dotpeTemplateBodyParams?: string[];
     appSecret?: string | null;
     accessToken?: string | null;
     clearAppSecret?: boolean;
@@ -330,6 +335,27 @@ export async function updateWhatsAppConfig(
     const cleanKey = input.dotpeApiKey.trim();
     config.encryptedDotpeApiKey = encryptSecret(cleanKey);
     config.dotpeApiKeyHint = cleanKey.slice(-4);
+  }
+  if (input.dotpeUseTemplate !== undefined) {
+    config.dotpeUseTemplate = Boolean(input.dotpeUseTemplate);
+  }
+  if (input.dotpeTemplateName !== undefined) {
+    config.dotpeTemplateName = input.dotpeTemplateName ? input.dotpeTemplateName.trim() : null;
+  }
+  if (input.dotpeTemplateLanguage !== undefined) {
+    config.dotpeTemplateLanguage = input.dotpeTemplateLanguage
+      ? input.dotpeTemplateLanguage.trim()
+      : null;
+  }
+  if (input.dotpeTemplateHeaderParam !== undefined) {
+    config.dotpeTemplateHeaderParam = input.dotpeTemplateHeaderParam
+      ? input.dotpeTemplateHeaderParam.trim()
+      : null;
+  }
+  if (input.dotpeTemplateBodyParams !== undefined) {
+    config.dotpeTemplateBodyParams = Array.isArray(input.dotpeTemplateBodyParams)
+      ? input.dotpeTemplateBodyParams.map((s) => String(s ?? '').trim())
+      : [];
   }
   if (input.phoneNumberId !== undefined) {
     config.phoneNumberId = input.phoneNumberId ? input.phoneNumberId.trim() : null;
@@ -771,6 +797,95 @@ async function sendDotPeFreeFormMessage(params: {
   }
 }
 
+export async function listDotPeApprovedTemplates(businessId: string) {
+  const bizObjId = parseObjectId(businessId, 'businessId');
+  const config = await WhatsAppConfig.findOne({ businessId: bizObjId });
+  if (!config || !config.encryptedDotpeApiKey) {
+    throw Errors.badRequest('Save your DotPe API Key first to fetch approved templates.');
+  }
+  const apiKey = decryptSecret(config.encryptedDotpeApiKey);
+  const res = await fetch(
+    'https://api.dotpe.in/api/comm/public/enterprise/v1/templates?status=APPROVED',
+    {
+      method: 'GET',
+      headers: {
+        'Dotpe-Api-Key': apiKey,
+      },
+    },
+  );
+  const data = (await res.json().catch(() => ({}))) as any;
+  if (!res.ok || data.status === false) {
+    throw Errors.badRequest(
+      data?.error || data?.message || `DotPe template fetch failed (HTTP ${res.status})`,
+    );
+  }
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  return rows.map((t: any) => ({
+    eventId: t.eventId ?? null,
+    templateName: String(t.templateName || ''),
+    templateStatus: String(t.templateStatus || 'APPROVED'),
+    language: String(t.language || 'en'),
+    templateCategory: String(t.templateCategory || ''),
+    sampleText: String(t.sampleText || ''),
+    components: t.components || {},
+  }));
+}
+
+async function sendDotPeTemplateMessage(params: {
+  wabaNumber: string;
+  apiKey: string;
+  toPhone: string;
+  templateName: string;
+  language: string;
+  headerParam?: string | null;
+  bodyParams?: string[];
+}): Promise<{ sent: boolean; messageId?: string; error?: string }> {
+  try {
+    const templateParams: Record<string, unknown> = {};
+    if (params.headerParam && params.headerParam.trim()) {
+      templateParams.header = params.headerParam.trim();
+    }
+    if (params.bodyParams && params.bodyParams.length > 0) {
+      templateParams.body = params.bodyParams;
+    }
+
+    const payload: Record<string, unknown> = {
+      template: {
+        name: params.templateName,
+        language: params.language || 'en',
+      },
+      source: 'hotmag',
+      wabaNumber: params.wabaNumber,
+      recipients: [params.toPhone],
+    };
+    if (Object.keys(templateParams).length > 0) {
+      payload.params = templateParams;
+    }
+
+    const res = await fetch('https://api.dotpe.in/api/comm/public/enterprise/v1/wa/send', {
+      method: 'POST',
+      headers: {
+        'Dotpe-Api-Key': params.apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || data.status === false) {
+      return {
+        sent: false,
+        error: `DotPe HTTP ${res.status}: ${data.error || data.message || 'Template send failed'}`,
+      };
+    }
+    return {
+      sent: true,
+      messageId: data.jobId ? `dotpe-${data.jobId}` : undefined,
+    };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Network error calling DotPe template API' };
+  }
+}
+
 async function sendWhatsAppAutoReply(params: {
   config: any;
   toWaId: string;
@@ -812,13 +927,39 @@ async function sendWhatsAppAutoReply(params: {
     const dotpeKey = config.encryptedDotpeApiKey ? decryptSecret(config.encryptedDotpeApiKey) : '';
     if (!dotpeWaba || !dotpeKey) return;
 
-    const dotpeRes = await sendDotPeFreeFormMessage({
-      wabaNumber: dotpeWaba,
-      apiKey: dotpeKey,
-      toPhone: recipientDigits,
-      bodyText,
-      imageUrl,
-    });
+    const resolveVars = (raw: string) =>
+      String(raw || '')
+        .replace(/\{name\}/gi, customerName || 'Guest')
+        .replace(/\{date\}/gi, dateStr)
+        .replace(/\{coupon\}/gi, couponCode || 'WELCOME')
+        .replace(/\{offer\}/gi, offerTitle || 'Special Offer');
+
+    let dotpeRes: { sent: boolean; messageId?: string; error?: string };
+    if (config.dotpeUseTemplate && config.dotpeTemplateName) {
+      const headerParam = config.dotpeTemplateHeaderParam
+        ? resolveVars(config.dotpeTemplateHeaderParam)
+        : null;
+      const bodyParams = Array.isArray(config.dotpeTemplateBodyParams)
+        ? config.dotpeTemplateBodyParams.map((p: string) => resolveVars(p))
+        : [];
+      dotpeRes = await sendDotPeTemplateMessage({
+        wabaNumber: dotpeWaba,
+        apiKey: dotpeKey,
+        toPhone: recipientDigits,
+        templateName: config.dotpeTemplateName,
+        language: config.dotpeTemplateLanguage || 'en',
+        headerParam,
+        bodyParams,
+      });
+    } else {
+      dotpeRes = await sendDotPeFreeFormMessage({
+        wabaNumber: dotpeWaba,
+        apiKey: dotpeKey,
+        toPhone: recipientDigits,
+        bodyText,
+        imageUrl,
+      });
+    }
     await WhatsAppConfig.updateOne(
       { _id: config._id },
       {

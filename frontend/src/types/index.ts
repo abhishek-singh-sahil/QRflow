@@ -313,6 +313,11 @@ export interface WhatsAppConfigRecord {
   autoReplyImageUrl?: string | null;
   autoReplyButtonText?: string;
   autoReplySequence?: AutoReplySequenceStep[];
+  dotpeUseTemplate?: boolean;
+  dotpeTemplateName?: string | null;
+  dotpeTemplateLanguage?: string | null;
+  dotpeTemplateHeaderParam?: string | null;
+  dotpeTemplateBodyParams?: string[];
   lastAutoReplyStatus?: string | null;
   lastAutoReplyError?: string | null;
   lastAutoReplyAt?: string | null;

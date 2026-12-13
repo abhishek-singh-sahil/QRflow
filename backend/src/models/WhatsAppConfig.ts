@@ -29,6 +29,11 @@ export interface IWhatsAppConfig extends Document {
   dotpeWabaNumber: string | null;
   encryptedDotpeApiKey: string | null;
   dotpeApiKeyHint: string | null;
+  dotpeUseTemplate: boolean;
+  dotpeTemplateName: string | null;
+  dotpeTemplateLanguage: string | null;
+  dotpeTemplateHeaderParam: string | null;
+  dotpeTemplateBodyParams: string[];
   webhookVerifyToken: string | null;
   phoneNumberId: string | null;
   wabaId: string | null;
@@ -93,6 +98,11 @@ const WhatsAppConfigSchema = new Schema<IWhatsAppConfig>(
     dotpeWabaNumber: { type: String, default: null, trim: true, maxlength: 24 },
     encryptedDotpeApiKey: { type: String, default: null },
     dotpeApiKeyHint: { type: String, default: null, trim: true },
+    dotpeUseTemplate: { type: Boolean, default: false },
+    dotpeTemplateName: { type: String, default: null, trim: true, maxlength: 160 },
+    dotpeTemplateLanguage: { type: String, default: null, trim: true, maxlength: 32 },
+    dotpeTemplateHeaderParam: { type: String, default: null, trim: true, maxlength: 1000 },
+    dotpeTemplateBodyParams: { type: [String], default: [] },
     webhookVerifyToken: { type: String, default: null, trim: true, maxlength: 128 },
     phoneNumberId: { type: String, default: null, trim: true },
     wabaId: { type: String, default: null, trim: true },

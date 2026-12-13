@@ -248,33 +248,96 @@ async function synthesizeSpeechEdge(text, voiceShortName) {
   }
 }
 
+function parseSlipContacts(raw) {
+  return String(raw || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const idx = line.indexOf(':');
+      if (idx !== -1) {
+        return { label: line.slice(0, idx).trim(), value: line.slice(idx + 1).trim() };
+      }
+      const m = line.match(/^(.+?)\s+([+\d][\d\s-]{5,})$/);
+      if (m) return { label: m[1].trim(), value: m[2].trim() };
+      return { label: line, value: '' };
+    });
+}
+
+function parseSlipMenu(raw) {
+  return String(raw || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      if (line.includes('|')) {
+        const [left, ...rest] = line.split('|');
+        return { type: 'item', left: left.trim(), right: rest.join('|').trim() };
+      }
+      const m = line.match(/^(.+?)\s+(₹\s*\d+[\d,.*]*)$/i);
+      if (m) {
+        return { type: 'item', left: m[1].trim(), right: m[2].replace(/\s+/g, '') };
+      }
+      return { type: 'header', text: line };
+    });
+}
+
 function buildSlipHtml(slip) {
   const esc = (s) =>
     String(s || '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
-  const payImg = slip.paymentQrDataUrl
-    ? `<div style="text-align:center;padding:4px 0;"><img src="${slip.paymentQrDataUrl}" style="width:128px;height:128px;border:1px solid #cbd5e1;padding:4px;display:block;margin:0 auto;"/><div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin-top:4px;">Scan to Pay</div></div>`
+  const contacts = parseSlipContacts(slip.importantContacts);
+  const contactsHtml = contacts.length
+    ? `<div style="border:1px solid #cbd5e1;background:#f8fafc;padding:7px 9px;margin:8px 0;">
+        <div style="font-size:10px;font-weight:800;text-align:center;letter-spacing:0.06em;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:5px;">IMPORTANT TELEPHONE NUMBERS</div>
+        ${contacts
+          .map(
+            (c) =>
+              `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.45;"><span>${esc(c.label)}</span><span style="font-weight:700;">${esc(c.value)}</span></div>`,
+          )
+          .join('')}
+      </div>`
     : '';
-  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:16px auto;color:#0f172a;font-size:12px;background:#fff;padding:18px;border:1px dashed #94a3b8;">
-    <div style="text-align:center;border-bottom:1px dashed #cbd5e1;padding-bottom:10px;margin-bottom:10px;">
-      <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;">MOTEL DIVINE INTERNATIONAL</div>
-      <div style="font-size:11px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
+
+  const menuItems = parseSlipMenu(slip.menuHighlights);
+  const menuHtml = menuItems.length
+    ? `<div style="border-top:1px dashed #cbd5e1;padding-top:7px;margin-top:8px;">
+        ${menuItems
+          .map((m) =>
+            m.type === 'header'
+              ? `<div style="font-size:10px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:0.06em;background:#f1f5f9;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:3px 0;margin:6px 0 4px;">${esc(m.text)}</div>`
+              : `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.45;"><span>${esc(m.left)}</span><span style="font-weight:700;white-space:nowrap;">${esc(m.right)}</span></div>`,
+          )
+          .join('')}
+      </div>`
+    : '';
+
+  const payImg = slip.paymentQrDataUrl
+    ? `<div style="text-align:center;padding:6px 0;border-top:1px dashed #cbd5e1;margin-top:8px;"><img src="${slip.paymentQrDataUrl}" style="width:116px;height:116px;border:1px solid #cbd5e1;padding:4px;display:block;margin:0 auto;"/><div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin-top:4px;">Scan to Pay</div></div>`
+    : '';
+
+  return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;">
+    <div style="text-align:center;border:2px solid #0f172a;background:#f8fafc;padding:8px 6px;margin-bottom:8px;">
+      <div style="font-size:14px;font-weight:800;letter-spacing:0.04em;">MOTEL DIVINE INTERNATIONAL</div>
+      <div style="font-size:10px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
     </div>
-    ${payImg}
-    <div style="border-top:1px dashed #cbd5e1;border-bottom:1px dashed #cbd5e1;padding:8px 0;margin:10px 0;font-size:11px;line-height:1.6;">
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Name :</span><span style="font-weight:700;">${esc(slip.name || 'Guest')}</span></div>
+    <div style="border-bottom:1px dashed #cbd5e1;padding:5px 0 7px;margin-bottom:8px;font-size:11px;line-height:1.5;">
+      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Guest :</span><span style="font-weight:700;">${esc(slip.name || 'Guest')}</span></div>
       <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Mobile :</span><span>${esc(slip.phone || '-')}</span></div>
       <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Date :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
     </div>
-    <div style="border:2px solid #0f172a;background:#f8fafc;padding:10px;margin:10px 0;text-align:center;">
+    ${contactsHtml}
+    <div style="border:2px solid #0f172a;background:#f8fafc;padding:9px;margin:8px 0;text-align:center;">
       <div style="font-weight:700;font-size:12px;text-transform:uppercase;">${esc(slip.offerTitle || 'WELCOME OFFER')}</div>
       <div style="font-size:11px;margin-top:2px;">${esc(slip.discountText || '')}</div>
-      <div style="font-size:14px;font-weight:800;letter-spacing:0.12em;padding-top:6px;margin-top:6px;border-top:1px dashed #cbd5e1;">${esc(slip.couponCode)}</div>
-      <div style="font-size:10px;color:#64748b;margin-top:3px;">Valid: ${esc(slip.validHours || 'Valid Today')}</div>
+      <div style="background:#0f172a;color:#fff;font-size:13px;font-weight:800;letter-spacing:0.12em;padding:4px 6px;margin-top:6px;">${esc(slip.couponCode)}</div>
+      <div style="font-size:10px;color:#64748b;margin-top:4px;">Valid: ${esc(slip.validHours || 'Valid Today')}</div>
     </div>
-    <div style="border-top:1px dashed #cbd5e1;padding-top:8px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}</div>
+    ${menuHtml}
+    ${payImg}
+    <div style="border-top:1px dashed #cbd5e1;padding-top:7px;margin-top:8px;font-size:10px;text-align:center;color:#475569;">${esc(slip.termsAndConditions)}</div>
   </body></html>`;
 }
 
@@ -334,6 +397,8 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       couponCode: String(slip.couponCode || ''),
       validHours: String(slip.validHours || 'Valid Today'),
       terms: String(slip.termsAndConditions || ''),
+      contacts: parseSlipContacts(slip.importantContacts),
+      menu: parseSlipMenu(slip.menuHighlights),
       qrPath: tmpQrPath,
     };
     fs.writeFileSync(tmpJsonPath, '\uFEFF' + JSON.stringify(payload), 'utf8');
@@ -361,57 +426,93 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  $y = [float]14',
       '  $center = New-Object System.Drawing.StringFormat',
       '  $center.Alignment = [System.Drawing.StringAlignment]::Center',
-      '  $fHead = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)',
-      '  $fSub = New-Object System.Drawing.Font("Segoe UI", 8)',
-      '  $fMono = New-Object System.Drawing.Font("Consolas", 8.5)',
-      '  $fBold = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)',
+      '  $rightFmt = New-Object System.Drawing.StringFormat',
+      '  $rightFmt.Alignment = [System.Drawing.StringAlignment]::Far',
+      '  $fHead = New-Object System.Drawing.Font("Segoe UI", 10.5, [System.Drawing.FontStyle]::Bold)',
+      '  $fSub = New-Object System.Drawing.Font("Segoe UI", 7.5)',
+      '  $fMono = New-Object System.Drawing.Font("Consolas", 8)',
+      '  $fMonoBold = New-Object System.Drawing.Font("Consolas", 8, [System.Drawing.FontStyle]::Bold)',
+      '  $fBold = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)',
       '  $fCode = New-Object System.Drawing.Font("Consolas", 11, [System.Drawing.FontStyle]::Bold)',
       '  $penDash = New-Object System.Drawing.Pen([System.Drawing.Color]::Gray, 1)',
       '  $penDash.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash',
       '  $penBox = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 1.5)',
-      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 30)',
+      '  $g.DrawRectangle($penBox, $x, $y, $w, 42)',
+      '  $r = New-Object System.Drawing.RectangleF($x, ($y + 5), $w, 20)',
       '  $g.DrawString($data.header, $fHead, [System.Drawing.Brushes]::Black, $r, $center)',
-      '  $y += 22',
-      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 24)',
+      '  $r = New-Object System.Drawing.RectangleF($x, ($y + 23), $w, 16)',
       '  $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
-      '  $y += 22',
-      '  $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
-      '  $y += 8',
+      '  $y += 50',
+      '  $g.DrawString(("Guest  : " + $data.name), $fMonoBold, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 14',
+      '  $g.DrawString(("Mobile : " + $data.phone), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 14',
+      '  $g.DrawString(("Date   : " + $data.date), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 18',
+      '  if ($data.contacts -and $data.contacts.Count -gt 0) {',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 5',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
+      '    $g.DrawString("IMPORTANT TELEPHONE NUMBERS", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '    $y += 15',
+      '    foreach ($c in $data.contacts) {',
+      '      $g.DrawString($c.label, $fSub, [System.Drawing.Brushes]::Black, $x, $y)',
+      '      if ($c.value) {',
+      '        $rr = New-Object System.Drawing.RectangleF($x, $y, $w, 14)',
+      '        $g.DrawString($c.value, $fMonoBold, [System.Drawing.Brushes]::Black, $rr, $rightFmt)',
+      '      }',
+      '      $y += 14',
+      '    }',
+      '    $y += 4',
+      '  }',
+      '  $boxTop = $y',
+      '  $boxH = 74',
+      '  $g.DrawRectangle($penBox, $x, $boxTop, $w, $boxH)',
+      '  $y += 6',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 18)',
+      '  $g.DrawString($data.offerTitle, $fBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 17',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 20)',
+      '  $g.DrawString($data.discountText, $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 18',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 20)',
+      '  $g.DrawString($data.couponCode, $fCode, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y = $boxTop + $boxH + 4',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
+      '  $g.DrawString(("Valid: " + $data.validHours), $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '  $y += 18',
+      '  if ($data.menu -and $data.menu.Count -gt 0) {',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 5',
+      '    foreach ($m in $data.menu) {',
+      '      if ($m.type -eq "header") {',
+      '        $y += 2',
+      '        $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
+      '        $g.DrawString($m.text.ToUpper(), $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '        $y += 16',
+      '      } else {',
+      '        $rL = New-Object System.Drawing.RectangleF($x, $y, ($w - 52), 14)',
+      '        $g.DrawString($m.left, $fSub, [System.Drawing.Brushes]::Black, $rL)',
+      '        $rR = New-Object System.Drawing.RectangleF($x, $y, $w, 14)',
+      '        $g.DrawString($m.right, $fMonoBold, [System.Drawing.Brushes]::Black, $rR, $rightFmt)',
+      '        $y += 14',
+      '      }',
+      '    }',
+      '    $y += 4',
+      '  }',
       '  if ($data.qrPath -and (Test-Path $data.qrPath)) {',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 6',
       '    $img = [System.Drawing.Image]::FromFile($data.qrPath)',
-      '    $qrSize = 110',
+      '    $qrSize = 100',
       '    $qrX = $x + (($w - $qrSize) / 2)',
       '    $g.DrawImage($img, $qrX, $y, $qrSize, $qrSize)',
       '    $img.Dispose()',
-      '    $y += $qrSize + 4',
-      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
+      '    $y += $qrSize + 3',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
       '    $g.DrawString("SCAN TO PAY", $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
-      '    $y += 18',
-      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
-      '    $y += 8',
+      '    $y += 16',
       '  }',
-      '  $g.DrawString(("Name   : " + $data.name), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 16',
-      '  $g.DrawString(("Mobile : " + $data.phone), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 16',
-      '  $g.DrawString(("Date   : " + $data.date), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 20',
-      '  $boxTop = $y',
-      '  $boxH = 82',
-      '  $g.DrawRectangle($penBox, $x, $boxTop, $w, $boxH)',
-      '  $y += 8',
-      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 20)',
-      '  $g.DrawString($data.offerTitle, $fBold, [System.Drawing.Brushes]::Black, $r, $center)',
-      '  $y += 18',
-      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 24)',
-      '  $g.DrawString($data.discountText, $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
-      '  $y += 20',
-      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 22)',
-      '  $g.DrawString($data.couponCode, $fCode, [System.Drawing.Brushes]::Black, $r, $center)',
-      '  $y = $boxTop + $boxH + 4',
-      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
-      '  $g.DrawString(("Valid: " + $data.validHours), $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
-      '  $y += 20',
       '  if ($data.terms -and $data.terms.Trim().Length -gt 0) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 6',
@@ -1031,6 +1132,8 @@ ipcMain.handle('agent:test-print', async () => {
     termsAndConditions:
       liveOffer?.termsAndConditions || 'Test receipt generated from HotMag Reception.',
     paymentQrDataUrl: liveOffer?.paymentQrDataUrl || null,
+    importantContacts: liveOffer?.importantContacts || '',
+    menuHighlights: liveOffer?.menuHighlights || '',
     timestamp: new Date().toISOString(),
   });
   return { ok: true };

@@ -63,6 +63,8 @@ export function buildPrintSlipPayload(log: {
   validHours?: string;
   landingPageUrl: string;
   paymentQrDataUrl?: string | null;
+  importantContacts?: string;
+  menuHighlights?: string;
   checkInTime: Date;
 }) {
   return {
@@ -77,6 +79,8 @@ export function buildPrintSlipPayload(log: {
     validHours: log.validHours || 'Valid Today',
     landingPageUrl: log.landingPageUrl,
     paymentQrDataUrl: log.paymentQrDataUrl || null,
+    importantContacts: log.importantContacts || '',
+    menuHighlights: log.menuHighlights || '',
     timestamp: (log.checkInTime || new Date()).toISOString(),
   };
 }
@@ -93,6 +97,8 @@ export async function buildLivePrintSlipPayload(log: any) {
         termsAndConditions: activeOffer.termsAndConditions || base.termsAndConditions,
         validHours: activeOffer.validHours || base.validHours,
         paymentQrDataUrl: activeOffer.paymentQrDataUrl ?? base.paymentQrDataUrl ?? null,
+        importantContacts: activeOffer.importantContacts || base.importantContacts || '',
+        menuHighlights: activeOffer.menuHighlights || base.menuHighlights || '',
       };
     }
   } catch (err) {
@@ -151,7 +157,11 @@ export async function triggerPostCaptureAutomation(params: {
 
   // 2. Immediate print if printDelayMinutes === 0
   if (delayMinutes === 0) {
-    emitToBusiness(businessId, 'guest:print-slip', buildPrintSlipPayload(log));
+    emitToBusiness(
+      businessId,
+      'guest:print-slip',
+      await buildLivePrintSlipPayload(log),
+    );
   }
 
   // 3. Live dashboard log update

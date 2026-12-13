@@ -398,6 +398,8 @@ export interface DailyOfferRecord {
   printDelayMinutes: number;
   landingPageUrl: string;
   paymentQrDataUrl?: string | null;
+  importantContacts?: string;
+  menuHighlights?: string;
   isActive: boolean;
   updatedAt?: string;
 }

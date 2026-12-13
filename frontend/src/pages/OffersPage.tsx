@@ -35,6 +35,45 @@ const DAY_LABELS: Record<DayOfWeek, string> = {
   DEFAULT: 'Default Fallback',
 };
 
+const DEFAULT_CONTACTS = `Front Office / Reception: 8755597540
+Room Service: 7455003325`;
+
+const SAMPLE_MENU_HIGHLIGHTS = `COMBO MEALS
+Shahi Paneer + 3 Roti | ₹185
+2 Pieces Butter Chicken + 3 Roti | ₹235
+Dal Fry with Rice Meal (Box) | ₹165*
+Egg Curry with Rice Meal (Box) | ₹235
+
+BAR OFFERS
+2 Peg Whisky + Chana Chaat + Papad | ₹225
+2 Peg Rum + Peanut Chaat + Finger Chips | ₹350`;
+
+function parseContactLine(raw: string): { label: string; value: string } {
+  const line = raw.trim();
+  const colonIdx = line.indexOf(':');
+  if (colonIdx !== -1) {
+    return { label: line.slice(0, colonIdx).trim(), value: line.slice(colonIdx + 1).trim() };
+  }
+  const m = line.match(/^(.+?)\s+([+\d][\d\s-]{5,})$/);
+  if (m) return { label: m[1].trim(), value: m[2].trim() };
+  return { label: line, value: '' };
+}
+
+function parseMenuLine(
+  raw: string,
+): { type: 'header'; text: string } | { type: 'item'; left: string; right: string } {
+  const line = raw.trim();
+  if (line.includes('|')) {
+    const [left, ...rest] = line.split('|');
+    return { type: 'item', left: left.trim(), right: rest.join('|').trim() };
+  }
+  const m = line.match(/^(.+?)\s+(₹\s*\d+[\d,.*]*)$/i);
+  if (m) {
+    return { type: 'item', left: m[1].trim(), right: m[2].replace(/\s+/g, '') };
+  }
+  return { type: 'header', text: line };
+}
+
 export default function OffersPage() {
   const { activeBusiness } = useAuth();
   const queryClient = useQueryClient();
@@ -47,6 +86,8 @@ export default function OffersPage() {
   const [printDelayMinutes, setPrintDelayMinutes] = useState(0);
   const [landingPageUrl, setLandingPageUrl] = useState('https://qrformflow.vercel.app');
   const [paymentQrDataUrl, setPaymentQrDataUrl] = useState<string | null>(null);
+  const [importantContacts, setImportantContacts] = useState(DEFAULT_CONTACTS);
+  const [menuHighlights, setMenuHighlights] = useState('');
   const [termsAndConditions, setTermsAndConditions] = useState(
     'Valid on dine-in or stay during active hours. One coupon per check-in.',
   );
@@ -73,6 +114,8 @@ export default function OffersPage() {
       setPrintDelayMinutes(existing.printDelayMinutes);
       setLandingPageUrl(existing.landingPageUrl);
       setPaymentQrDataUrl(existing.paymentQrDataUrl ?? null);
+      setImportantContacts(existing.importantContacts ?? DEFAULT_CONTACTS);
+      setMenuHighlights(existing.menuHighlights ?? '');
       setTermsAndConditions(existing.termsAndConditions);
       setIsActive(existing.isActive);
     } else {
@@ -83,6 +126,8 @@ export default function OffersPage() {
       setPrintDelayMinutes(0);
       setLandingPageUrl('https://qrformflow.vercel.app');
       setPaymentQrDataUrl(null);
+      setImportantContacts(DEFAULT_CONTACTS);
+      setMenuHighlights(selectedDay === 'SATURDAY' ? SAMPLE_MENU_HIGHLIGHTS : '');
       setTermsAndConditions('Valid on dine-in or stay during active hours. One coupon per check-in.');
       setIsActive(true);
     }
@@ -108,6 +153,8 @@ export default function OffersPage() {
           printDelayMinutes: Number(printDelayMinutes),
           landingPageUrl,
           paymentQrDataUrl,
+          importantContacts,
+          menuHighlights,
           termsAndConditions,
           isActive,
         }),
@@ -325,6 +372,53 @@ export default function OffersPage() {
               )}
             </div>
             <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-sm font-medium text-[#34251E]">
+                  Important Telephone Numbers (Printed on Slip)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setImportantContacts(DEFAULT_CONTACTS)}
+                  className="text-xs font-medium text-[#1B7B47] hover:underline cursor-pointer"
+                >
+                  Load Default Numbers
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                placeholder="Front Office / Reception: 8755597540&#10;Room Service: 7455003325"
+                value={importantContacts}
+                onChange={(e) => setImportantContacts(e.target.value)}
+                className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-xs font-mono focus:outline-none focus:border-[#49352A]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-sm font-medium text-[#34251E]">
+                  Combo Meals &amp; Bar Offers (Printed on Slip)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setMenuHighlights(SAMPLE_MENU_HIGHLIGHTS)}
+                  className="text-xs font-medium text-[#1B7B47] hover:underline cursor-pointer"
+                >
+                  Load Sample Saturday Offers
+                </button>
+              </div>
+              <textarea
+                rows={6}
+                placeholder="COMBO MEALS&#10;Shahi Paneer + 3 Roti | ₹185&#10;BAR OFFERS&#10;2 Peg Whisky + Chana Chaat + Papad | ₹225"
+                value={menuHighlights}
+                onChange={(e) => setMenuHighlights(e.target.value)}
+                className="w-full bg-white border border-[#D4C0A5] rounded px-3.5 py-2 text-xs font-mono focus:outline-none focus:border-[#49352A]"
+              />
+              <p className="text-[11px] text-[#958273]">
+                Write section titles in CAPS (e.g. <code>COMBO MEALS</code>) and items with price (e.g. <code>Shahi Paneer + 3 Roti ₹185</code>).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
               <label className="block text-sm font-medium text-[#34251E]">
                 Terms &amp; Conditions
               </label>
@@ -361,26 +455,17 @@ export default function OffersPage() {
             <Badge tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Active' : 'Paused'}</Badge>
           </div>
 
-          <div className="max-w-[300px] mx-auto bg-white border border-dashed border-slate-400 p-5 font-mono text-xs text-slate-900 shadow-sm space-y-3">
-            <div className="text-center border-b border-dashed border-slate-300 pb-3">
-              <p className="text-base font-extrabold tracking-wide">MOTEL DIVINE INTERNATIONAL</p>
-              <p className="text-[11px] text-slate-600 mt-0.5">
+          <div className="max-w-[310px] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm space-y-2.5">
+            <div className="text-center border-2 border-slate-900 px-2 py-2 bg-slate-50">
+              <p className="text-sm font-extrabold tracking-wide">MOTEL DIVINE INTERNATIONAL</p>
+              <p className="text-[10px] text-slate-600 mt-0.5">
                 We welcome you at Motel Divine International
               </p>
             </div>
 
-            {paymentQrDataUrl && (
-              <div className="text-center space-y-1 py-1">
-                <img src={paymentQrDataUrl} alt="Hotel Payment QR" className="w-32 h-32 mx-auto border border-slate-300 p-1" />
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">
-                  Scan to Pay
-                </p>
-              </div>
-            )}
-
-            <div className="space-y-1 text-[11px] border-t border-b border-dashed border-slate-300 py-2">
+            <div className="space-y-0.5 text-[11px] border-b border-dashed border-slate-300 pb-2">
               <div className="flex justify-between">
-                <span className="text-slate-500">Name :</span>
+                <span className="text-slate-500">Guest :</span>
                 <span className="font-bold">Mr. Shyam Kumar</span>
               </div>
               <div className="flex justify-between">
@@ -393,14 +478,72 @@ export default function OffersPage() {
               </div>
             </div>
 
-            <div className="border-2 border-slate-900 p-3 text-center space-y-1 bg-slate-50">
-              <p className="font-bold text-xs uppercase">{offerTitle}</p>
+            {importantContacts.trim() && (
+              <div className="border border-slate-300 rounded px-2.5 py-2 bg-slate-50/70 space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1">
+                  IMPORTANT TELEPHONE NUMBERS
+                </p>
+                {importantContacts
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .filter(Boolean)
+                  .map((line, i) => {
+                    const c = parseContactLine(line);
+                    return (
+                      <div key={i} className="flex justify-between gap-2 text-[10px]">
+                        <span className="text-slate-700">{c.label}</span>
+                        <span className="font-bold text-slate-900 shrink-0">{c.value}</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+
+            <div className="border-2 border-slate-900 p-2.5 text-center space-y-1 bg-slate-50">
+              <p className="font-bold text-xs uppercase tracking-wide">{offerTitle}</p>
               <p className="text-[11px]">{discountText}</p>
-              <p className="text-sm font-extrabold tracking-widest pt-1 border-t border-dashed border-slate-300 mt-1">
+              <div className="bg-slate-900 text-white py-1 px-2 text-xs font-extrabold tracking-widest mt-1">
                 {sampleCoupon}
-              </p>
+              </div>
               <p className="text-[10px] text-slate-500">Valid: {validHours}</p>
             </div>
+
+            {menuHighlights.trim() && (
+              <div className="border-t border-dashed border-slate-300 pt-2 space-y-1">
+                {menuHighlights
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .filter(Boolean)
+                  .map((line, i) => {
+                    const parsed = parseMenuLine(line);
+                    if (parsed.type === 'header') {
+                      return (
+                        <p
+                          key={i}
+                          className="text-[10px] font-extrabold uppercase tracking-wider text-center bg-slate-100 py-0.5 border-y border-slate-300 mt-1.5"
+                        >
+                          {parsed.text}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div key={i} className="flex justify-between gap-2 text-[10px] leading-snug">
+                        <span className="text-slate-800">{parsed.left}</span>
+                        <span className="font-bold text-slate-900 shrink-0">{parsed.right}</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+
+            {paymentQrDataUrl && (
+              <div className="text-center space-y-1 pt-1 border-t border-dashed border-slate-300">
+                <img src={paymentQrDataUrl} alt="Hotel Payment QR" className="w-28 h-28 mx-auto border border-slate-300 p-1" />
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+                  Scan to Pay
+                </p>
+              </div>
+            )}
 
             <div className="border-t border-dashed border-slate-300 pt-2 text-[10px] text-slate-600 text-center">
               {termsAndConditions}

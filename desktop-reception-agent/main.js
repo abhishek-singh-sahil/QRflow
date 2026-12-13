@@ -299,38 +299,95 @@ async function renderSimulatedPdfSlip(slip) {
   }
 }
 
+const printQueue = [];
+let isPrinting = false;
+
 async function printWindowsSilentSlip(slip) {
   const html = buildSlipHtml(slip);
+  const tmpHtmlPath = path.join(
+    os.tmpdir(),
+    `hotmag-slip-${Date.now()}-${Math.random().toString(36).slice(2)}.html`,
+  );
+  fs.writeFileSync(tmpHtmlPath, html, 'utf8');
+
   const printWin = new BrowserWindow({
     show: false,
-    width: 380,
-    height: 640,
+    width: 420,
+    height: 700,
+    webPreferences: {
+      backgroundThrottling: false,
+    },
   });
-  try {
-    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    const deviceName = (currentConfig.printerShare || '').trim();
-    await new Promise((resolve, reject) => {
-      printWin.webContents.print(
-        {
-          silent: true,
-          printBackground: true,
-          ...(deviceName ? { deviceName } : {}),
-          margins: { marginType: 'none' },
-        },
-        (success, failureReason) => {
-          if (success) resolve();
-          else reject(new Error(failureReason || 'Windows print failed'));
-        },
-      );
+
+  const runPrint = (opts) =>
+    new Promise((resolve, reject) => {
+      printWin.webContents.print(opts, (success, failureReason) => {
+        if (success) resolve();
+        else reject(new Error(failureReason || 'Windows print failed'));
+      });
     });
-    sendToUi('agent:printer-status', { ready: true, label: `Ready (${deviceName || 'Default'})` });
-    logJob('PRINT', `Auto-printed slip ${slip.couponCode} to ${deviceName || 'Default Printer'}`, 'ok');
+
+  try {
+    await printWin.loadFile(tmpHtmlPath);
+    // Allow QR image decoding & layout paint on hidden window
+    await new Promise((r) => setTimeout(r, 300));
+
+    const printers = await printWin.webContents.getPrintersAsync().catch(() => []);
+    const wanted = (currentConfig.printerShare || '').trim();
+    const matched = wanted
+      ? printers.find((p) => p.name.toLowerCase() === wanted.toLowerCase())
+      : printers.find((p) => p.isDefault) || printers[0];
+    const resolvedDevice = matched ? matched.name : wanted;
+
+    const baseOpts = {
+      silent: true,
+      printBackground: true,
+      ...(resolvedDevice ? { deviceName: resolvedDevice } : {}),
+    };
+
+    try {
+      await runPrint({ ...baseOpts, margins: { marginType: 'printableArea' } });
+    } catch {
+      // Fallback without custom margin constraint for drivers that reject printableArea
+      await runPrint(baseOpts);
+    }
+
+    sendToUi('agent:printer-status', {
+      ready: true,
+      label: `Ready (${resolvedDevice || 'Default'})`,
+    });
+    logJob(
+      'PRINT',
+      `Auto-printed slip ${slip.couponCode} to ${resolvedDevice || 'Default Printer'}`,
+      'ok',
+    );
     if (slip.logId && !String(slip.logId).startsWith('test-')) {
       await acknowledgeLog(slip.logId);
     }
   } finally {
     if (!printWin.isDestroyed()) printWin.close();
+    try {
+      fs.unlinkSync(tmpHtmlPath);
+    } catch {
+      // ignore temp cleanup errors
+    }
   }
+}
+
+function enqueuePrintSlip(slip) {
+  printQueue.push(slip);
+  if (!isPrinting) {
+    void drainPrintQueue();
+  }
+}
+
+async function drainPrintQueue() {
+  isPrinting = true;
+  while (printQueue.length > 0) {
+    const slip = printQueue.shift();
+    await printCouponSlip(slip);
+  }
+  isPrinting = false;
 }
 
 async function printCouponSlip(slip) {
@@ -514,7 +571,12 @@ function connectSocket() {
 
   socket.on('guest:print-slip', (payload) => {
     if (isDuplicateEvent('print', payload?.logId)) return;
-    void printCouponSlip(payload);
+    logJob(
+      'SOCKET',
+      `Live print received for ${payload?.name || 'Guest'} (${payload?.couponCode || ''})`,
+      'ok',
+    );
+    enqueuePrintSlip(payload);
   });
 
   socket.on('guest:confirm-reprint', async (payload) => {
@@ -534,7 +596,7 @@ function connectSocket() {
       detail: `Coupon ${payload?.couponCode || ''} was already issued earlier today. Do you want to print the slip again?`,
     });
     if (res.response === 1) {
-      await printCouponSlip(payload);
+      enqueuePrintSlip(payload);
     } else {
       logJob('DUPLICATE', `Skipped duplicate reprint for ${payload?.name || 'Guest'}`, 'ok');
     }
@@ -793,7 +855,7 @@ ipcMain.handle('agent:test-print', async () => {
     liveOffer = null;
   }
 
-  await printCouponSlip({
+  enqueuePrintSlip({
     logId: `test-${Date.now()}`,
     name: 'Mr. Shyam Kumar',
     phone: '+91 9876543210',

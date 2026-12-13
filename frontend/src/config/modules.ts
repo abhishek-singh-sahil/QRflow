@@ -19,11 +19,11 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
   },
   {
     key: 'booking',
-    label: 'Booking Log (ResAvenue)',
-    shortLabel: 'ResAvenue',
+    label: 'Booking Log',
+    shortLabel: 'Bookings',
     description:
-      'Real-time ResAvenue booking feed, room assignment, guest verification, and Google Sheet sync.',
-    linkedFeatures: ['Booking Log (ResAvenue)', 'Room Check-In Assignment'],
+      'Real-time hotel bookings, walk-in check-ins, room QR activation, and Google Sheet sync.',
+    linkedFeatures: ['Booking Log', 'Room Check-In Assignment'],
   },
   {
     key: 'food_order',

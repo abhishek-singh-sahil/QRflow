@@ -171,7 +171,7 @@ export default function AdminPage() {
         </Card>
         <Card className="p-4">
           <div className="flex items-center justify-between text-xs text-[#6A5243]">
-            <span>ResAvenue</span>
+            <span>Booking Log</span>
             <CalendarCheck2 className="w-4 h-4 text-[#1F7A52]" />
           </div>
           <p className="mt-2 text-2xl font-bold text-[#34251E]">

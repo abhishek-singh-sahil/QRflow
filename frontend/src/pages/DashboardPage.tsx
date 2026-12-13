@@ -92,10 +92,20 @@ export default function DashboardPage() {
     guestName: '',
     phone: '',
     bookingRef: '',
-    amount: 2500,
+    ratePerNight: 2000,
+    nights: 1,
+    locationId: '',
     checkOut: '',
-    provider: 'ResAvenue',
+    provider: 'Walk-In',
   });
+  const [waBookingTarget, setWaBookingTarget] = useState<{
+    guestName: string;
+    phone: string;
+    locationId: string;
+    ratePerNight: number;
+    nights: number;
+  } | null>(null);
+  const [waBookingSubmitting, setWaBookingSubmitting] = useState(false);
   const [showAddFood, setShowAddFood] = useState(false);
   const [foodForm, setFoodForm] = useState({
     platform: 'Zomato',
@@ -319,24 +329,111 @@ export default function DashboardPage() {
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+    setNotice('');
     try {
-      await apiRequest('/external-logs/ingest', {
+      const nights = Math.max(1, Number(bookingForm.nights) || 1);
+      const rate = Math.max(0, Number(bookingForm.ratePerNight) || 0);
+      const totalAmount = rate * nights;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const fallbackOut = new Date(Date.now() + nights * 86400000).toISOString().slice(0, 10);
+      const checkOutDate = bookingForm.checkOut || fallbackOut;
+
+      const res = await apiRequest<{ item: ExternalApiLogRecord }>('/external-logs/ingest', {
         method: 'POST',
         body: JSON.stringify({
-          provider: bookingForm.provider,
+          provider: bookingForm.provider || 'Walk-In',
           guestName: bookingForm.guestName,
           phone: bookingForm.phone,
-          bookingRef: bookingForm.bookingRef || `RES-${Date.now().toString().slice(-6)}`,
-          amount: Number(bookingForm.amount),
-          checkOut: bookingForm.checkOut || undefined,
+          bookingRef: bookingForm.bookingRef || `BK-${Date.now().toString().slice(-6)}`,
+          amount: totalAmount,
+          checkIn: todayIso,
+          checkOut: checkOutDate,
           status: 'CONFIRMED',
         }),
       });
-      setBookingForm({ guestName: '', phone: '', bookingRef: '', amount: 2500, checkOut: '', provider: 'ResAvenue' });
+
+      if (bookingForm.locationId && res?.item?.id) {
+        await apiRequest(`/external-logs/${res.item.id}/assign-room`, {
+          method: 'POST',
+          body: JSON.stringify({ locationId: bookingForm.locationId }),
+        });
+        setNotice(`Booking added & Room QR activated for ${bookingForm.guestName}.`);
+      } else {
+        setNotice(`Booking added for ${bookingForm.guestName}.`);
+      }
+
+      setBookingForm({
+        guestName: '',
+        phone: '',
+        bookingRef: '',
+        ratePerNight: 2000,
+        nights: 1,
+        locationId: '',
+        checkOut: '',
+        provider: 'Walk-In',
+      });
       setShowAddBooking(false);
-      await queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
+      ]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not add booking');
+    }
+  };
+
+  const handleBookFromWhatsApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waBookingTarget) return;
+    if (!waBookingTarget.locationId) {
+      setError('Please select a room to book.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setWaBookingSubmitting(true);
+    try {
+      const nights = Math.max(1, Number(waBookingTarget.nights) || 1);
+      const rate = Math.max(0, Number(waBookingTarget.ratePerNight) || 0);
+      const totalAmount = rate * nights;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const checkOutIso = new Date(Date.now() + nights * 86400000).toISOString().slice(0, 10);
+
+      const created = await apiRequest<{ item: ExternalApiLogRecord }>('/external-logs/ingest', {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: 'WhatsApp Walk-In',
+          guestName: waBookingTarget.guestName.trim() || 'Guest',
+          phone: waBookingTarget.phone.trim(),
+          bookingRef: `WA-${Date.now().toString().slice(-6)}`,
+          amount: totalAmount,
+          checkIn: todayIso,
+          checkOut: checkOutIso,
+          status: 'CONFIRMED',
+        }),
+      });
+
+      const assigned = await apiRequest<{ item: ExternalApiLogRecord }>(
+        `/external-logs/${created.item.id}/assign-room`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ locationId: waBookingTarget.locationId }),
+        },
+      );
+
+      setNotice(
+        `Booked ${assigned.item.assignedRoomName || 'Room'} for ${waBookingTarget.guestName} (₹${totalAmount}) — Room QR is now active!`,
+      );
+      setWaBookingTarget(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
+        queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to create room booking');
+    } finally {
+      setWaBookingSubmitting(false);
     }
   };
 
@@ -499,7 +596,7 @@ export default function DashboardPage() {
       id: 'resavenue',
       module: 'booking',
       unlocked: bookingUnlocked,
-      label: 'Booking Log (ResAvenue)',
+      label: 'Booking Log',
       count: bookings.length,
       icon: CalendarCheck2,
       accent: 'from-[#34251E] to-[#5C4033]',
@@ -549,7 +646,7 @@ export default function DashboardPage() {
             </span>
           </div>
           <p className="text-sm text-[#958273] mt-0.5">
-            Manage WhatsApp check-ins, ResAvenue bookings, online food orders, and live room queries.
+            Manage WhatsApp check-ins, room bookings, online food orders, and live room queries.
           </p>
         </div>
         {whatsappUnlocked && (
@@ -802,14 +899,32 @@ export default function DashboardPage() {
                           <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleDateString()}</td>
                           <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => void handleReprintWhatsApp(log.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              Reprint
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWaBookingTarget({
+                                    guestName: log.name || '',
+                                    phone: log.phone || '',
+                                    locationId: '',
+                                    ratePerNight: 2000,
+                                    nights: 1,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B7B47] text-white hover:bg-[#156339] transition-all cursor-pointer shadow-sm"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                Book Room
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleReprintWhatsApp(log.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34251E] text-white hover:bg-[#49352A] cursor-pointer"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                Reprint
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -821,16 +936,16 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {/* 2. BOOKING LOG (RESAVENUE) - NORMAL SHEET PRINT ONLY */}
+        {/* 2. BOOKING LOG - NORMAL SHEET PRINT ONLY */}
         {activeTab === 'resavenue' && (
           <Card className="overflow-hidden">
             <div className="p-4 border-b border-[#E8DCC8] flex flex-wrap items-center justify-between gap-3 bg-[#FFFDF9]">
               <div>
                 <h2 className="font-editorial text-xl font-semibold text-[#34251E]">
-                  Booking Log (ResAvenue)
+                  Booking Log
                 </h2>
                 <p className="text-xs text-[#958273]">
-                  ResAvenue bookings with standard A4/Letter sheet printing (not connected to thermal printer).
+                  Walk-in, WhatsApp, and online bookings with room QR activation &amp; standard A4/Letter sheet printing.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -844,9 +959,9 @@ export default function DashboardPage() {
                     className="bg-white border border-[#D4C0A5] rounded-lg pl-8 pr-3 py-1.5 text-xs w-60 focus:outline-none focus:border-[#34251E]"
                   />
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => setShowAddBooking(!showAddBooking)}>
+                <Button size="sm" variant="primary" onClick={() => setShowAddBooking(!showAddBooking)}>
                   <Plus className="w-3.5 h-3.5" />
-                  Add Booking
+                  Add New Guest Booking
                 </Button>
               </div>
             </div>
@@ -854,7 +969,7 @@ export default function DashboardPage() {
             {showAddBooking && (
               <form
                 onSubmit={handleCreateBooking}
-                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-6 gap-3 items-end"
+                className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
               >
                 <Input
                   label="Guest Name"
@@ -868,26 +983,43 @@ export default function DashboardPage() {
                   value={bookingForm.phone}
                   onChange={(e) => setBookingForm({ ...bookingForm, phone: e.target.value })}
                 />
+                <div>
+                  <label className="block text-xs font-medium text-[#49352A] mb-1">
+                    Assign Room (QR Active)
+                  </label>
+                  <select
+                    value={bookingForm.locationId}
+                    onChange={(e) => setBookingForm({ ...bookingForm, locationId: e.target.value })}
+                    className="w-full bg-white border border-[#D4C0A5] rounded-lg px-2.5 py-2 text-xs text-[#34251E]"
+                  >
+                    <option value="">Select Room (Optional)...</option>
+                    {roomsList.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <Input
-                  label="Booking Ref"
-                  placeholder="Auto"
-                  value={bookingForm.bookingRef}
-                  onChange={(e) => setBookingForm({ ...bookingForm, bookingRef: e.target.value })}
-                />
-                <Input
-                  label="Check-Out Date"
-                  type="date"
-                  value={bookingForm.checkOut}
-                  onChange={(e) => setBookingForm({ ...bookingForm, checkOut: e.target.value })}
-                />
-                <Input
-                  label="Amount (₹)"
+                  label="Money / Night (₹)"
                   type="number"
-                  value={bookingForm.amount}
-                  onChange={(e) => setBookingForm({ ...bookingForm, amount: Number(e.target.value) })}
+                  min={0}
+                  value={bookingForm.ratePerNight}
+                  onChange={(e) =>
+                    setBookingForm({ ...bookingForm, ratePerNight: Number(e.target.value) })
+                  }
+                />
+                <Input
+                  label="Nights"
+                  type="number"
+                  min={1}
+                  value={bookingForm.nights}
+                  onChange={(e) =>
+                    setBookingForm({ ...bookingForm, nights: Number(e.target.value) })
+                  }
                 />
                 <Button type="submit" size="sm">
-                  Save Booking
+                  Book (₹{(Number(bookingForm.ratePerNight) || 0) * Math.max(1, Number(bookingForm.nights) || 1)})
                 </Button>
               </form>
             )}
@@ -909,7 +1041,7 @@ export default function DashboardPage() {
                   {bookings.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-[#958273]">
-                        No ResAvenue bookings found.
+                        No bookings found.
                       </td>
                     </tr>
                   ) : (
@@ -1295,6 +1427,124 @@ export default function DashboardPage() {
             <p className="text-lg font-bold pt-2 border-t border-gray-200">
               Total Amount: ₹{printFoodOrder.totalAmount}
             </p>
+          </div>
+        </div>
+      )}
+      {/* WhatsApp Check-In -> Book Room Popup Modal */}
+      {waBookingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 no-print">
+          <div className="w-full max-w-md rounded-2xl bg-[#FFFDF9] border border-[#D4C0A5] shadow-2xl overflow-hidden animate-[fadeSlide_0.2s_ease-out]">
+            <div className="px-6 py-4 bg-[#34251E] text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-editorial text-xl font-semibold">Book Room for Guest</h3>
+                <p className="text-xs text-[#D4C0A5]">
+                  Sends directly to Booking Log &amp; activates Room QR.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaBookingTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white cursor-pointer"
+                aria-label="Close booking modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBookFromWhatsApp} className="p-6 space-y-4">
+              <Input
+                label="Guest Name (Editable)"
+                required
+                value={waBookingTarget.guestName}
+                onChange={(e) =>
+                  setWaBookingTarget({ ...waBookingTarget, guestName: e.target.value })
+                }
+                placeholder="Enter correct guest name"
+              />
+
+              <Input
+                label="Phone Number"
+                required
+                value={waBookingTarget.phone}
+                onChange={(e) =>
+                  setWaBookingTarget({ ...waBookingTarget, phone: e.target.value })
+                }
+              />
+
+              <div>
+                <label className="block text-xs font-medium text-[#49352A] mb-1">
+                  Select Room
+                </label>
+                <select
+                  required
+                  value={waBookingTarget.locationId}
+                  onChange={(e) =>
+                    setWaBookingTarget({ ...waBookingTarget, locationId: e.target.value })
+                  }
+                  className="w-full bg-white border border-[#D4C0A5] rounded-lg px-3 py-2 text-sm text-[#34251E] focus:outline-none focus:border-[#1B7B47]"
+                >
+                  <option value="">Choose a room...</option>
+                  {roomsList.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+                {roomsList.length === 0 && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    No rooms found. Add rooms in Rooms &amp; Tables first.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Money per Night (₹)"
+                  type="number"
+                  min={0}
+                  required
+                  value={waBookingTarget.ratePerNight}
+                  onChange={(e) =>
+                    setWaBookingTarget({
+                      ...waBookingTarget,
+                      ratePerNight: Number(e.target.value),
+                    })
+                  }
+                />
+                <Input
+                  label="Nights"
+                  type="number"
+                  min={1}
+                  required
+                  value={waBookingTarget.nights}
+                  onChange={(e) =>
+                    setWaBookingTarget({
+                      ...waBookingTarget,
+                      nights: Math.max(1, Number(e.target.value)),
+                    })
+                  }
+                />
+              </div>
+
+              <div className="rounded-xl bg-[#F3ECE1] border border-[#D4C0A5] px-4 py-2.5 flex items-center justify-between text-sm">
+                <span className="text-[#6A5243]">Total Amount</span>
+                <span className="font-bold text-lg text-[#34251E]">
+                  ₹{(Number(waBookingTarget.ratePerNight) || 0) * Math.max(1, Number(waBookingTarget.nights) || 1)}
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={waBookingSubmitting || !waBookingTarget.locationId}
+                className="group relative w-full overflow-hidden rounded-xl bg-gradient-to-r from-[#1B7B47] via-[#1F8F54] to-[#14532D] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#1B7B47]/25 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#1B7B47]/35 active:translate-y-0 disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+              >
+                <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+                <span className="relative flex items-center justify-center gap-2">
+                  <KeyRound className={`w-4 h-4 ${waBookingSubmitting ? 'animate-spin' : 'group-hover:scale-110 transition-transform'}`} />
+                  {waBookingSubmitting ? 'Activating Room & Booking...' : 'Confirm Booking & Activate Room QR'}
+                </span>
+              </button>
+            </form>
           </div>
         </div>
       )}

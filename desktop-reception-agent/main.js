@@ -302,7 +302,181 @@ async function renderSimulatedPdfSlip(slip) {
 const printQueue = [];
 let isPrinting = false;
 
+function printWindowsNativeGdi(slip, resolvedDevice) {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'win32') {
+      return reject(new Error('Native GDI printing only available on Windows'));
+    }
+
+    const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const tmpJsonPath = path.join(os.tmpdir(), `hotmag-data-${uid}.json`);
+    const tmpPs1Path = path.join(os.tmpdir(), `hotmag-print-${uid}.ps1`);
+    let tmpQrPath = '';
+
+    if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
+      const m = String(slip.paymentQrDataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (m && m[2]) {
+        const ext = m[1].toLowerCase().includes('png') ? 'png' : 'jpg';
+        tmpQrPath = path.join(os.tmpdir(), `hotmag-qr-${uid}.${ext}`);
+        fs.writeFileSync(tmpQrPath, Buffer.from(m[2], 'base64'));
+      }
+    }
+
+    const payload = {
+      printerName: resolvedDevice || '',
+      header: 'MOTEL DIVINE INTERNATIONAL',
+      subheader: 'We welcome you at Motel Divine International',
+      name: String(slip.name || 'Guest'),
+      phone: String(slip.phone || '-'),
+      date: new Date(slip.timestamp || Date.now()).toLocaleDateString(),
+      offerTitle: String(slip.offerTitle || 'WELCOME OFFER').toUpperCase(),
+      discountText: String(slip.discountText || ''),
+      couponCode: String(slip.couponCode || ''),
+      validHours: String(slip.validHours || 'Valid Today'),
+      terms: String(slip.termsAndConditions || ''),
+      qrPath: tmpQrPath,
+    };
+    fs.writeFileSync(tmpJsonPath, '\uFEFF' + JSON.stringify(payload), 'utf8');
+
+    const psLines = [
+      'param([string]$DataPath)',
+      '$ErrorActionPreference = "Stop"',
+      'Add-Type -AssemblyName System.Drawing',
+      '$data = Get-Content -Raw -Path $DataPath -Encoding UTF8 | ConvertFrom-Json',
+      '$pd = New-Object System.Drawing.Printing.PrintDocument',
+      '$pd.PrintController = New-Object System.Drawing.Printing.StandardPrintController',
+      'if ($data.printerName -and $data.printerName.Trim().Length -gt 0) {',
+      '  $pd.PrinterSettings.PrinterName = $data.printerName',
+      '}',
+      'if (-not $pd.PrinterSettings.IsValid) {',
+      '  throw "Invalid Windows printer: $($pd.PrinterSettings.PrinterName)"',
+      '}',
+      '$pd.DocumentName = "HotMag-" + $data.couponCode',
+      '$pd.add_PrintPage({',
+      '  param($sender, $ev)',
+      '  $g = $ev.Graphics',
+      '  $pageW = $ev.PageBounds.Width',
+      '  $w = [Math]::Min(270, [Math]::Max(200, $pageW - 24))',
+      '  $x = if ($pageW -gt 350) { 24 } else { 8 }',
+      '  $y = [float]14',
+      '  $center = New-Object System.Drawing.StringFormat',
+      '  $center.Alignment = [System.Drawing.StringAlignment]::Center',
+      '  $fHead = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)',
+      '  $fSub = New-Object System.Drawing.Font("Segoe UI", 8)',
+      '  $fMono = New-Object System.Drawing.Font("Consolas", 8.5)',
+      '  $fBold = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)',
+      '  $fCode = New-Object System.Drawing.Font("Consolas", 11, [System.Drawing.FontStyle]::Bold)',
+      '  $penDash = New-Object System.Drawing.Pen([System.Drawing.Color]::Gray, 1)',
+      '  $penDash.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash',
+      '  $penBox = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 1.5)',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 30)',
+      '  $g.DrawString($data.header, $fHead, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 22',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 24)',
+      '  $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '  $y += 22',
+      '  $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '  $y += 8',
+      '  if ($data.qrPath -and (Test-Path $data.qrPath)) {',
+      '    $img = [System.Drawing.Image]::FromFile($data.qrPath)',
+      '    $qrSize = 110',
+      '    $qrX = $x + (($w - $qrSize) / 2)',
+      '    $g.DrawImage($img, $qrX, $y, $qrSize, $qrSize)',
+      '    $img.Dispose()',
+      '    $y += $qrSize + 4',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
+      '    $g.DrawString("SCAN TO PAY", $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
+      '    $y += 18',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 8',
+      '  }',
+      '  $g.DrawString(("Name   : " + $data.name), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 16',
+      '  $g.DrawString(("Mobile : " + $data.phone), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 16',
+      '  $g.DrawString(("Date   : " + $data.date), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 20',
+      '  $boxTop = $y',
+      '  $boxH = 82',
+      '  $g.DrawRectangle($penBox, $x, $boxTop, $w, $boxH)',
+      '  $y += 8',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 20)',
+      '  $g.DrawString($data.offerTitle, $fBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 18',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 24)',
+      '  $g.DrawString($data.discountText, $fSub, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y += 20',
+      '  $r = New-Object System.Drawing.RectangleF(($x + 4), $y, ($w - 8), 22)',
+      '  $g.DrawString($data.couponCode, $fCode, [System.Drawing.Brushes]::Black, $r, $center)',
+      '  $y = $boxTop + $boxH + 4',
+      '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
+      '  $g.DrawString(("Valid: " + $data.validHours), $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '  $y += 20',
+      '  if ($data.terms -and $data.terms.Trim().Length -gt 0) {',
+      '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
+      '    $y += 6',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 48)',
+      '    $g.DrawString($data.terms, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
+      '  }',
+      '  $ev.HasMorePages = $false',
+      '})',
+      '$pd.Print()',
+      '$pd.Dispose()',
+      'Write-Output "NATIVE_PRINT_OK"',
+    ];
+    fs.writeFileSync(tmpPs1Path, '\uFEFF' + psLines.join('\r\n'), 'utf8');
+
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpPs1Path, '-DataPath', tmpJsonPath],
+      { timeout: 25000 },
+      (err, stdout, stderr) => {
+        for (const f of [tmpJsonPath, tmpPs1Path, tmpQrPath]) {
+          if (f) {
+            try { fs.unlinkSync(f); } catch {}
+          }
+        }
+        if (err) {
+          return reject(new Error(stderr?.trim() || err.message || 'Native GDI print failed'));
+        }
+        resolve(stdout?.trim() || 'NATIVE_PRINT_OK');
+      },
+    );
+  });
+}
+
 async function printWindowsSilentSlip(slip) {
+  const printers =
+    mainWindow && !mainWindow.isDestroyed()
+      ? await mainWindow.webContents.getPrintersAsync().catch(() => [])
+      : [];
+  const wanted = (currentConfig.printerShare || '').trim();
+  const matched = wanted
+    ? printers.find((p) => p.name.toLowerCase() === wanted.toLowerCase())
+    : printers.find((p) => p.isDefault) || printers[0];
+  const resolvedDevice = matched ? matched.name : wanted;
+
+  // 1. Primary: Native Windows GDI+ PrintDocument (direct to Windows spooler, bypasses Chromium PDF blockers)
+  try {
+    await printWindowsNativeGdi(slip, resolvedDevice);
+    sendToUi('agent:printer-status', {
+      ready: true,
+      label: `Ready (${resolvedDevice || 'Default'})`,
+    });
+    logJob(
+      'PRINT',
+      `Direct-printed slip ${slip.couponCode} to ${resolvedDevice || 'Default Printer'}`,
+      'ok',
+    );
+    if (slip.logId && !String(slip.logId).startsWith('test-')) {
+      await acknowledgeLog(slip.logId);
+    }
+    return;
+  } catch (gdiErr) {
+    logJob('PRINT', `Native GDI note (${resolvedDevice}): ${gdiErr.message} — trying Electron fallback`, 'error');
+  }
+
+  // 2. Fallback: Electron BrowserWindow silent print
   const html = buildSlipHtml(slip);
   const tmpHtmlPath = path.join(
     os.tmpdir(),
@@ -329,15 +503,7 @@ async function printWindowsSilentSlip(slip) {
 
   try {
     await printWin.loadFile(tmpHtmlPath);
-    // Allow QR image decoding & layout paint on hidden window
     await new Promise((r) => setTimeout(r, 300));
-
-    const printers = await printWin.webContents.getPrintersAsync().catch(() => []);
-    const wanted = (currentConfig.printerShare || '').trim();
-    const matched = wanted
-      ? printers.find((p) => p.name.toLowerCase() === wanted.toLowerCase())
-      : printers.find((p) => p.isDefault) || printers[0];
-    const resolvedDevice = matched ? matched.name : wanted;
 
     const baseOpts = {
       silent: true,
@@ -348,7 +514,6 @@ async function printWindowsSilentSlip(slip) {
     try {
       await runPrint({ ...baseOpts, margins: { marginType: 'printableArea' } });
     } catch {
-      // Fallback without custom margin constraint for drivers that reject printableArea
       await runPrint(baseOpts);
     }
 

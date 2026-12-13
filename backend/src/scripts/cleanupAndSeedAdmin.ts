@@ -44,6 +44,8 @@ async function main() {
       modulePermissions: {
         whatsapp: true,
         booking: true,
+        booking_resavenue: true,
+        booking_manual: true,
         food_order: true,
         room_query: true,
       },
@@ -68,6 +70,8 @@ async function main() {
     owner.modulePermissions = {
       whatsapp: true,
       booking: true,
+      booking_resavenue: true,
+      booking_manual: true,
       food_order: true,
       room_query: true,
     };

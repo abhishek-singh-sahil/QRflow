@@ -73,6 +73,7 @@ router.get(
 
 router.post(
   '/ingest',
+  requireModule(AppModule.BOOKING_MANUAL),
   validate({ body: ingestSchema }),
   asyncHandler(async (req, res) => {
     const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
@@ -208,6 +209,7 @@ function extractSheetId(input: string): string {
 
 router.get(
   '/resavenue/config',
+  requireModule(AppModule.BOOKING_RESAVENUE),
   asyncHandler(async (req, res) => {
     const config = await getOrCreateResAvenueConfig(req.auth!.businessId);
     const webhookUrl = `${env.API_URL.replace(/\/$/, '')}/api/webhooks/resavenue/${req.auth!.businessId}`;
@@ -217,6 +219,7 @@ router.get(
 
 router.put(
   '/resavenue/config',
+  requireModule(AppModule.BOOKING_RESAVENUE),
   validate({ body: updateResAvenueConfigSchema }),
   asyncHandler(async (req, res) => {
     const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
@@ -252,6 +255,7 @@ router.put(
 
 router.post(
   '/resavenue/create-sheet',
+  requireModule(AppModule.BOOKING_RESAVENUE),
   asyncHandler(async (req, res) => {
     const bizId = req.auth!.businessId;
     const bizObjId = parseObjectId(bizId, 'businessId');

@@ -13,6 +13,8 @@ export interface IUser extends Document {
   modulePermissions: {
     whatsapp: boolean;
     booking: boolean;
+    booking_resavenue: boolean;
+    booking_manual: boolean;
     food_order: boolean;
     room_query: boolean;
   };
@@ -53,6 +55,8 @@ const UserSchema = new Schema<IUser>(
     modulePermissions: {
       whatsapp: { type: Boolean, default: false },
       booking: { type: Boolean, default: false },
+      booking_resavenue: { type: Boolean, default: false },
+      booking_manual: { type: Boolean, default: false },
       food_order: { type: Boolean, default: false },
       room_query: { type: Boolean, default: false },
     },

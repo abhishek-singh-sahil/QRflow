@@ -73,11 +73,19 @@ export interface BusinessSummary {
   role: MembershipRole;
 }
 
-export type ModuleKey = 'whatsapp' | 'booking' | 'food_order' | 'room_query';
+export type ModuleKey =
+  | 'whatsapp'
+  | 'booking'
+  | 'booking_resavenue'
+  | 'booking_manual'
+  | 'food_order'
+  | 'room_query';
 
 export interface ModulePermissions {
   whatsapp: boolean;
   booking: boolean;
+  booking_resavenue: boolean;
+  booking_manual: boolean;
   food_order: boolean;
   room_query: boolean;
 }

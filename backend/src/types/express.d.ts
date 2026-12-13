@@ -3,6 +3,8 @@ import { MembershipRole } from './enums.js';
 export interface ModulePermissions {
   whatsapp: boolean;
   booking: boolean;
+  booking_resavenue: boolean;
+  booking_manual: boolean;
   food_order: boolean;
   room_query: boolean;
 }

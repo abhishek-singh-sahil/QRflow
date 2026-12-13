@@ -23,6 +23,8 @@ const updatePermissionsSchema = z
   .object({
     whatsapp: z.boolean().optional(),
     booking: z.boolean().optional(),
+    booking_resavenue: z.boolean().optional(),
+    booking_manual: z.boolean().optional(),
     food_order: z.boolean().optional(),
     room_query: z.boolean().optional(),
   })
@@ -75,10 +77,23 @@ router.get(
         emailVerified: Boolean(u.emailVerifiedAt),
         isPlatformAdmin: isAdmin,
         modulePermissions: isAdmin
-          ? { whatsapp: true, booking: true, food_order: true, room_query: true }
+          ? {
+              whatsapp: true,
+              booking: true,
+              booking_resavenue: true,
+              booking_manual: true,
+              food_order: true,
+              room_query: true,
+            }
           : {
               whatsapp: Boolean(u.modulePermissions?.whatsapp),
-              booking: Boolean(u.modulePermissions?.booking),
+              booking: Boolean(
+                u.modulePermissions?.booking ||
+                  u.modulePermissions?.booking_resavenue ||
+                  u.modulePermissions?.booking_manual,
+              ),
+              booking_resavenue: Boolean(u.modulePermissions?.booking_resavenue),
+              booking_manual: Boolean(u.modulePermissions?.booking_manual),
               food_order: Boolean(u.modulePermissions?.food_order),
               room_query: Boolean(u.modulePermissions?.room_query),
             },
@@ -143,7 +158,17 @@ router.post(
     await accessReq.save();
 
     const fieldPath = `modulePermissions.${accessReq.module}`;
-    await User.updateOne({ _id: accessReq.userId }, { $set: { [fieldPath]: true } });
+    const setFields: Record<string, boolean> = { [fieldPath]: true };
+    if (accessReq.module === AppModule.BOOKING) {
+      setFields['modulePermissions.booking_resavenue'] = true;
+      setFields['modulePermissions.booking_manual'] = true;
+    } else if (
+      accessReq.module === AppModule.BOOKING_RESAVENUE ||
+      accessReq.module === AppModule.BOOKING_MANUAL
+    ) {
+      setFields['modulePermissions.booking'] = true;
+    }
+    await User.updateOne({ _id: accessReq.userId }, { $set: setFields });
 
     res.json({
       request: {
@@ -203,12 +228,22 @@ router.patch(
     for (const mod of [
       AppModule.WHATSAPP,
       AppModule.BOOKING,
+      AppModule.BOOKING_RESAVENUE,
+      AppModule.BOOKING_MANUAL,
       AppModule.FOOD_ORDER,
       AppModule.ROOM_QUERY,
     ]) {
       const nextVal = updates[mod];
       if (typeof nextVal === 'boolean') {
         user.modulePermissions[mod] = nextVal;
+        if (mod === AppModule.BOOKING) {
+          if (typeof updates.booking_resavenue !== 'boolean') {
+            user.modulePermissions.booking_resavenue = nextVal;
+          }
+          if (typeof updates.booking_manual !== 'boolean') {
+            user.modulePermissions.booking_manual = nextVal;
+          }
+        }
         if (nextVal) {
           await ModuleAccessRequest.updateMany(
             { userId: user._id, module: mod, status: AccessRequestStatus.PENDING },
@@ -223,6 +258,26 @@ router.patch(
         }
       }
     }
+    if (
+      typeof updates.booking_resavenue === 'boolean' ||
+      typeof updates.booking_manual === 'boolean'
+    ) {
+      user.modulePermissions.booking = Boolean(
+        user.modulePermissions.booking_resavenue || user.modulePermissions.booking_manual,
+      );
+      if (user.modulePermissions.booking) {
+        await ModuleAccessRequest.updateMany(
+          { userId: user._id, module: AppModule.BOOKING, status: AccessRequestStatus.PENDING },
+          {
+            $set: {
+              status: AccessRequestStatus.APPROVED,
+              reviewedBy: adminId,
+              reviewedAt: new Date(),
+            },
+          },
+        );
+      }
+    }
 
     user.markModified('modulePermissions');
     await user.save();
@@ -234,6 +289,8 @@ router.patch(
         modulePermissions: {
           whatsapp: Boolean(user.modulePermissions.whatsapp),
           booking: Boolean(user.modulePermissions.booking),
+          booking_resavenue: Boolean(user.modulePermissions.booking_resavenue),
+          booking_manual: Boolean(user.modulePermissions.booking_manual),
           food_order: Boolean(user.modulePermissions.food_order),
           room_query: Boolean(user.modulePermissions.room_query),
         },

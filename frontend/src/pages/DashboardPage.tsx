@@ -41,7 +41,9 @@ export default function DashboardPage() {
   const { activeBusiness, hasModuleAccess } = useAuth();
   const queryClient = useQueryClient();
   const whatsappUnlocked = hasModuleAccess('whatsapp');
-  const bookingUnlocked = hasModuleAccess('booking');
+  const bookingResAvenueUnlocked = hasModuleAccess('booking_resavenue');
+  const bookingManualUnlocked = hasModuleAccess('booking_manual');
+  const bookingUnlocked = hasModuleAccess('booking') || bookingResAvenueUnlocked || bookingManualUnlocked;
   const foodOrderUnlocked = hasModuleAccess('food_order');
   const roomQueryUnlocked = hasModuleAccess('room_query');
   const anyLocked = !whatsappUnlocked || !bookingUnlocked || !foodOrderUnlocked || !roomQueryUnlocked;
@@ -909,22 +911,24 @@ export default function DashboardPage() {
                           <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setWaBookingTarget({
-                                    guestName: log.name || '',
-                                    phone: log.phone || '',
-                                    locationId: '',
-                                    ratePerNight: 2000,
-                                    nights: 1,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B7B47] text-white hover:bg-[#156339] transition-all cursor-pointer shadow-sm"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                Book Room
-                              </button>
+                              {bookingManualUnlocked && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWaBookingTarget({
+                                      guestName: log.name || '',
+                                      phone: log.phone || '',
+                                      locationId: '',
+                                      ratePerNight: 2000,
+                                      nights: 1,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B7B47] text-white hover:bg-[#156339] transition-all cursor-pointer shadow-sm"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
+                                  Book Room
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => void handleReprintWhatsApp(log.id)}
@@ -980,14 +984,16 @@ export default function DashboardPage() {
                     className="bg-white border border-[#D4C0A5] rounded-lg pl-8 pr-3 py-1.5 text-xs w-60 focus:outline-none focus:border-[#34251E]"
                   />
                 </div>
-                <Button size="sm" variant="primary" onClick={() => setShowAddBooking(!showAddBooking)}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Add New Guest Booking
-                </Button>
+                {bookingManualUnlocked && (
+                  <Button size="sm" variant="primary" onClick={() => setShowAddBooking(!showAddBooking)}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Add New Guest Booking
+                  </Button>
+                )}
               </div>
             </div>
 
-            {showAddBooking && (
+            {showAddBooking && bookingManualUnlocked && (
               <form
                 onSubmit={handleCreateBooking}
                 className="p-4 bg-[#F7F3EC] border-b border-[#E8DCC8] grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"

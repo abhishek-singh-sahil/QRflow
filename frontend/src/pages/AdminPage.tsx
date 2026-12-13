@@ -12,18 +12,30 @@ import {
   UtensilsCrossed,
   BellRing,
   RefreshCw,
+  ChevronDown,
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import { MODULE_DEFINITIONS, MODULE_MAP } from '../config/modules';
 import { Badge, Button, Card, SkeletonDashboard } from '../components/ui';
 import type { AdminOverviewResponse, AdminUserRecord, ModuleKey } from '../types';
 
-const MODULE_ICONS: Record<ModuleKey, React.ComponentType<{ className?: string }>> = {
+const MODULE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   whatsapp: MessageSquare,
   booking: CalendarCheck2,
+  booking_resavenue: CalendarCheck2,
+  booking_manual: CalendarCheck2,
   food_order: UtensilsCrossed,
   room_query: BellRing,
 };
+
+function getBookingSummary(perms?: AdminUserRecord['modulePermissions']) {
+  const resAv = Boolean(perms?.booking_resavenue);
+  const manual = Boolean(perms?.booking_manual);
+  if (resAv && manual) return { label: 'Both Allowed', active: true };
+  if (resAv) return { label: 'ResAvenue Only', active: true };
+  if (manual) return { label: 'Manual Only', active: true };
+  return { label: 'Locked', active: false };
+}
 
 export default function AdminPage() {
   const queryClient = useQueryClient();
@@ -32,6 +44,7 @@ export default function AdminPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [busyToggleKey, setBusyToggleKey] = useState<string | null>(null);
+  const [openBookingMenuUserId, setOpenBookingMenuUserId] = useState<string | null>(null);
 
   const overviewQuery = useQuery({
     queryKey: ['admin-overview'],
@@ -369,8 +382,71 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                 {MODULE_DEFINITIONS.map((mod) => {
+                  if (mod.key === 'booking') {
+                    const summary = getBookingSummary(u.modulePermissions);
+                    const isOpen = openBookingMenuUserId === `m-${u.id}`;
+                    return (
+                      <div key={mod.key} className="relative col-span-1 sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={u.isPlatformAdmin}
+                          onClick={() =>
+                            setOpenBookingMenuUserId(isOpen ? null : `m-${u.id}`)
+                          }
+                          className={`w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                            summary.active
+                              ? 'bg-[#E6F4EC] text-[#176440] border-[#B2DEC5]'
+                              : 'bg-[#F5EFE6] text-[#7D6B5D] border-[#E0D4C3]'
+                          } ${u.isPlatformAdmin ? 'opacity-70 cursor-not-allowed' : ''}`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Booking: {summary.label}</span>
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                        {isOpen && !u.isPlatformAdmin && (
+                          <div className="mt-1 rounded-xl border border-[#D4C0A5] bg-white p-2.5 shadow-lg space-y-2">
+                            {(
+                              [
+                                { key: 'booking_resavenue', label: 'ResAvenue Sync' },
+                                { key: 'booking_manual', label: 'Manual / Walk-In Booking' },
+                              ] as const
+                            ).map((sub) => {
+                              const checked = Boolean(u.modulePermissions?.[sub.key]);
+                              const busy = busyToggleKey === `${u.id}:${sub.key}`;
+                              return (
+                                <label
+                                  key={sub.key}
+                                  className="flex items-center justify-between gap-2 text-xs text-[#34251E] cursor-pointer px-1.5 py-1 rounded hover:bg-[#F7F3EC]"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={busy}
+                                      onChange={() =>
+                                        togglePermissionMutation.mutate({
+                                          userId: u.id,
+                                          module: sub.key,
+                                          enabled: !checked,
+                                        })
+                                      }
+                                      className="rounded border-[#D4C0A5] text-[#1B7B47]"
+                                    />
+                                    <span>{sub.label}</span>
+                                  </span>
+                                  {busy && <span className="text-[10px] text-[#857263]">...</span>}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   const enabled = Boolean(u.modulePermissions?.[mod.key]);
                   const busy = busyToggleKey === `${u.id}:${mod.key}`;
                   const Icon = MODULE_ICONS[mod.key];
@@ -449,6 +525,64 @@ export default function AdminPage() {
                     )}
                   </td>
                   {MODULE_DEFINITIONS.map((mod) => {
+                    if (mod.key === 'booking') {
+                      const summary = getBookingSummary(u.modulePermissions);
+                      const isOpen = openBookingMenuUserId === u.id;
+                      return (
+                        <td key={mod.key} className="py-3.5 px-2 text-center relative">
+                          <button
+                            type="button"
+                            disabled={u.isPlatformAdmin}
+                            onClick={() => setOpenBookingMenuUserId(isOpen ? null : u.id)}
+                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                              summary.active
+                                ? 'bg-[#E6F4EC] text-[#176440] border border-[#B2DEC5] hover:bg-[#D5ECDF]'
+                                : 'bg-[#F5EFE6] text-[#7D6B5D] border border-[#E0D4C3] hover:bg-[#EDE4D6]'
+                            } ${u.isPlatformAdmin ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                          >
+                            <span>{summary.label}</span>
+                            {!u.isPlatformAdmin && <ChevronDown className="w-3 h-3" />}
+                          </button>
+                          {isOpen && !u.isPlatformAdmin && (
+                            <div className="absolute right-2 top-11 z-30 w-52 rounded-xl border border-[#D4C0A5] bg-white p-2.5 shadow-xl text-left space-y-1.5">
+                              {(
+                                [
+                                  { key: 'booking_resavenue', label: 'ResAvenue Sync' },
+                                  { key: 'booking_manual', label: 'Manual / Walk-In' },
+                                ] as const
+                              ).map((sub) => {
+                                const checked = Boolean(u.modulePermissions?.[sub.key]);
+                                const busy = busyToggleKey === `${u.id}:${sub.key}`;
+                                return (
+                                  <label
+                                    key={sub.key}
+                                    className="flex items-center justify-between gap-2 text-xs text-[#34251E] cursor-pointer px-2 py-1.5 rounded-lg hover:bg-[#F7F3EC]"
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        disabled={busy}
+                                        onChange={() =>
+                                          togglePermissionMutation.mutate({
+                                            userId: u.id,
+                                            module: sub.key,
+                                            enabled: !checked,
+                                          })
+                                        }
+                                        className="rounded border-[#D4C0A5] text-[#1B7B47]"
+                                      />
+                                      <span className="font-medium">{sub.label}</span>
+                                    </span>
+                                    {busy && <span className="text-[10px] text-[#857263]">...</span>}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    }
                     const enabled = Boolean(u.modulePermissions?.[mod.key]);
                     const busy = busyToggleKey === `${u.id}:${mod.key}`;
                     return (

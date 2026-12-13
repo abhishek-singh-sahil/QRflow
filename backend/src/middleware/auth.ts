@@ -94,11 +94,22 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     }
 
     const isPlatformAdmin = Boolean(user.isPlatformAdmin);
+    const resAv = Boolean(user.modulePermissions?.booking_resavenue);
+    const manualBk = Boolean(user.modulePermissions?.booking_manual);
     const modulePermissions: ModulePermissions = isPlatformAdmin
-      ? { whatsapp: true, booking: true, food_order: true, room_query: true }
+      ? {
+          whatsapp: true,
+          booking: true,
+          booking_resavenue: true,
+          booking_manual: true,
+          food_order: true,
+          room_query: true,
+        }
       : {
           whatsapp: Boolean(user.modulePermissions?.whatsapp),
-          booking: Boolean(user.modulePermissions?.booking),
+          booking: Boolean(user.modulePermissions?.booking || resAv || manualBk),
+          booking_resavenue: resAv,
+          booking_manual: manualBk,
           food_order: Boolean(user.modulePermissions?.food_order),
           room_query: Boolean(user.modulePermissions?.room_query),
         };

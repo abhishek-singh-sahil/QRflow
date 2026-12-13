@@ -80,6 +80,8 @@ export enum PaymentStatus {
 export enum AppModule {
   WHATSAPP = 'whatsapp',
   BOOKING = 'booking',
+  BOOKING_RESAVENUE = 'booking_resavenue',
+  BOOKING_MANUAL = 'booking_manual',
   FOOD_ORDER = 'food_order',
   ROOM_QUERY = 'room_query',
 }

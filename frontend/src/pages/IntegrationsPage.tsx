@@ -39,7 +39,7 @@ interface GoogleStatusResponse {
 export default function IntegrationsPage() {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const { activeBusiness, refreshProfile } = useAuth();
+  const { activeBusiness, refreshProfile, hasModuleAccess } = useAuth();
 
   const [selectedFormId, setSelectedFormId] = useState('');
   const [selectedSpreadsheetId, setSelectedSpreadsheetId] = useState('');
@@ -153,7 +153,7 @@ export default function IntegrationsPage() {
   const whatsAppConfigQuery = useQuery({
     queryKey: ['whatsapp-config', activeBusiness?.id],
     queryFn: () => apiRequest<{ config: WhatsAppConfigRecord }>('/whatsapp/config'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && hasModuleAccess('whatsapp'),
   });
 
   const resAvenueConfigQuery = useQuery({
@@ -173,7 +173,7 @@ export default function IntegrationsPage() {
           enabled: boolean;
         };
       }>('/external-logs/resavenue/config'),
-    enabled: Boolean(activeBusiness?.id),
+    enabled: Boolean(activeBusiness?.id) && hasModuleAccess('booking_resavenue'),
   });
 
   useEffect(() => {
@@ -819,6 +819,7 @@ export default function IntegrationsPage() {
             </div>
 
             {/* ResAvenue Real-Time Webhook & Google Sheet */}
+            {hasModuleAccess('booking_resavenue') && (
             <div className="p-4 rounded border border-[#E8DCC8] space-y-3 bg-[#FFFDF9]">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-[#34251E]">
@@ -957,6 +958,7 @@ export default function IntegrationsPage() {
                 )}
               </div>
             </div>
+            )}
           </div>
         </div>
       </Card>

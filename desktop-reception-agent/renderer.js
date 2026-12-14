@@ -229,7 +229,10 @@ async function refreshDashboard() {
             <td style="font-size:12px;color:#cbd5e1;">${escapeHtml(q.category)}</td>
             <td>${escapeHtml(q.message)}</td>
             <td style="color:#9ca3af;font-size:12px;">${escapeHtml(dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td>
-            <td style="text-align:right;"><button class="btn" data-replay-room="${escapeHtml(q.id)}">Announce</button></td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button class="btn" data-replay-room="${escapeHtml(q.id)}">Announce</button>
+              <button class="btn" style="margin-left:4px;" data-reprint-room="${escapeHtml(q.id)}">Reprint</button>
+            </td>
           </tr>`;
         })
         .join('');
@@ -265,14 +268,26 @@ el('waTbody').addEventListener('click', async (e) => {
 });
 
 el('roomTbody').addEventListener('click', async (e) => {
-  const btn = e.target.closest('[data-replay-room]');
-  if (!btn) return;
-  const id = btn.getAttribute('data-replay-room');
-  btn.disabled = true;
-  try {
-    await window.receptionAgent.replayRoomQuery(id);
-  } finally {
-    btn.disabled = false;
+  const replayBtn = e.target.closest('[data-replay-room]');
+  if (replayBtn) {
+    const id = replayBtn.getAttribute('data-replay-room');
+    replayBtn.disabled = true;
+    try {
+      await window.receptionAgent.replayRoomQuery(id);
+    } finally {
+      replayBtn.disabled = false;
+    }
+    return;
+  }
+  const reprintBtn = e.target.closest('[data-reprint-room]');
+  if (reprintBtn) {
+    const id = reprintBtn.getAttribute('data-reprint-room');
+    reprintBtn.disabled = true;
+    try {
+      await window.receptionAgent.reprintRoomQuery(id);
+    } finally {
+      reprintBtn.disabled = false;
+    }
   }
 });
 

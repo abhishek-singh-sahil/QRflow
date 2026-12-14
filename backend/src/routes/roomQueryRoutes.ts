@@ -9,6 +9,7 @@ import { Errors } from '../utils/errors.js';
 import { idParamSchema } from '../validators/formValidators.js';
 import { RoomQueryLog, parseObjectId } from '../models/index.js';
 import { emitToBusiness } from '../realtime/socketServer.js';
+import { buildRoomQueryPrintSlipPayload } from '../services/receptionAutomationService.js';
 
 const updateStatusSchema = z
   .object({
@@ -117,6 +118,47 @@ router.post(
       createdAt: item.createdAt.toISOString(),
     });
     res.json({ dispatched: true, id: item.id });
+  }),
+);
+
+router.post(
+  '/:id/reprint',
+  requireAuthOrDesktopKey,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const businessId = resolveBusinessId(req);
+    const bizObjId = parseObjectId(businessId, 'businessId');
+    const queryId = parseObjectId(String(req.params.id), 'id');
+
+    const item = await RoomQueryLog.findOne({ _id: queryId, businessId: bizObjId });
+    if (!item) throw Errors.notFound('Room query not found');
+
+    const printPayload = await buildRoomQueryPrintSlipPayload(item);
+    emitToBusiness(businessId, 'room:query-print', {
+      ...printPayload,
+      reprint: true,
+    });
+    res.json({ dispatched: true, id: item.id });
+  }),
+);
+
+router.post(
+  '/:id/ack-print',
+  requireAuthOrDesktopKey,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const queryId = parseObjectId(String(req.params.id), 'id');
+    const filter: Record<string, any> = { _id: queryId };
+    if (req.auth?.businessId) {
+      filter.businessId = parseObjectId(req.auth.businessId, 'businessId');
+    }
+    const item = await RoomQueryLog.findOneAndUpdate(
+      filter,
+      { $set: { printed: true } },
+      { new: true },
+    );
+    if (!item) throw Errors.notFound('Room query not found');
+    res.json({ item: item.toJSON() });
   }),
 );
 

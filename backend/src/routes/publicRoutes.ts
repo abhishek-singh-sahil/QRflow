@@ -14,6 +14,7 @@ import {
 import { emitToBusiness } from '../realtime/socketServer.js';
 import * as publicController from '../controllers/publicController.js';
 import * as whatsappController from '../controllers/whatsappController.js';
+import { buildRoomQueryPrintSlipPayload } from '../services/receptionAutomationService.js';
 
 const slugParamsSchema = z.object({
   slug: z.string().trim().min(6).max(64).regex(/^[a-zA-Z0-9_-]+$/),
@@ -39,6 +40,7 @@ const roomQueryBodySchema = z
       .enum(['Room Service', 'Housekeeping', 'Maintenance', 'Reception', 'General'])
       .default('General'),
     message: z.string().trim().min(1).max(600),
+    inputType: z.enum(['preset', 'voice', 'typed']).default('typed'),
     guestName: z.string().trim().max(120).optional(),
     guestPhone: z.string().trim().max(32).optional(),
     verifyToken: z.string().trim().optional(),
@@ -237,9 +239,11 @@ router.post(
       roomNumber: roomLabel,
       category: body.category,
       message: body.message,
+      inputType: body.inputType,
       guestName: body.guestName || location.assignedGuestName || null,
       guestPhone: body.guestPhone || location.assignedGuestPhone || null,
       voiceAnnounced: false,
+      printed: false,
       status: 'NEW',
     });
 
@@ -253,6 +257,11 @@ router.post(
       message: body.message,
       createdAt: queryDoc.createdAt.toISOString(),
     });
+
+    if (body.inputType === 'voice' || body.inputType === 'typed') {
+      const printPayload = await buildRoomQueryPrintSlipPayload(queryDoc);
+      emitToBusiness(businessId, 'room:query-print', printPayload);
+    }
 
     res.status(201).json({ item: payload });
   }),

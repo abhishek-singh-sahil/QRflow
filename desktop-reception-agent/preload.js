@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('receptionAgent', {
   fetchDashboard: () => ipcRenderer.invoke('agent:fetch-dashboard'),
   reprintLog: (logId) => ipcRenderer.invoke('agent:reprint-log', logId),
   replayRoomQuery: (queryId) => ipcRenderer.invoke('agent:replay-room-query', queryId),
+  reprintRoomQuery: (queryId) => ipcRenderer.invoke('agent:reprint-room-query', queryId),
   getVoices: () => ipcRenderer.invoke('agent:get-voices'),
   synthesizeSpeech: (text, voiceShortName) =>
     ipcRenderer.invoke('agent:synthesize-speech', text, voiceShortName),

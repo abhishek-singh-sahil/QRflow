@@ -290,12 +290,12 @@ function buildSlipHtml(slip) {
       .replace(/>/g, '&gt;');
   const contacts = parseSlipContacts(slip.importantContacts);
   const contactsHtml = contacts.length
-    ? `<div style="border:1px solid #cbd5e1;background:#f8fafc;padding:7px 9px;margin:8px 0;">
-        <div style="font-size:11px;font-weight:800;text-align:center;letter-spacing:0.06em;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:5px;color:#0f172a;">IMPORTANT TELEPHONE NUMBERS</div>
+    ? `<div style="border:1px solid #94a3b8;background:#f8fafc;padding:7px 9px;margin:8px 0;">
+        <div style="font-size:12px;font-weight:800;text-align:center;letter-spacing:0.06em;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:5px;color:#0f172a;">IMPORTANT TELEPHONE NUMBERS</div>
         ${contacts
           .map(
             (c) =>
-              `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px;line-height:1.5;"><span style="font-weight:700;color:#1e293b;">${esc(c.label)}</span><span style="font-size:12px;font-weight:800;color:#0f172a;">${esc(c.value)}</span></div>`,
+              `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;line-height:1.5;"><span style="font-weight:800;color:#0f172a;">${esc(c.label)}</span><span style="font-weight:800;color:#0f172a;white-space:nowrap;">${esc(c.value)}</span></div>`,
           )
           .join('')}
       </div>`
@@ -307,8 +307,8 @@ function buildSlipHtml(slip) {
         ${menuItems
           .map((m) =>
             m.type === 'header'
-              ? `<div style="font-size:10px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:0.06em;background:#f1f5f9;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:3px 0;margin:6px 0 4px;">${esc(m.text)}</div>`
-              : `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.45;"><span>${esc(m.left)}</span><span style="font-weight:700;white-space:nowrap;">${esc(m.right)}</span></div>`,
+              ? `<div style="font-size:12px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:0.06em;background:#f1f5f9;border-top:1px solid #94a3b8;border-bottom:1px solid #94a3b8;padding:4px 0;margin:6px 0 4px;color:#0f172a;">${esc(m.text)}</div>`
+              : `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;line-height:1.5;"><span style="font-weight:800;color:#0f172a;">${esc(m.left)}</span><span style="font-weight:800;color:#0f172a;white-space:nowrap;">${esc(m.right)}</span></div>`,
           )
           .join('')}
       </div>`
@@ -323,6 +323,32 @@ function buildSlipHtml(slip) {
     : '';
   const headerAlign = slip.hotelLogoDataUrl ? 'text-align:left;' : 'text-align:center;';
 
+  if (slip.slipType === 'room-query') {
+    const dt = new Date(slip.timestamp || Date.now());
+    return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:14px auto;color:#0f172a;font-size:13px;background:#fff;padding:16px;border:1px dashed #94a3b8;">
+      <div style="border:2px solid #0f172a;background:#f8fafc;padding:8px 8px;margin-bottom:8px;display:flex;align-items:center;gap:8px;">
+        ${logoImg}
+        <div style="${headerAlign}flex:1;">
+          <div style="font-size:14px;font-weight:800;letter-spacing:0.04em;line-height:1.2;">MOTEL DIVINE INTERNATIONAL</div>
+          <div style="font-size:10px;color:#475569;margin-top:2px;">Room Service &amp; Guest Request Slip</div>
+        </div>
+      </div>
+      <div style="border-bottom:1px dashed #cbd5e1;padding:6px 0 8px;margin-bottom:8px;font-size:13.5px;line-height:1.55;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Room :</span><span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(slip.roomNumber || '-')}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Guest :</span><span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(slip.name || 'Guest')}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Mobile :</span><span style="font-weight:800;color:#0f172a;">${esc(slip.phone || '-')}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Date :</span><span style="font-weight:800;color:#0f172a;">${esc(dt.toLocaleDateString())}</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Time :</span><span style="font-weight:800;color:#0f172a;">${esc(dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
+      </div>
+      ${contactsHtml}
+      <div style="border:2px solid #0f172a;background:#f8fafc;padding:10px;margin:8px 0;">
+        <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#334155;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:6px;">Guest Query / Order (${esc(slip.category || 'General')})</div>
+        <div style="font-size:13.5px;font-weight:800;color:#0f172a;line-height:1.45;white-space:pre-wrap;">${esc(slip.message || '')}</div>
+      </div>
+      ${payImg}
+    </body></html>`;
+  }
+
   return `<!doctype html><html><body style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:300px;margin:14px auto;color:#0f172a;font-size:12px;background:#fff;padding:16px;border:1px dashed #94a3b8;">
     <div style="min-height:11cm;display:flex;flex-direction:column;justify-content:space-between;">
     <div>
@@ -333,11 +359,11 @@ function buildSlipHtml(slip) {
         <div style="font-size:10px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
       </div>
     </div>
-    <div style="border-bottom:1px dashed #cbd5e1;padding:6px 0 8px;margin-bottom:8px;font-size:13px;line-height:1.55;">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Guest :</span><span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(slip.name || 'Guest')}</span></div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Mobile :</span><span style="font-weight:700;color:#0f172a;">${esc(slip.phone || '-')}</span></div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Date :</span><span style="font-weight:700;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Time :</span><span style="font-weight:700;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
+    <div style="border-bottom:1px dashed #cbd5e1;padding:6px 0 8px;margin-bottom:8px;font-size:13.5px;line-height:1.55;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Guest :</span><span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(slip.name || 'Guest')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Mobile :</span><span style="font-weight:800;color:#0f172a;">${esc(slip.phone || '-')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Date :</span><span style="font-weight:800;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:700;color:#334155;">Time :</span><span style="font-weight:800;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
     </div>
     ${contactsHtml}
     <div style="border:2px solid #0f172a;background:#f8fafc;padding:9px;margin:8px 0;text-align:center;">
@@ -408,10 +434,17 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
     }
 
     const dtObj = new Date(slip.timestamp || Date.now());
+    const isRoomQuery = slip.slipType === 'room-query';
     const payload = {
       printerName: resolvedDevice || '',
+      slipType: isRoomQuery ? 'room-query' : 'offer',
       header: 'MOTEL DIVINE INTERNATIONAL',
-      subheader: 'We welcome you at Motel Divine International',
+      subheader: isRoomQuery
+        ? 'Room Service & Guest Request Slip'
+        : 'We welcome you at Motel Divine International',
+      roomNumber: String(slip.roomNumber || ''),
+      category: String(slip.category || 'General'),
+      message: String(slip.message || ''),
       name: String(slip.name || 'Guest'),
       phone: String(slip.phone || '-'),
       date: dtObj.toLocaleDateString(),
@@ -422,7 +455,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       validHours: String(slip.validHours || 'Valid Today'),
       terms: String(slip.termsAndConditions || ''),
       contacts: parseSlipContacts(slip.importantContacts),
-      menu: parseSlipMenu(slip.menuHighlights),
+      menu: isRoomQuery ? [] : parseSlipMenu(slip.menuHighlights),
       qrPath: tmpQrPath,
       logoPath: tmpLogoPath,
     };
@@ -456,10 +489,10 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  $fHead = New-Object System.Drawing.Font("Segoe UI", 10.5, [System.Drawing.FontStyle]::Bold)',
       '  $fSub = New-Object System.Drawing.Font("Segoe UI", 7.5)',
       '  $fMono = New-Object System.Drawing.Font("Consolas", 8)',
-      '  $fMonoBold = New-Object System.Drawing.Font("Consolas", 8, [System.Drawing.FontStyle]::Bold)',
+      '  $fMonoBold = New-Object System.Drawing.Font("Consolas", 8.5, [System.Drawing.FontStyle]::Bold)',
       '  $fGuest = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)',
-      '  $fGuestInfo = New-Object System.Drawing.Font("Consolas", 9.5, [System.Drawing.FontStyle]::Bold)',
-      '  $fNumBold = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.FontStyle]::Bold)',
+      '  $fGuestInfo = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)',
+      '  $fNumBold = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)',
       '  $fBold = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)',
       '  $fCode = New-Object System.Drawing.Font("Consolas", 11, [System.Drawing.FontStyle]::Bold)',
       '  $penDash = New-Object System.Drawing.Pen([System.Drawing.Color]::Gray, 1)',
@@ -481,30 +514,45 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '    $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
       '  }',
       '  $y += 54',
+      '  if ($data.slipType -eq "room-query") {',
+      '    $g.DrawString(("Room   : " + $data.roomNumber), $fGuest, [System.Drawing.Brushes]::Black, $x, $y)',
+      '    $y += 18',
+      '  }',
       '  $g.DrawString(("Guest  : " + $data.name), $fGuest, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 17',
+      '  $y += 18',
       '  $g.DrawString(("Mobile : " + $data.phone), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 16',
+      '  $y += 18',
       '  $g.DrawString(("Date   : " + $data.date), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 16',
+      '  $y += 18',
       '  $g.DrawString(("Time   : " + $data.time), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 19',
+      '  $y += 20',
       '  if ($data.contacts -and $data.contacts.Count -gt 0) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 5',
-      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
       '    $g.DrawString("IMPORTANT TELEPHONE NUMBERS", $fNumBold, [System.Drawing.Brushes]::Black, $r, $center)',
-      '    $y += 17',
+      '    $y += 19',
       '    foreach ($c in $data.contacts) {',
-      '      $g.DrawString($c.label, $fMonoBold, [System.Drawing.Brushes]::Black, $x, $y)',
+      '      $g.DrawString($c.label, $fNumBold, [System.Drawing.Brushes]::Black, $x, $y)',
       '      if ($c.value) {',
-      '        $rr = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '        $rr = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
       '        $g.DrawString($c.value, $fNumBold, [System.Drawing.Brushes]::Black, $rr, $rightFmt)',
       '      }',
-      '      $y += 16',
+      '      $y += 18',
       '    }',
-      '    $y += 4',
+      '    $y += 5',
       '  }',
+      '  if ($data.slipType -eq "room-query") {',
+      '    $qTitle = "GUEST QUERY / ORDER (" + $data.category + ")"',
+      '    $qSize = $g.MeasureString($data.message, $fNumBold, ($w - 14))',
+      '    $qBoxH = [Math]::Max(48, [int]$qSize.Height + 34)',
+      '    $g.DrawRectangle($penBox, $x, $y, $w, $qBoxH)',
+      '    $r = New-Object System.Drawing.RectangleF(($x + 6), ($y + 6), ($w - 12), 16)',
+      '    $g.DrawString($qTitle.ToUpper(), $fMonoBold, [System.Drawing.Brushes]::Black, $r)',
+      '    $rMsg = New-Object System.Drawing.RectangleF(($x + 6), ($y + 24), ($w - 12), ($qBoxH - 28))',
+      '    $g.DrawString($data.message, $fNumBold, [System.Drawing.Brushes]::Black, $rMsg)',
+      '    $y += $qBoxH + 10',
+      '  } else {',
       '  $boxTop = $y',
       '  $boxH = 74',
       '  $g.DrawRectangle($penBox, $x, $boxTop, $w, $boxH)',
@@ -527,15 +575,15 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '    foreach ($m in $data.menu) {',
       '      if ($m.type -eq "header") {',
       '        $y += 2',
-      '        $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
-      '        $g.DrawString($m.text.ToUpper(), $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
-      '        $y += 16',
+      '        $r = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
+      '        $g.DrawString($m.text.ToUpper(), $fNumBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '        $y += 19',
       '      } else {',
-      '        $rL = New-Object System.Drawing.RectangleF($x, $y, ($w - 52), 14)',
-      '        $g.DrawString($m.left, $fSub, [System.Drawing.Brushes]::Black, $rL)',
-      '        $rR = New-Object System.Drawing.RectangleF($x, $y, $w, 14)',
-      '        $g.DrawString($m.right, $fMonoBold, [System.Drawing.Brushes]::Black, $rR, $rightFmt)',
-      '        $y += 14',
+      '        $rL = New-Object System.Drawing.RectangleF($x, $y, ($w - 52), 18)',
+      '        $g.DrawString($m.left, $fNumBold, [System.Drawing.Brushes]::Black, $rL)',
+      '        $rR = New-Object System.Drawing.RectangleF($x, $y, $w, 18)',
+      '        $g.DrawString($m.right, $fNumBold, [System.Drawing.Brushes]::Black, $rR, $rightFmt)',
+      '        $y += 18',
       '      }',
       '    }',
       '    $y += 4',
@@ -552,6 +600,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
       '  $g.DrawString("THANK YOU · VISIT AGAIN", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
       '  $y += 18',
+      '  }',
       '  if ($data.qrPath -and (Test-Path $data.qrPath)) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 6',
@@ -592,6 +641,22 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
   });
 }
 
+async function acknowledgeSlipPrint(slip) {
+  if (slip.slipType === 'room-query' && slip.queryId) {
+    try {
+      await fetchBackendJson(`/api/room-queries/${encodeURIComponent(slip.queryId)}/ack-print`, {
+        method: 'POST',
+      });
+    } catch {
+      // ignore ack failure
+    }
+    return;
+  }
+  if (slip.logId && !String(slip.logId).startsWith('test-')) {
+    await acknowledgeLog(slip.logId);
+  }
+}
+
 async function printWindowsSilentSlip(slip) {
   const printers =
     mainWindow && !mainWindow.isDestroyed()
@@ -612,12 +677,10 @@ async function printWindowsSilentSlip(slip) {
     });
     logJob(
       'PRINT',
-      `Direct-printed slip ${slip.couponCode} to ${resolvedDevice || 'Default Printer'}`,
+      `Direct-printed slip ${slip.couponCode || slip.roomNumber || ''} to ${resolvedDevice || 'Default Printer'}`,
       'ok',
     );
-    if (slip.logId && !String(slip.logId).startsWith('test-')) {
-      await acknowledgeLog(slip.logId);
-    }
+    await acknowledgeSlipPrint(slip);
     return;
   } catch (gdiErr) {
     logJob('PRINT', `Native GDI note (${resolvedDevice}): ${gdiErr.message} — trying Electron fallback`, 'error');
@@ -670,12 +733,10 @@ async function printWindowsSilentSlip(slip) {
     });
     logJob(
       'PRINT',
-      `Auto-printed slip ${slip.couponCode} to ${resolvedDevice || 'Default Printer'}`,
+      `Auto-printed slip ${slip.couponCode || slip.roomNumber || ''} to ${resolvedDevice || 'Default Printer'}`,
       'ok',
     );
-    if (slip.logId && !String(slip.logId).startsWith('test-')) {
-      await acknowledgeLog(slip.logId);
-    }
+    await acknowledgeSlipPrint(slip);
   } finally {
     if (!printWin.isDestroyed()) printWin.close();
     try {
@@ -705,10 +766,8 @@ async function drainPrintQueue() {
 async function printCouponSlip(slip) {
   if (currentConfig.printerMode === 'simulator') {
     await renderSimulatedPdfSlip(slip);
-    logJob('PRINT', `Simulated slip ${slip.couponCode} for ${slip.name}`, 'ok');
-    if (slip.logId && !String(slip.logId).startsWith('test-')) {
-      await acknowledgeLog(slip.logId);
-    }
+    logJob('PRINT', `Simulated slip ${slip.couponCode || slip.roomNumber || ''} for ${slip.name}`, 'ok');
+    await acknowledgeSlipPrint(slip);
     return;
   }
   if (currentConfig.printerMode === 'windows') {
@@ -737,8 +796,64 @@ async function printCouponSlip(slip) {
     printer.println('MOTEL DIVINE INTERNATIONAL');
     printer.bold(false);
     printer.setTextNormal();
-    printer.println('We welcome you at Motel Divine International');
+    printer.println(
+      slip.slipType === 'room-query'
+        ? 'Room Service & Guest Request Slip'
+        : 'We welcome you at Motel Divine International',
+    );
     printer.drawLine();
+
+    if (slip.slipType === 'room-query') {
+      printer.alignLeft();
+      printer.bold(true);
+      printer.setTextDoubleHeight();
+      printer.println(`Room   : ${slip.roomNumber || '-'}`);
+      printer.println(`Guest  : ${slip.name || 'Guest'}`);
+      printer.setTextNormal();
+      printer.println(`Mobile : ${slip.phone || '-'}`);
+      printer.println(`Date   : ${new Date(slip.timestamp || Date.now()).toLocaleString()}`);
+      printer.bold(false);
+      printer.drawLine();
+
+      const contacts = parseSlipContacts(slip.importantContacts);
+      if (contacts.length > 0) {
+        printer.alignCenter();
+        printer.bold(true);
+        printer.println('IMPORTANT TELEPHONE NUMBERS');
+        printer.alignLeft();
+        for (const c of contacts) {
+          printer.println(`${c.label}: ${c.value}`);
+        }
+        printer.bold(false);
+        printer.drawLine();
+      }
+
+      printer.alignLeft();
+      printer.bold(true);
+      printer.println(`GUEST QUERY / ORDER (${String(slip.category || 'General').toUpperCase()})`);
+      printer.setTextDoubleHeight();
+      printer.println(slip.message || '');
+      printer.setTextNormal();
+      printer.bold(false);
+      printer.drawLine();
+
+      if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
+        const b64 = String(slip.paymentQrDataUrl).split(',')[1];
+        if (b64) {
+          printer.alignCenter();
+          await printer.printImageBuffer(Buffer.from(b64, 'base64'));
+          printer.println('Scan to Pay');
+        }
+      }
+      printer.newLine();
+      printer.cut();
+
+      await printer.execute();
+      sendToUi('agent:printer-status', { ready: true, label: `Ready (${iface})` });
+      logJob('PRINT', `Printed room query slip for ${slip.roomNumber}`, 'ok');
+      await acknowledgeSlipPrint(slip);
+      return;
+    }
 
     if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
       const b64 = String(slip.paymentQrDataUrl).split(',')[1];
@@ -884,6 +999,19 @@ function connectSocket() {
   });
   socket.on('room:query-created', () => sendToUi('agent:data-refresh', {}));
   socket.on('room:query-updated', () => sendToUi('agent:data-refresh', {}));
+
+  socket.on('room:query-print', (payload) => {
+    const dedupKey = payload?.reprint
+      ? `reprint-${payload?.queryId}-${Date.now()}`
+      : payload?.queryId;
+    if (isDuplicateEvent('room-print', dedupKey)) return;
+    logJob(
+      'PRINT',
+      `Room query slip received for ${payload?.roomNumber || 'Room'} (${payload?.category || 'General'})`,
+      'ok',
+    );
+    enqueuePrintSlip(payload);
+  });
 
   socket.on('guest:print-slip', (payload) => {
     if (isDuplicateEvent('print', payload?.logId)) return;
@@ -1141,6 +1269,13 @@ ipcMain.handle('agent:reprint-log', async (_e, logId) => {
 
 ipcMain.handle('agent:replay-room-query', async (_e, queryId) => {
   await fetchBackendJson(`/api/room-queries/${encodeURIComponent(queryId)}/replay-voice`, {
+    method: 'POST',
+  });
+  return { ok: true };
+});
+
+ipcMain.handle('agent:reprint-room-query', async (_e, queryId) => {
+  await fetchBackendJson(`/api/room-queries/${encodeURIComponent(queryId)}/reprint`, {
     method: 'POST',
   });
   return { ok: true };

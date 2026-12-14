@@ -110,6 +110,40 @@ export async function buildLivePrintSlipPayload(log: any) {
   return base;
 }
 
+export async function buildRoomQueryPrintSlipPayload(queryDoc: {
+  id: string;
+  businessId: any;
+  roomNumber: string;
+  category: string;
+  message: string;
+  guestName?: string | null;
+  guestPhone?: string | null;
+  createdAt?: Date;
+}) {
+  const businessId = String(queryDoc.businessId);
+  let activeOffer: any = null;
+  try {
+    activeOffer = await resolveActiveOfferForToday(businessId);
+  } catch (err) {
+    logger.warn({ err }, 'Could not resolve active offer for room query slip');
+  }
+
+  return {
+    slipType: 'room-query' as const,
+    queryId: queryDoc.id,
+    businessId,
+    roomNumber: queryDoc.roomNumber,
+    category: queryDoc.category,
+    message: queryDoc.message,
+    name: queryDoc.guestName || 'Guest',
+    phone: queryDoc.guestPhone || '-',
+    hotelLogoDataUrl: activeOffer?.hotelLogoDataUrl ?? null,
+    importantContacts: activeOffer?.importantContacts || '',
+    paymentQrDataUrl: activeOffer?.paymentQrDataUrl ?? null,
+    timestamp: (queryDoc.createdAt || new Date()).toISOString(),
+  };
+}
+
 export async function triggerPostCaptureAutomation(params: {
   businessId: string;
   name: string;

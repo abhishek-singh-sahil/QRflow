@@ -293,6 +293,17 @@ export default function DashboardPage() {
     }
   };
 
+  const handleReprintRoomQuery = async (queryId: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await apiRequest(`/room-queries/${queryId}/reprint`, { method: 'POST' });
+      setNotice('Room query slip reprint sent to HotMag Reception.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to reprint room query slip');
+    }
+  };
+
   const handleRoomStatusChange = async (queryId: string, status: RoomQueryStatus) => {
     try {
       await apiRequest(`/room-queries/${queryId}/status`, {
@@ -1385,6 +1396,14 @@ export default function DashboardPage() {
                             >
                               <Volume2 className="w-3.5 h-3.5" />
                               Announce
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleReprintRoomQuery(q.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#D4C0A5] text-[#34251E] hover:bg-[#F7F3EC] cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Reprint
                             </button>
                             {q.status !== 'COMPLETED' && (
                               <button

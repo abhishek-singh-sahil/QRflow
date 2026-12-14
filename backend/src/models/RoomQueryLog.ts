@@ -9,6 +9,7 @@ export type RoomQueryCategory =
   | 'General';
 
 export type RoomQueryStatus = 'NEW' | 'IN_PROGRESS' | 'COMPLETED';
+export type RoomQueryInputType = 'preset' | 'voice' | 'typed';
 
 export interface IRoomQueryLog extends Document {
   _id: Types.ObjectId;
@@ -18,9 +19,11 @@ export interface IRoomQueryLog extends Document {
   roomNumber: string;
   category: RoomQueryCategory;
   message: string;
+  inputType: RoomQueryInputType;
   guestName: string | null;
   guestPhone: string | null;
   voiceAnnounced: boolean;
+  printed: boolean;
   status: RoomQueryStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -37,9 +40,15 @@ const RoomQueryLogSchema = new Schema<IRoomQueryLog>(
       default: 'General',
     },
     message: { type: String, required: true, trim: true, maxlength: 600 },
+    inputType: {
+      type: String,
+      enum: ['preset', 'voice', 'typed'],
+      default: 'typed',
+    },
     guestName: { type: String, default: null, trim: true, maxlength: 120 },
     guestPhone: { type: String, default: null, trim: true, maxlength: 32 },
     voiceAnnounced: { type: Boolean, default: false },
+    printed: { type: Boolean, default: false },
     status: {
       type: String,
       enum: ['NEW', 'IN_PROGRESS', 'COMPLETED'],

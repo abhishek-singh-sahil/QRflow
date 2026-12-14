@@ -126,7 +126,11 @@ export default function PublicRoomAssistantPage() {
     }
   };
 
-  const sendQuery = async (category: RoomQueryCategory, text: string) => {
+  const sendQuery = async (
+    category: RoomQueryCategory,
+    text: string,
+    inputType: 'preset' | 'voice' | 'typed' = 'typed',
+  ) => {
     const trimmed = text.trim();
     if (!trimmed || !token) return;
     setSubmitting(true);
@@ -139,6 +143,7 @@ export default function PublicRoomAssistantPage() {
         body: JSON.stringify({
           category,
           message: trimmed,
+          inputType,
         }),
       });
       setSentNotice(`Sent to reception (${category}).`);
@@ -157,7 +162,7 @@ export default function PublicRoomAssistantPage() {
   const handleCategoryTap = (cat: (typeof CATEGORIES)[number]) => {
     setSelectedCategory(cat.id);
     if (!message.trim()) {
-      void sendQuery(cat.id, cat.defaultMsg);
+      void sendQuery(cat.id, cat.defaultMsg, 'preset');
     }
   };
 
@@ -185,7 +190,7 @@ export default function PublicRoomAssistantPage() {
       const transcript = event.results?.[0]?.[0]?.transcript || '';
       if (transcript) {
         setMessage(transcript);
-        void sendQuery(selectedCategory, transcript);
+        void sendQuery(selectedCategory, transcript, 'voice');
       }
       setListening(false);
     };
@@ -388,31 +393,42 @@ export default function PublicRoomAssistantPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void sendQuery(selectedCategory, message);
+            void sendQuery(selectedCategory, message, 'typed');
           }}
           className="rounded-2xl bg-[#F1F5F2] border border-[#E2E8E4] p-3 space-y-2"
         >
-          <label className="block text-[11px] text-[#6B7280] font-medium px-1">
-            Or type your request
+          <label className="block text-[11px] text-[#4B5563] font-semibold px-1">
+            Type &amp; send your order or query
           </label>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
+          <div className="flex items-end gap-2">
+            <textarea
+              rows={2}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Please send two bottles of water."
-              className="flex-1 bg-transparent text-sm text-[#111827] placeholder-[#9CA3AF] px-1 py-1 focus:outline-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  if (message.trim() && !submitting) {
+                    void sendQuery(selectedCategory, message, 'typed');
+                  }
+                }
+              }}
+              placeholder="e.g. 2 Shahi Paneer, 6 Butter Roti, 2 Water Bottles"
+              className="flex-1 resize-none bg-transparent text-sm text-[#111827] placeholder-[#9CA3AF] px-1 py-1 focus:outline-none"
             />
             <button
               type="submit"
               disabled={submitting || !message.trim()}
-              className="w-9 h-9 rounded-xl bg-[#1B7B47] text-white flex items-center justify-center disabled:opacity-40 hover:bg-[#156339] transition-colors shrink-0"
+              className="h-9 px-3 rounded-xl bg-[#1B7B47] text-white flex items-center justify-center gap-1.5 text-xs font-semibold disabled:opacity-40 hover:bg-[#156339] transition-colors shrink-0"
               aria-label="Send request"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Send className="w-4 h-4" />
+                <>
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send</span>
+                </>
               )}
             </button>
           </div>

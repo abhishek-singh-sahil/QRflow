@@ -79,6 +79,7 @@ export default function OffersPage() {
   const queryClient = useQueryClient();
 
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('MONDAY');
+  const [previewTab, setPreviewTab] = useState<'offer' | 'room-query'>('offer');
   const [offerTitle, setOfferTitle] = useState('Welcome to Motel Divine');
   const [discountText, setDiscountText] = useState('Flat 15% OFF on Dine-In & Room Dining');
   const [couponPrefix, setCouponPrefix] = useState('DIVINE');
@@ -496,7 +497,7 @@ export default function OffersPage() {
 
         {/* Live 80mm Thermal Receipt Preview */}
         <Card className="lg:col-span-5 p-6 bg-[#F7F3EC] space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="font-editorial text-lg font-semibold text-[#34251E] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#49352A]" />
               80mm Thermal Slip Preview
@@ -504,6 +505,32 @@ export default function OffersPage() {
             <Badge tone={isActive ? 'success' : 'neutral'}>{isActive ? 'Active' : 'Paused'}</Badge>
           </div>
 
+          <div className="flex rounded-xl bg-[#EFE8DC] p-1 border border-[#D4C0A5]/60">
+            <button
+              type="button"
+              onClick={() => setPreviewTab('offer')}
+              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                previewTab === 'offer'
+                  ? 'bg-[#34251E] text-white shadow-sm'
+                  : 'text-[#5A4235] hover:text-[#34251E]'
+              }`}
+            >
+              Welcome Offer Slip
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewTab('room-query')}
+              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                previewTab === 'room-query'
+                  ? 'bg-[#34251E] text-white shadow-sm'
+                  : 'text-[#5A4235] hover:text-[#34251E]'
+              }`}
+            >
+              Room Query Slip
+            </button>
+          </div>
+
+          {previewTab === 'offer' ? (
           <div className="max-w-[310px] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm space-y-2.5">
             <div className="min-h-[11cm] flex flex-col justify-between gap-2.5">
             <div className="border-2 border-slate-900 px-2 py-2 bg-slate-50 flex items-center gap-2.5">
@@ -524,28 +551,28 @@ export default function OffersPage() {
               </div>
             </div>
 
-            <div className="space-y-1 text-[13px] border-b border-dashed border-slate-300 pb-2.5">
+            <div className="space-y-1 text-[13.5px] border-b border-dashed border-slate-300 pb-2.5">
               <div className="flex justify-between items-baseline">
-                <span className="font-semibold text-slate-600">Guest :</span>
-                <span className="text-sm font-extrabold text-slate-900">Mr. Shyam Kumar</span>
+                <span className="font-bold text-slate-700">Guest :</span>
+                <span className="text-[14px] font-extrabold text-slate-950">Mr. Shyam Kumar</span>
               </div>
               <div className="flex justify-between items-baseline">
-                <span className="font-semibold text-slate-600">Mobile :</span>
-                <span className="font-bold text-slate-900">+91 9876543210</span>
+                <span className="font-bold text-slate-700">Mobile :</span>
+                <span className="font-extrabold text-slate-950">+91 9876543210</span>
               </div>
               <div className="flex justify-between items-baseline">
-                <span className="font-semibold text-slate-600">Date :</span>
-                <span className="font-bold text-slate-900">{new Date().toLocaleDateString()}</span>
+                <span className="font-bold text-slate-700">Date :</span>
+                <span className="font-extrabold text-slate-950">{new Date().toLocaleDateString()}</span>
               </div>
               <div className="flex justify-between items-baseline">
-                <span className="font-semibold text-slate-600">Time :</span>
-                <span className="font-bold text-slate-900">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="font-bold text-slate-700">Time :</span>
+                <span className="font-extrabold text-slate-950">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
             </div>
 
             {importantContacts.trim() && (
-              <div className="border border-slate-300 rounded px-2.5 py-2 bg-slate-50/70 space-y-1">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1 text-slate-900">
+              <div className="border border-slate-400 rounded px-2.5 py-2 bg-slate-50/80 space-y-1">
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1 text-slate-950">
                   IMPORTANT TELEPHONE NUMBERS
                 </p>
                 {importantContacts
@@ -555,9 +582,9 @@ export default function OffersPage() {
                   .map((line, i) => {
                     const c = parseContactLine(line);
                     return (
-                      <div key={i} className="flex justify-between items-baseline gap-2 text-[11px]">
-                        <span className="font-bold text-slate-800">{c.label}</span>
-                        <span className="text-[12px] font-extrabold text-slate-950 shrink-0">{c.value}</span>
+                      <div key={i} className="flex justify-between items-baseline gap-2 text-[13px] leading-snug">
+                        <span className="font-extrabold text-slate-900">{c.label}</span>
+                        <span className="font-extrabold text-slate-950 shrink-0">{c.value}</span>
                       </div>
                     );
                   })}
@@ -585,16 +612,16 @@ export default function OffersPage() {
                       return (
                         <p
                           key={i}
-                          className="text-[10px] font-extrabold uppercase tracking-wider text-center bg-slate-100 py-0.5 border-y border-slate-300 mt-1.5"
+                          className="text-[12px] font-extrabold uppercase tracking-wider text-center bg-slate-100 py-1 border-y border-slate-400 mt-1.5 text-slate-950"
                         >
                           {parsed.text}
                         </p>
                       );
                     }
                     return (
-                      <div key={i} className="flex justify-between gap-2 text-[10px] leading-snug">
-                        <span className="text-slate-800">{parsed.left}</span>
-                        <span className="font-bold text-slate-900 shrink-0">{parsed.right}</span>
+                      <div key={i} className="flex justify-between items-baseline gap-2 text-[13px] leading-snug">
+                        <span className="font-extrabold text-slate-900">{parsed.left}</span>
+                        <span className="font-extrabold text-slate-950 shrink-0">{parsed.right}</span>
                       </div>
                     );
                   })}
@@ -615,6 +642,89 @@ export default function OffersPage() {
               </div>
             )}
           </div>
+          ) : (
+          <div className="max-w-[310px] mx-auto bg-white border border-dashed border-slate-400 p-4 font-mono text-xs text-slate-900 shadow-sm space-y-3">
+            <div className="border-2 border-slate-900 px-2 py-2 bg-slate-50 flex items-center gap-2.5">
+              {hotelLogoDataUrl && (
+                <img
+                  src={hotelLogoDataUrl}
+                  alt="Logo"
+                  className="w-10 h-10 object-contain shrink-0 border border-slate-300 bg-white p-0.5"
+                />
+              )}
+              <div className={hotelLogoDataUrl ? 'text-left flex-1' : 'text-center flex-1'}>
+                <p className="text-sm font-extrabold tracking-wide leading-tight">
+                  MOTEL DIVINE INTERNATIONAL
+                </p>
+                <p className="text-[10px] text-slate-600 mt-0.5">
+                  Room Service &amp; Guest Request Slip
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1 text-[13.5px] border-b border-dashed border-slate-300 pb-2.5">
+              <div className="flex justify-between items-baseline">
+                <span className="font-bold text-slate-700">Room :</span>
+                <span className="text-[14px] font-extrabold text-slate-950">Room 204</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="font-bold text-slate-700">Guest :</span>
+                <span className="text-[14px] font-extrabold text-slate-950">Mr. Shyam Kumar</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="font-bold text-slate-700">Mobile :</span>
+                <span className="font-extrabold text-slate-950">+91 9876543210</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="font-bold text-slate-700">Date :</span>
+                <span className="font-extrabold text-slate-950">{new Date().toLocaleDateString()}</span>
+              </div>
+              <div className="flex justify-between items-baseline">
+                <span className="font-bold text-slate-700">Time :</span>
+                <span className="font-extrabold text-slate-950">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+            </div>
+
+            {importantContacts.trim() && (
+              <div className="border border-slate-400 rounded px-2.5 py-2 bg-slate-50/80 space-y-1">
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1 text-slate-950">
+                  IMPORTANT TELEPHONE NUMBERS
+                </p>
+                {importantContacts
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .filter(Boolean)
+                  .map((line, i) => {
+                    const c = parseContactLine(line);
+                    return (
+                      <div key={i} className="flex justify-between items-baseline gap-2 text-[13px] leading-snug">
+                        <span className="font-extrabold text-slate-900">{c.label}</span>
+                        <span className="font-extrabold text-slate-950 shrink-0">{c.value}</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+
+            <div className="border-2 border-slate-900 p-3 bg-slate-50 space-y-1.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 border-b border-dashed border-slate-300 pb-1">
+                Guest Query / Order (Room Service)
+              </p>
+              <p className="text-[13.5px] font-extrabold text-slate-950 leading-snug">
+                2 Shahi Paneer, 6 Butter Roti, 2 Mineral Water Bottles
+              </p>
+            </div>
+
+            {paymentQrDataUrl && (
+              <div className="text-center space-y-1 pt-2 border-t border-dashed border-slate-300">
+                <img src={paymentQrDataUrl} alt="Hotel Payment QR" className="w-28 h-28 mx-auto border border-slate-300 p-1" />
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+                  Scan to Pay
+                </p>
+              </div>
+            )}
+          </div>
+          )}
         </Card>
       </div>
     </div>

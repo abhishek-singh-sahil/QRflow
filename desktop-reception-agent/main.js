@@ -291,11 +291,11 @@ function buildSlipHtml(slip) {
   const contacts = parseSlipContacts(slip.importantContacts);
   const contactsHtml = contacts.length
     ? `<div style="border:1px solid #cbd5e1;background:#f8fafc;padding:7px 9px;margin:8px 0;">
-        <div style="font-size:10px;font-weight:800;text-align:center;letter-spacing:0.06em;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:5px;">IMPORTANT TELEPHONE NUMBERS</div>
+        <div style="font-size:11px;font-weight:800;text-align:center;letter-spacing:0.06em;border-bottom:1px dashed #cbd5e1;padding-bottom:4px;margin-bottom:5px;color:#0f172a;">IMPORTANT TELEPHONE NUMBERS</div>
         ${contacts
           .map(
             (c) =>
-              `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.45;"><span>${esc(c.label)}</span><span style="font-weight:700;">${esc(c.value)}</span></div>`,
+              `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11px;line-height:1.5;"><span style="font-weight:700;color:#1e293b;">${esc(c.label)}</span><span style="font-size:12px;font-weight:800;color:#0f172a;">${esc(c.value)}</span></div>`,
           )
           .join('')}
       </div>`
@@ -333,11 +333,11 @@ function buildSlipHtml(slip) {
         <div style="font-size:10px;color:#475569;margin-top:2px;">We welcome you at Motel Divine International</div>
       </div>
     </div>
-    <div style="border-bottom:1px dashed #cbd5e1;padding:5px 0 7px;margin-bottom:8px;font-size:11px;line-height:1.5;">
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Guest :</span><span style="font-weight:700;">${esc(slip.name || 'Guest')}</span></div>
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Mobile :</span><span>${esc(slip.phone || '-')}</span></div>
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Date :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Time :</span><span>${esc(new Date(slip.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
+    <div style="border-bottom:1px dashed #cbd5e1;padding:6px 0 8px;margin-bottom:8px;font-size:13px;line-height:1.55;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Guest :</span><span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(slip.name || 'Guest')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Mobile :</span><span style="font-weight:700;color:#0f172a;">${esc(slip.phone || '-')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Date :</span><span style="font-weight:700;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleDateString())}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;"><span style="font-weight:600;color:#475569;">Time :</span><span style="font-weight:700;color:#0f172a;">${esc(new Date(slip.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></div>
     </div>
     ${contactsHtml}
     <div style="border:2px solid #0f172a;background:#f8fafc;padding:9px;margin:8px 0;text-align:center;">
@@ -457,6 +457,9 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  $fSub = New-Object System.Drawing.Font("Segoe UI", 7.5)',
       '  $fMono = New-Object System.Drawing.Font("Consolas", 8)',
       '  $fMonoBold = New-Object System.Drawing.Font("Consolas", 8, [System.Drawing.FontStyle]::Bold)',
+      '  $fGuest = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)',
+      '  $fGuestInfo = New-Object System.Drawing.Font("Consolas", 9.5, [System.Drawing.FontStyle]::Bold)',
+      '  $fNumBold = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.FontStyle]::Bold)',
       '  $fBold = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)',
       '  $fCode = New-Object System.Drawing.Font("Consolas", 11, [System.Drawing.FontStyle]::Bold)',
       '  $penDash = New-Object System.Drawing.Pen([System.Drawing.Color]::Gray, 1)',
@@ -478,27 +481,27 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '    $g.DrawString($data.subheader, $fSub, [System.Drawing.Brushes]::DimGray, $r, $center)',
       '  }',
       '  $y += 54',
-      '  $g.DrawString(("Guest  : " + $data.name), $fMonoBold, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 14',
-      '  $g.DrawString(("Mobile : " + $data.phone), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 14',
-      '  $g.DrawString(("Date   : " + $data.date), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 14',
-      '  $g.DrawString(("Time   : " + $data.time), $fMono, [System.Drawing.Brushes]::Black, $x, $y)',
-      '  $y += 18',
+      '  $g.DrawString(("Guest  : " + $data.name), $fGuest, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 17',
+      '  $g.DrawString(("Mobile : " + $data.phone), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 16',
+      '  $g.DrawString(("Date   : " + $data.date), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 16',
+      '  $g.DrawString(("Time   : " + $data.time), $fGuestInfo, [System.Drawing.Brushes]::Black, $x, $y)',
+      '  $y += 19',
       '  if ($data.contacts -and $data.contacts.Count -gt 0) {',
       '    $g.DrawLine($penDash, $x, $y, ($x + $w), $y)',
       '    $y += 5',
-      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 15)',
-      '    $g.DrawString("IMPORTANT TELEPHONE NUMBERS", $fMonoBold, [System.Drawing.Brushes]::Black, $r, $center)',
-      '    $y += 15',
+      '    $r = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '    $g.DrawString("IMPORTANT TELEPHONE NUMBERS", $fNumBold, [System.Drawing.Brushes]::Black, $r, $center)',
+      '    $y += 17',
       '    foreach ($c in $data.contacts) {',
-      '      $g.DrawString($c.label, $fSub, [System.Drawing.Brushes]::Black, $x, $y)',
+      '      $g.DrawString($c.label, $fMonoBold, [System.Drawing.Brushes]::Black, $x, $y)',
       '      if ($c.value) {',
-      '        $rr = New-Object System.Drawing.RectangleF($x, $y, $w, 14)',
-      '        $g.DrawString($c.value, $fMonoBold, [System.Drawing.Brushes]::Black, $rr, $rightFmt)',
+      '        $rr = New-Object System.Drawing.RectangleF($x, $y, $w, 16)',
+      '        $g.DrawString($c.value, $fNumBold, [System.Drawing.Brushes]::Black, $rr, $rightFmt)',
       '      }',
-      '      $y += 14',
+      '      $y += 16',
       '    }',
       '    $y += 4',
       '  }',
@@ -747,9 +750,13 @@ async function printCouponSlip(slip) {
     }
 
     printer.alignLeft();
+    printer.bold(true);
+    printer.setTextDoubleHeight();
     printer.println(`Name   : ${slip.name || 'Guest'}`);
+    printer.setTextNormal();
     printer.println(`Mobile : ${slip.phone || '-'}`);
     printer.println(`Date   : ${new Date(slip.timestamp || Date.now()).toLocaleString()}`);
+    printer.bold(false);
     printer.drawLine();
 
     printer.alignCenter();

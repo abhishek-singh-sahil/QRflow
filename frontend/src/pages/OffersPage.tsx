@@ -524,28 +524,28 @@ export default function OffersPage() {
               </div>
             </div>
 
-            <div className="space-y-0.5 text-[11px] border-b border-dashed border-slate-300 pb-2">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Guest :</span>
-                <span className="font-bold">Mr. Shyam Kumar</span>
+            <div className="space-y-1 text-[13px] border-b border-dashed border-slate-300 pb-2.5">
+              <div className="flex justify-between items-baseline">
+                <span className="font-semibold text-slate-600">Guest :</span>
+                <span className="text-sm font-extrabold text-slate-900">Mr. Shyam Kumar</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Mobile :</span>
-                <span>+91 9876543210</span>
+              <div className="flex justify-between items-baseline">
+                <span className="font-semibold text-slate-600">Mobile :</span>
+                <span className="font-bold text-slate-900">+91 9876543210</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Date :</span>
-                <span>{new Date().toLocaleDateString()}</span>
+              <div className="flex justify-between items-baseline">
+                <span className="font-semibold text-slate-600">Date :</span>
+                <span className="font-bold text-slate-900">{new Date().toLocaleDateString()}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Time :</span>
-                <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              <div className="flex justify-between items-baseline">
+                <span className="font-semibold text-slate-600">Time :</span>
+                <span className="font-bold text-slate-900">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
             </div>
 
             {importantContacts.trim() && (
               <div className="border border-slate-300 rounded px-2.5 py-2 bg-slate-50/70 space-y-1">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-center border-b border-dashed border-slate-300 pb-1 text-slate-900">
                   IMPORTANT TELEPHONE NUMBERS
                 </p>
                 {importantContacts
@@ -555,9 +555,9 @@ export default function OffersPage() {
                   .map((line, i) => {
                     const c = parseContactLine(line);
                     return (
-                      <div key={i} className="flex justify-between gap-2 text-[10px]">
-                        <span className="text-slate-700">{c.label}</span>
-                        <span className="font-bold text-slate-900 shrink-0">{c.value}</span>
+                      <div key={i} className="flex justify-between items-baseline gap-2 text-[11px]">
+                        <span className="font-bold text-slate-800">{c.label}</span>
+                        <span className="text-[12px] font-extrabold text-slate-950 shrink-0">{c.value}</span>
                       </div>
                     );
                   })}

@@ -8,6 +8,7 @@ import PublicWhatsAppPage from './pages/PublicWhatsAppPage';
 import PublicRoomAssistantPage from './pages/PublicRoomAssistantPage';
 import type { ModuleKey } from './types';
 
+const MotelMenuPage = lazy(() => import('./pages/MotelMenuPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage'));
 const TermsOfServicePage = lazy(() => import('./pages/TermsOfServicePage'));
@@ -90,6 +91,7 @@ export default function App() {
               <Route path="/wa/:slug" element={<PublicWhatsAppPage />} />
               <Route path="/room/:token" element={<PublicRoomAssistantPage />} />
               <Route path="/r/:token" element={<PublicRoomAssistantPage />} />
+              <Route path="/motelmenu" element={<MotelMenuPage />} />
 
               {/* Public Marketing, Legal & Auth Routes */}
               <Route path="/" element={<LandingPage />} />

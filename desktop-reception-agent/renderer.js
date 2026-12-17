@@ -381,9 +381,89 @@ el('btnSave').addEventListener('click', async () => {
     voiceTemplate: el('voiceTemplate').value,
     roomVoiceTemplate: el('roomVoiceTemplate').value,
     voiceShortName: el('voiceShortName').value || 'en-IN-NeerjaNeural',
+    hotelLogoDataUrl: currentConfig.hotelLogoDataUrl || '',
+    paymentQrDataUrl: currentConfig.paymentQrDataUrl || '',
     autoStart: el('autoStart').checked,
   });
   void refreshDashboard();
+});
+
+function renderLocalImagePreview(imgId, dataUrl) {
+  const img = el(imgId);
+  if (!img) return;
+  if (dataUrl) {
+    img.src = dataUrl;
+    img.classList.remove('hidden');
+  } else {
+    img.removeAttribute('src');
+    img.classList.add('hidden');
+  }
+}
+
+function readImageFileAsPngDataUrl(file, maxSize = 420) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(image.width || 1, image.height || 1));
+        const w = Math.max(1, Math.round(image.width * scale));
+        const h = Math.max(1, Math.round(image.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(image, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      image.onerror = () => reject(new Error('Invalid image file'));
+      image.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+el('hotelLogoFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const pngUrl = await readImageFileAsPngDataUrl(file, 300);
+    currentConfig.hotelLogoDataUrl = pngUrl;
+    renderLocalImagePreview('logoPreviewImg', pngUrl);
+    currentConfig = await window.receptionAgent.saveConfig({ ...currentConfig, hotelLogoDataUrl: pngUrl });
+  } catch {
+    // ignore invalid file
+  }
+});
+
+el('btnClearLogo').addEventListener('click', async () => {
+  el('hotelLogoFile').value = '';
+  currentConfig.hotelLogoDataUrl = '';
+  renderLocalImagePreview('logoPreviewImg', '');
+  currentConfig = await window.receptionAgent.saveConfig({ ...currentConfig, hotelLogoDataUrl: '' });
+});
+
+el('paymentQrFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const pngUrl = await readImageFileAsPngDataUrl(file, 420);
+    currentConfig.paymentQrDataUrl = pngUrl;
+    renderLocalImagePreview('qrPreviewImg', pngUrl);
+    currentConfig = await window.receptionAgent.saveConfig({ ...currentConfig, paymentQrDataUrl: pngUrl });
+  } catch {
+    // ignore invalid file
+  }
+});
+
+el('btnClearQr').addEventListener('click', async () => {
+  el('paymentQrFile').value = '';
+  currentConfig.paymentQrDataUrl = '';
+  renderLocalImagePreview('qrPreviewImg', '');
+  currentConfig = await window.receptionAgent.saveConfig({ ...currentConfig, paymentQrDataUrl: '' });
 });
 
 el('btnAutoDetect').addEventListener('click', async () => {
@@ -535,6 +615,8 @@ async function init() {
       ? 'Attention reception. {name} from {room} needs {category}. {message}'
       : savedRoomTpl;
   el('autoStart').checked = Boolean(currentConfig.autoStart);
+  renderLocalImagePreview('logoPreviewImg', currentConfig.hotelLogoDataUrl || '');
+  renderLocalImagePreview('qrPreviewImg', currentConfig.paymentQrDataUrl || '');
   togglePrinterModeUI();
   await Promise.all([
     populateSpeakers(),

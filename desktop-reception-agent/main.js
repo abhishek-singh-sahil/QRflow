@@ -5,7 +5,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { io } = require('socket.io-client');
 const { ThermalPrinter, PrinterTypes } = require('node-thermal-printer');
@@ -42,6 +42,8 @@ function loadConfig() {
     voiceShortName: 'en-IN-NeerjaNeural',
     welcomeSpeakerId: 'default',
     roomSpeakerId: 'default',
+    hotelLogoDataUrl: '',
+    paymentQrDataUrl: '',
     autoStart: false,
   };
   try {
@@ -418,6 +420,62 @@ async function renderSimulatedPdfSlip(slip) {
 const printQueue = [];
 let isPrinting = false;
 
+async function normalizeImageToPngDataUrl(src) {
+  if (!src) return null;
+  const str = String(src).trim();
+  if (!str) return null;
+  try {
+    if (str.startsWith('data:image/')) {
+      const img = nativeImage.createFromDataURL(str);
+      if (!img.isEmpty()) {
+        return `data:image/png;base64,${img.toPNG().toString('base64')}`;
+      }
+      return str;
+    }
+    if (/^https?:\/\//i.test(str)) {
+      const res = await fetch(str);
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      const img = nativeImage.createFromBuffer(buf);
+      if (!img.isEmpty()) {
+        return `data:image/png;base64,${img.toPNG().toString('base64')}`;
+      }
+    }
+  } catch (err) {
+    logJob('IMAGE', `Could not load slip image: ${err?.message || err}`, 'error');
+  }
+  return null;
+}
+
+async function resolveSlipImages(slip) {
+  const rawLogo = currentConfig.hotelLogoDataUrl || slip.hotelLogoDataUrl || null;
+  const rawQr = currentConfig.paymentQrDataUrl || slip.paymentQrDataUrl || null;
+  const [hotelLogoDataUrl, paymentQrDataUrl] = await Promise.all([
+    normalizeImageToPngDataUrl(rawLogo),
+    normalizeImageToPngDataUrl(rawQr),
+  ]);
+  return {
+    ...slip,
+    hotelLogoDataUrl,
+    paymentQrDataUrl,
+  };
+}
+
+function writeDataUrlAsPngFile(dataUrl, outPath) {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return false;
+  const img = nativeImage.createFromDataURL(String(dataUrl));
+  if (!img.isEmpty()) {
+    fs.writeFileSync(outPath, img.toPNG());
+    return true;
+  }
+  const m = String(dataUrl).match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
+  if (m && m[1]) {
+    fs.writeFileSync(outPath, Buffer.from(m[1], 'base64'));
+    return true;
+  }
+  return false;
+}
+
 function printWindowsNativeGdi(slip, resolvedDevice) {
   return new Promise((resolve, reject) => {
     if (process.platform !== 'win32') {
@@ -430,21 +488,13 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
     let tmpQrPath = '';
     let tmpLogoPath = '';
 
-    if (slip.paymentQrDataUrl && String(slip.paymentQrDataUrl).startsWith('data:image/')) {
-      const m = String(slip.paymentQrDataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-      if (m && m[2]) {
-        const ext = m[1].toLowerCase().includes('png') ? 'png' : 'jpg';
-        tmpQrPath = path.join(os.tmpdir(), `hotmag-qr-${uid}.${ext}`);
-        fs.writeFileSync(tmpQrPath, Buffer.from(m[2], 'base64'));
-      }
+    const candidateQrPath = path.join(os.tmpdir(), `hotmag-qr-${uid}.png`);
+    if (writeDataUrlAsPngFile(slip.paymentQrDataUrl, candidateQrPath)) {
+      tmpQrPath = candidateQrPath;
     }
-    if (slip.hotelLogoDataUrl && String(slip.hotelLogoDataUrl).startsWith('data:image/')) {
-      const m = String(slip.hotelLogoDataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-      if (m && m[2]) {
-        const ext = m[1].toLowerCase().includes('png') ? 'png' : 'jpg';
-        tmpLogoPath = path.join(os.tmpdir(), `hotmag-logo-${uid}.${ext}`);
-        fs.writeFileSync(tmpLogoPath, Buffer.from(m[2], 'base64'));
-      }
+    const candidateLogoPath = path.join(os.tmpdir(), `hotmag-logo-${uid}.png`);
+    if (writeDataUrlAsPngFile(slip.hotelLogoDataUrl, candidateLogoPath)) {
+      tmpLogoPath = candidateLogoPath;
     }
 
     const dtObj = new Date(slip.timestamp || Date.now());
@@ -777,7 +827,8 @@ async function drainPrintQueue() {
   isPrinting = false;
 }
 
-async function printCouponSlip(slip) {
+async function printCouponSlip(rawSlip) {
+  const slip = await resolveSlipImages(rawSlip);
   if (currentConfig.printerMode === 'simulator') {
     await renderSimulatedPdfSlip(slip);
     logJob('PRINT', `Simulated slip ${slip.couponCode || slip.roomNumber || ''} for ${slip.name}`, 'ok');
@@ -1219,6 +1270,14 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
     voiceShortName: String(next.voiceShortName || '').trim() || 'en-IN-NeerjaNeural',
     welcomeSpeakerId: String(next.welcomeSpeakerId || 'default'),
     roomSpeakerId: String(next.roomSpeakerId || 'default'),
+    hotelLogoDataUrl:
+      typeof next.hotelLogoDataUrl === 'string'
+        ? next.hotelLogoDataUrl
+        : currentConfig.hotelLogoDataUrl || '',
+    paymentQrDataUrl:
+      typeof next.paymentQrDataUrl === 'string'
+        ? next.paymentQrDataUrl
+        : currentConfig.paymentQrDataUrl || '',
     autoStart: Boolean(next.autoStart),
   };
   saveConfigToDisk(currentConfig);

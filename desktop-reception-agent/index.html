@@ -451,6 +451,22 @@
               <button class="btn" id="btnPreviewVoice" type="button" style="white-space:nowrap;">Preview</button>
             </div>
           </div>
+          <div>
+            <label>Hotel Logo (Local Backup — Prints on All Slips)</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <img id="logoPreviewImg" class="hidden" style="width:36px;height:36px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid #374151;padding:2px;" />
+              <input id="hotelLogoFile" type="file" accept="image/*" style="padding:5px 8px;" />
+              <button class="btn" id="btnClearLogo" type="button" style="white-space:nowrap;">Clear</button>
+            </div>
+          </div>
+          <div>
+            <label>Payment QR Code (Local Backup — Prints on All Slips)</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <img id="qrPreviewImg" class="hidden" style="width:36px;height:36px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid #374151;padding:2px;" />
+              <input id="paymentQrFile" type="file" accept="image/*" style="padding:5px 8px;" />
+              <button class="btn" id="btnClearQr" type="button" style="white-space:nowrap;">Clear</button>
+            </div>
+          </div>
         </div>
 
         <div id="detectedBox" class="hidden" style="margin-top:10px;padding:10px;border-radius:8px;background:#0b0f17;border:1px solid #263144;font-size:12px;"></div>

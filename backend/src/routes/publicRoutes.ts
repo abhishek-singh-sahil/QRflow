@@ -253,6 +253,7 @@ router.post(
       id: queryDoc.id,
       businessId,
       roomNumber: roomLabel,
+      guestName: queryDoc.guestName || location.assignedGuestName || 'Guest',
       category: body.category,
       message: body.message,
       createdAt: queryDoc.createdAt.toISOString(),

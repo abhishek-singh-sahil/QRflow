@@ -461,8 +461,14 @@ async function init() {
   el('printerPort').value = currentConfig.printerPort || 9100;
   el('printerShare').value = currentConfig.printerShare || 'POS-80';
   el('voiceTemplate').value = currentConfig.voiceTemplate || 'Welcome to Motel Divine, {name}';
+  const savedRoomTpl = (currentConfig.roomVoiceTemplate || '').trim();
+  const isLegacyRoomTpl =
+    savedRoomTpl === 'Attention reception. Room {room}, {category}. {message}' ||
+    savedRoomTpl === 'Attention reception. {room}, {category}. {message}';
   el('roomVoiceTemplate').value =
-    currentConfig.roomVoiceTemplate || 'Attention reception. {room}, {category}. {message}';
+    !savedRoomTpl || isLegacyRoomTpl
+      ? 'Attention reception. {name} from {room} needs {category}. {message}'
+      : savedRoomTpl;
   el('autoStart').checked = Boolean(currentConfig.autoStart);
   togglePrinterModeUI();
   await Promise.all([

@@ -113,6 +113,7 @@ router.post(
       id: item.id,
       businessId,
       roomNumber: item.roomNumber,
+      guestName: item.guestName || 'Guest',
       category: item.category,
       message: item.message,
       createdAt: item.createdAt.toISOString(),

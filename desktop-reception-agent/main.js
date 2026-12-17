@@ -38,7 +38,7 @@ function loadConfig() {
     printerShare: 'POS-80',
     printerType: 'epson',
     voiceTemplate: 'Welcome to Motel Divine, {name}',
-    roomVoiceTemplate: 'Attention reception. Room {room}, {category}. {message}',
+    roomVoiceTemplate: 'Attention reception. {name} from {room} needs {category}. {message}',
     voiceShortName: 'en-IN-NeerjaNeural',
     welcomeSpeakerId: 'default',
     roomSpeakerId: 'default',
@@ -179,12 +179,17 @@ function speakWelcome(name) {
 
 function speakRoomQuery(payload) {
   const room = payload?.roomNumber || 'Room';
+  const name = payload?.guestName || payload?.name || 'Guest';
   const category = payload?.category || 'Request';
   const message = payload?.message || '';
-  const tpl =
-    (currentConfig.roomVoiceTemplate && String(currentConfig.roomVoiceTemplate).trim()) ||
-    'Attention reception. {room}, {category}. {message}';
+  const defaultTpl = 'Attention reception. {name} from {room} needs {category}. {message}';
+  const savedTpl = currentConfig.roomVoiceTemplate && String(currentConfig.roomVoiceTemplate).trim();
+  const isLegacyDefault =
+    savedTpl === 'Attention reception. Room {room}, {category}. {message}' ||
+    savedTpl === 'Attention reception. {room}, {category}. {message}';
+  const tpl = !savedTpl || isLegacyDefault ? defaultTpl : savedTpl;
   const spokenText = tpl
+    .replace(/\{name\}/gi, name)
     .replace(/\{room\}/gi, room)
     .replace(/\{category\}/gi, category)
     .replace(/\{message\}/gi, message);
@@ -1225,7 +1230,8 @@ ipcMain.handle('agent:synthesize-speech', async (_e, text, voiceShortName) => {
 
 ipcMain.handle('agent:test-room-voice', () => {
   speakRoomQuery({
-    roomNumber: 'Room 203',
+    guestName: 'Shyam Ji',
+    roomNumber: 'Room 101',
     category: 'Room Service',
     message: 'Please send two bottles of water.',
   });

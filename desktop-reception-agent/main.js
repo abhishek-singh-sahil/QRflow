@@ -544,7 +544,7 @@ function printWindowsNativeGdi(slip, resolvedDevice) {
       '  }',
       '  if ($data.slipType -eq "room-query") {',
       '    $qTitle = "GUEST QUERY / ORDER (" + $data.category + ")"',
-      '    $qSize = $g.MeasureString($data.message, $fNumBold, ($w - 14))',
+      '    $qSize = $g.MeasureString($data.message, $fNumBold, [int]($w - 14))',
       '    $qBoxH = [Math]::Max(48, [int]$qSize.Height + 34)',
       '    $g.DrawRectangle($penBox, $x, $y, $w, $qBoxH)',
       '    $r = New-Object System.Drawing.RectangleF(($x + 6), ($y + 6), ($w - 12), 16)',

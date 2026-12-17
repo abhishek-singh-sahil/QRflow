@@ -236,20 +236,29 @@ async function synthesizeSpeechEdge(text, voiceShortName) {
     const isMale = /prabhat|madhur|guy|andrew|brian|christopher|eric|roger|steffan|ryan|liam|connor|william/i.test(voice);
     voice = isMale ? 'hi-IN-MadhurNeural' : 'hi-IN-SwaraNeural';
   }
+  let timer;
   try {
-    const tts = new MsEdgeTTS();
-    await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(cleanText);
-    const chunks = [];
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    if (!chunks.length) return null;
-    const buf = Buffer.concat(chunks);
-    return `data:audio/mpeg;base64,${buf.toString('base64')}`;
+    const synthPromise = (async () => {
+      const tts = new MsEdgeTTS();
+      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(cleanText);
+      const chunks = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      if (!chunks.length) return null;
+      const buf = Buffer.concat(chunks);
+      return `data:audio/mpeg;base64,${buf.toString('base64')}`;
+    })();
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Edge TTS timed out after 10s')), 10000);
+    });
+    return await Promise.race([synthPromise, timeoutPromise]);
   } catch (err) {
     pushLog('VOICE', `Edge TTS failed (${voice}): ${err?.message || err}`, 'error');
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1206,7 +1215,7 @@ ipcMain.handle('agent:save-config', async (_e, next) => {
     voiceTemplate: String(next.voiceTemplate || '').trim() || 'Welcome to Motel Divine, {name}',
     roomVoiceTemplate:
       String(next.roomVoiceTemplate || '').trim() ||
-      'Attention reception. {room}, {category}. {message}',
+      'Attention reception. {name} from {room} needs {category}. {message}',
     voiceShortName: String(next.voiceShortName || '').trim() || 'en-IN-NeerjaNeural',
     welcomeSpeakerId: String(next.welcomeSpeakerId || 'default'),
     roomSpeakerId: String(next.roomSpeakerId || 'default'),

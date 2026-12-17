@@ -36,53 +36,117 @@ async function playSpeechJob(job) {
   const voiceShortName =
     job.voiceShortName || currentConfig.voiceShortName || 'en-IN-NeerjaNeural';
 
-  const audioDataUrl = await window.receptionAgent.synthesizeSpeech(job.text, voiceShortName);
+  let audioDataUrl = null;
+  try {
+    audioDataUrl = await Promise.race([
+      window.receptionAgent.synthesizeSpeech(job.text, voiceShortName),
+      new Promise((resolve) => setTimeout(() => resolve(null), 12000)),
+    ]);
+  } catch {
+    audioDataUrl = null;
+  }
+
   if (audioDataUrl) {
-    await new Promise((resolve) => {
+    const played = await new Promise((resolve) => {
       const audio = new Audio(audioDataUrl);
-      const finish = () => resolve();
-      audio.onended = finish;
-      audio.onerror = finish;
+      let settled = false;
+      let safetyTimer = setTimeout(() => finish(true), 20000);
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(safetyTimer);
+        try {
+          audio.pause();
+          audio.src = '';
+        } catch {
+          // ignore cleanup errors
+        }
+        resolve(ok);
+      };
+      audio.onloadedmetadata = () => {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          clearTimeout(safetyTimer);
+          safetyTimer = setTimeout(() => finish(true), Math.ceil(audio.duration * 1000) + 4000);
+        }
+      };
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(false);
       (async () => {
         try {
           if (speakerId && speakerId !== 'default' && typeof audio.setSinkId === 'function') {
-            await audio.setSinkId(speakerId);
+            try {
+              await Promise.race([
+                audio.setSinkId(speakerId),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('setSinkId timeout')), 3000)),
+              ]);
+            } catch {
+              // Selected speaker unavailable/changed — fall back to system default speaker
+              try {
+                await audio.setSinkId('default');
+              } catch {
+                // ignore
+              }
+            }
           }
           await audio.play();
         } catch {
-          finish();
+          finish(false);
         }
       })();
     });
-    return;
+    if (played) return;
   }
 
-  // Fallback to browser SpeechSynthesis
+  // Fallback to browser SpeechSynthesis (with safety timeout so queue never deadlocks)
   if ('speechSynthesis' in window) {
     await new Promise((resolve) => {
-      const u = new SpeechSynthesisUtterance(job.text);
-      u.lang = 'en-IN';
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
-      window.speechSynthesis.speak(u);
+      let settled = false;
+      const timer = setTimeout(() => finish(), 12000);
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(job.text);
+        u.lang = 'en-IN';
+        u.onend = finish;
+        u.onerror = finish;
+        window.speechSynthesis.speak(u);
+      } catch {
+        finish();
+      }
     });
   }
 }
 
 async function processSpeechQueue() {
+  if (isSpeaking) return;
   isSpeaking = true;
   updateQueueBadge();
-  while (speechQueue.length > 0) {
-    const job = speechQueue.shift();
-    updateQueueBadge();
-    await playSpeechJob(job);
-    if (speechQueue.length > 0) {
-      // 5-second gap between queued announcements
-      await new Promise((r) => setTimeout(r, 5000));
+  try {
+    while (speechQueue.length > 0) {
+      const job = speechQueue.shift();
+      updateQueueBadge();
+      try {
+        await Promise.race([
+          playSpeechJob(job),
+          new Promise((resolve) => setTimeout(resolve, 25000)),
+        ]);
+      } catch {
+        // ignore individual job errors so remaining queue keeps playing
+      }
+      if (speechQueue.length > 0) {
+        // 5-second gap between queued announcements
+        await new Promise((r) => setTimeout(r, 5000));
+      }
     }
+  } finally {
+    isSpeaking = false;
+    updateQueueBadge();
   }
-  isSpeaking = false;
-  updateQueueBadge();
 }
 
 function togglePrinterModeUI() {
@@ -113,7 +177,8 @@ async function populateSpeakers() {
         opt.textContent = d.label || `Speaker ${idx + 1}`;
         sel.appendChild(opt);
       });
-      sel.value = prev;
+      const hasPrev = Array.from(sel.options).some((o) => o.value === prev);
+      sel.value = hasPrev ? prev : 'default';
     }
   } catch {
     // ignore permission errors

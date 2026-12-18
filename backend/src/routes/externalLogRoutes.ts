@@ -7,7 +7,13 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
 import { idParamSchema } from '../validators/formValidators.js';
-import { BusinessLocation, ExternalApiLog, ResAvenueConfig, parseObjectId } from '../models/index.js';
+import {
+  BusinessLocation,
+  CustomerLog,
+  ExternalApiLog,
+  ResAvenueConfig,
+  parseObjectId,
+} from '../models/index.js';
 import { sendDirectWhatsAppMessage } from '../services/whatsappService.js';
 import { getOrCreateResAvenueConfig } from '../services/resavenueService.js';
 import { createNewSpreadsheet } from '../integrations/googleSheets.js';
@@ -25,6 +31,7 @@ const ingestSchema = z
     checkIn: z.string().trim().max(40).optional(),
     checkOut: z.string().trim().max(40).optional(),
     roomType: z.string().trim().max(120).optional(),
+    sourceCustomerLogId: z.string().trim().max(64).optional(),
     rawPayload: z.record(z.unknown()).optional(),
   })
   .strict();
@@ -78,6 +85,44 @@ router.post(
   asyncHandler(async (req, res) => {
     const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
     const body = req.body as z.infer<typeof ingestSchema>;
+    const last10 = body.phone.replace(/\D/g, '').slice(-10);
+    const phoneRegex = last10.length >= 6 ? new RegExp(`${last10}$`) : null;
+
+    if (phoneRegex) {
+      const existingActive =
+        (await BusinessLocation.findOne({
+          businessId: bizObjId,
+          activeBookingId: { $ne: null },
+          assignedGuestPhone: phoneRegex,
+        })
+          .select('_id name')
+          .lean()) ||
+        (await ExternalApiLog.findOne({
+          businessId: bizObjId,
+          phone: phoneRegex,
+          status: { $ne: 'CHECKED_OUT' },
+          assignedRoomId: { $ne: null },
+        })
+          .select('_id assignedRoomName')
+          .lean());
+
+      if (existingActive) {
+        throw Errors.badRequest(
+          'This guest already has an active room booking. Check out the current room first.',
+        );
+      }
+    }
+
+    let sourceLog: any = null;
+    if (body.sourceCustomerLogId) {
+      const sourceLogObjId = parseObjectId(body.sourceCustomerLogId, 'sourceCustomerLogId');
+      sourceLog = await CustomerLog.findOne({ _id: sourceLogObjId, businessId: bizObjId });
+      if (!sourceLog) throw Errors.notFound('WhatsApp log not found');
+      if (sourceLog.bookingId) {
+        throw Errors.badRequest('A room booking was already created from this WhatsApp log.');
+      }
+    }
+
     const doc = await ExternalApiLog.create({
       businessId: bizObjId,
       provider: body.provider,
@@ -93,6 +138,14 @@ router.post(
       rawPayload: body.rawPayload ?? body,
       whatsappSent: false,
     });
+
+    if (sourceLog) {
+      sourceLog.bookingId = doc._id;
+      sourceLog.bookingCheckedOut = false;
+      await sourceLog.save();
+      emitToBusiness(req.auth!.businessId, 'log:updated', sourceLog.toJSON());
+    }
+
     const payload = doc.toJSON();
     emitToBusiness(req.auth!.businessId, 'resavenue:booking-created', payload);
     res.status(201).json({ item: payload });
@@ -361,6 +414,15 @@ router.post(
     booking.assignedRoomName = room.name;
     await booking.save();
 
+    const linkedLog = await CustomerLog.findOneAndUpdate(
+      { businessId: bizObjId, bookingId: booking._id },
+      { $set: { bookedRoomName: room.name, bookingCheckedOut: false } },
+      { new: true },
+    );
+    if (linkedLog) {
+      emitToBusiness(req.auth!.businessId, 'log:updated', linkedLog.toJSON());
+    }
+
     const itemJson = booking.toJSON();
     emitToBusiness(req.auth!.businessId, 'resavenue:booking-updated', itemJson);
     res.json({ item: itemJson, room: room.toJSON() });
@@ -393,6 +455,15 @@ router.post(
     booking.status = 'CHECKED_OUT';
     booking.assignedRoomId = null;
     await booking.save();
+
+    const linkedLog = await CustomerLog.findOneAndUpdate(
+      { businessId: bizObjId, bookingId: booking._id },
+      { $set: { bookingCheckedOut: true } },
+      { new: true },
+    );
+    if (linkedLog) {
+      emitToBusiness(req.auth!.businessId, 'log:updated', linkedLog.toJSON());
+    }
 
     const itemJson = booking.toJSON();
     emitToBusiness(req.auth!.businessId, 'resavenue:booking-updated', itemJson);

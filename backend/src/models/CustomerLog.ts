@@ -1,6 +1,11 @@
 import { Schema, type Document, type Types } from 'mongoose';
 import { applySchemaTransforms, getOrCreateModel } from './schemaHelpers.js';
 
+export interface ICustomerMessage {
+  text: string;
+  timestamp: Date;
+}
+
 export interface ICustomerLog extends Document {
   _id: Types.ObjectId;
   id: string;
@@ -9,6 +14,12 @@ export interface ICustomerLog extends Document {
   phone: string;
   source: string;
   checkInTime: Date;
+  lastMessageAt: Date;
+  hasUnreadMessage: boolean;
+  messages: ICustomerMessage[];
+  bookingId: Types.ObjectId | null;
+  bookedRoomName: string | null;
+  bookingCheckedOut: boolean;
   assignedOfferId: Types.ObjectId | null;
   offerTitle: string;
   discountText: string;
@@ -32,6 +43,20 @@ const CustomerLogSchema = new Schema<ICustomerLog>(
     phone: { type: String, required: true, trim: true, maxlength: 32 },
     source: { type: String, default: 'WhatsApp QR', trim: true, maxlength: 64 },
     checkInTime: { type: Date, default: () => new Date(), index: true },
+    lastMessageAt: { type: Date, default: () => new Date(), index: true },
+    hasUnreadMessage: { type: Boolean, default: true },
+    messages: {
+      type: [
+        {
+          text: { type: String, trim: true, maxlength: 1000, required: true },
+          timestamp: { type: Date, default: () => new Date() },
+        },
+      ],
+      default: [],
+    },
+    bookingId: { type: Schema.Types.ObjectId, ref: 'ExternalApiLog', default: null },
+    bookedRoomName: { type: String, default: null, trim: true, maxlength: 80 },
+    bookingCheckedOut: { type: Boolean, default: false },
     assignedOfferId: { type: Schema.Types.ObjectId, ref: 'DailyOffer', default: null },
     offerTitle: { type: String, default: 'Welcome Offer', trim: true, maxlength: 160 },
     discountText: { type: String, default: 'Complimentary Welcome Treat', trim: true, maxlength: 240 },
@@ -49,6 +74,7 @@ const CustomerLogSchema = new Schema<ICustomerLog>(
 );
 
 CustomerLogSchema.index({ businessId: 1, checkInTime: -1 });
+CustomerLogSchema.index({ businessId: 1, lastMessageAt: -1 });
 CustomerLogSchema.index({ printed: 1, printScheduledAt: 1 });
 applySchemaTransforms(CustomerLogSchema);
 

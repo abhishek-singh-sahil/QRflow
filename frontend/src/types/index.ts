@@ -410,12 +410,24 @@ export interface DailyOfferRecord {
   updatedAt?: string;
 }
 
+export interface CustomerLogMessage {
+  text: string;
+  timestamp: string;
+}
+
 export interface CustomerLogRecord {
   id: string;
   name: string;
   phone: string;
   source: string;
   checkInTime: string;
+  lastMessageAt?: string;
+  hasUnreadMessage?: boolean;
+  messages?: CustomerLogMessage[];
+  bookingId?: string | null;
+  bookedRoomName?: string | null;
+  bookingCheckedOut?: boolean;
+  hasActiveBooking?: boolean;
   offerTitle: string;
   discountText: string;
   couponCode: string;

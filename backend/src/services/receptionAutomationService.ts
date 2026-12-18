@@ -144,14 +144,44 @@ export async function buildRoomQueryPrintSlipPayload(queryDoc: {
   };
 }
 
+export async function appendMessageToCustomerLog(params: {
+  logId: string;
+  businessId: string;
+  messageText: string;
+  timestamp?: Date;
+}) {
+  const ts = params.timestamp || new Date();
+  const cleanText = String(params.messageText || '').trim() || '(Message)';
+  const updated = await CustomerLog.findByIdAndUpdate(
+    params.logId,
+    {
+      $push: { messages: { text: cleanText, timestamp: ts } },
+      $set: { lastMessageAt: ts, hasUnreadMessage: true },
+    },
+    { new: true },
+  );
+  if (updated) {
+    emitToBusiness(params.businessId, 'log:updated', updated.toJSON());
+  }
+  return updated;
+}
+
 export async function triggerPostCaptureAutomation(params: {
   businessId: string;
   name: string;
   phone: string;
   source?: string;
   timezone?: string;
+  incomingMessage?: string;
 }) {
-  const { businessId, name, phone, source = 'WhatsApp QR', timezone = 'Asia/Kolkata' } = params;
+  const {
+    businessId,
+    name,
+    phone,
+    source = 'WhatsApp QR',
+    timezone = 'Asia/Kolkata',
+    incomingMessage = '',
+  } = params;
   const bizObjId = parseObjectId(businessId, 'businessId');
   const activeOffer = await resolveActiveOfferForToday(businessId, timezone);
 
@@ -160,6 +190,7 @@ export async function triggerPostCaptureAutomation(params: {
   const delayMinutes = activeOffer?.printDelayMinutes ?? 0;
   const now = new Date();
   const printScheduledAt = new Date(now.getTime() + delayMinutes * 60_000);
+  const cleanMsg = String(incomingMessage || '').trim();
 
   const log = await CustomerLog.create({
     businessId: bizObjId,
@@ -167,6 +198,9 @@ export async function triggerPostCaptureAutomation(params: {
     phone,
     source,
     checkInTime: now,
+    lastMessageAt: now,
+    hasUnreadMessage: true,
+    messages: cleanMsg ? [{ text: cleanMsg, timestamp: now }] : [],
     assignedOfferId: activeOffer?._id ?? null,
     offerTitle: activeOffer?.offerTitle || 'Welcome to Motel Divine',
     discountText: activeOffer?.discountText || 'Enjoy a complimentary welcome beverage on your visit!',

@@ -8,11 +8,15 @@ import { sanitizeText } from '../utils/sanitize.js';
 import { SyncStatus } from '../types/enums.js';
 import {
   Business,
+  BusinessLocation,
+  CustomerLog,
+  ExternalApiLog,
   ScheduledWhatsAppReply,
   WhatsAppConfig,
   WhatsAppLead,
   parseObjectId,
 } from '../models/index.js';
+import { emitToBusiness } from '../realtime/socketServer.js';
 import {
   appendIdempotentModuleRow,
   createNewSpreadsheet,
@@ -23,7 +27,7 @@ import {
 } from '../integrations/googleSheets.js';
 import { recordAudit } from './auditService.js';
 import {
-  handleRepeatCheckInToday,
+  appendMessageToCustomerLog,
   triggerPostCaptureAutomation,
 } from './receptionAutomationService.js';
 
@@ -1264,29 +1268,11 @@ export async function processWhatsAppWebhookPayload(
           ? new Date(tsSeconds * 1000)
           : new Date();
 
-        // Same-day anti-duplicate protection: only 1 Google Sheet log & 1 auto-print per customer per day
-        // (Whitelisted tester numbers bypass this so unlimited fresh test runs always trigger from start)
-        const startOfToday = getStartOfDayInTimezone(timezone);
-        const alreadyLoggedToday = whitelistedTester
-          ? null
-          : await WhatsAppLead.findOne({
-              businessId: config.businessId,
-              whatsappId: fromId,
-              receivedAt: { $gte: startOfToday },
-            }).select('_id');
-
-        if (alreadyLoggedToday) {
-          await handleRepeatCheckInToday({
-            businessId: bizIdStr,
-            name: customerName,
-            phone: formattedPhone,
-            startOfToday,
-          });
-          duplicates++;
-          continue;
-        }
+        const last10 = fromId.replace(/\D/g, '').slice(-10);
+        const phoneRegex = last10.length >= 6 ? new RegExp(`${last10}$`) : null;
 
         try {
+          // 1. Always log every incoming WhatsApp message to WhatsAppLead + Google Sheet
           const lead = await WhatsAppLead.create({
             businessId: config.businessId,
             whatsAppConfigId: config._id,
@@ -1302,12 +1288,115 @@ export async function processWhatsAppWebhookPayload(
           });
 
           await syncWhatsAppLeadToSheet(lead.id, config, timezone);
+
+          // 2. Check if customer currently has an ongoing active room booking
+          const activeRoom = phoneRegex
+            ? await BusinessLocation.findOne({
+                businessId: config.businessId,
+                activeBookingId: { $ne: null },
+                assignedGuestPhone: phoneRegex,
+              })
+                .select('_id name activeBookingId')
+                .lean()
+            : null;
+
+          const activeBooking = activeRoom?.activeBookingId
+            ? await ExternalApiLog.findById(activeRoom.activeBookingId).select('_id assignedRoomName').lean()
+            : phoneRegex
+              ? await ExternalApiLog.findOne({
+                  businessId: config.businessId,
+                  phone: phoneRegex,
+                  status: { $ne: 'CHECKED_OUT' },
+                  assignedRoomId: { $ne: null },
+                })
+                  .sort({ createdAt: -1 })
+                  .select('_id assignedRoomName')
+                  .lean()
+              : null;
+
+          if (activeBooking) {
+            // Active ongoing booking: append message to the same log row & move to top (no re-welcome/reprint)
+            const bookedLog =
+              (await CustomerLog.findOne({
+                businessId: config.businessId,
+                bookingId: activeBooking._id,
+              }).select('_id')) ||
+              (phoneRegex
+                ? await CustomerLog.findOne({
+                    businessId: config.businessId,
+                    phone: phoneRegex,
+                    bookingCheckedOut: { $ne: true },
+                  })
+                    .sort({ lastMessageAt: -1, checkInTime: -1 })
+                    .select('_id')
+                : null);
+
+            if (bookedLog) {
+              await appendMessageToCustomerLog({
+                logId: String(bookedLog._id),
+                businessId: bizIdStr,
+                messageText: incomingMessage,
+                timestamp: messageTimestamp,
+              });
+            } else {
+              const newBookedLog = await CustomerLog.create({
+                businessId: config.businessId,
+                name: customerName || 'Guest',
+                phone: formattedPhone,
+                source: lead.leadSource || 'WhatsApp QR',
+                checkInTime: messageTimestamp,
+                lastMessageAt: messageTimestamp,
+                hasUnreadMessage: true,
+                messages: [{ text: incomingMessage || '(Message)', timestamp: messageTimestamp }],
+                bookingId: activeBooking._id,
+                bookedRoomName: activeRoom?.name || activeBooking.assignedRoomName || null,
+                bookingCheckedOut: false,
+                offerTitle: 'Active Guest',
+                discountText: '',
+                couponCode: `ACTIVE-${last10.slice(-4) || 'ROOM'}`,
+                printScheduledAt: messageTimestamp,
+                printed: true,
+                voiceAnnounced: true,
+              });
+              emitToBusiness(bizIdStr, 'log:created', newBookedLog.toJSON());
+            }
+            processed++;
+            continue;
+          }
+
+          // 3. No active booking: check 24h lock (excluding logs whose booking already checked out)
+          const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          const recentLog24h =
+            !whitelistedTester && phoneRegex
+              ? await CustomerLog.findOne({
+                  businessId: config.businessId,
+                  phone: phoneRegex,
+                  bookingCheckedOut: { $ne: true },
+                  lastMessageAt: { $gte: cutoff24h },
+                })
+                  .sort({ lastMessageAt: -1, checkInTime: -1 })
+                  .select('_id')
+              : null;
+
+          if (recentLog24h) {
+            await appendMessageToCustomerLog({
+              logId: String(recentLog24h._id),
+              businessId: bizIdStr,
+              messageText: incomingMessage,
+              timestamp: messageTimestamp,
+            });
+            processed++;
+            continue;
+          }
+
+          // 4. First message (or >24h or post-checkout re-welcome): full automation + welcome slip + reply
           const automation = await triggerPostCaptureAutomation({
             businessId: bizIdStr,
             name: customerName,
             phone: formattedPhone,
             source: lead.leadSource || 'WhatsApp QR',
             timezone,
+            incomingMessage,
           });
           await sendWhatsAppAutoReply({
             config,

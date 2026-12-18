@@ -101,6 +101,7 @@ export default function DashboardPage() {
     provider: 'Walk-In',
   });
   const [waBookingTarget, setWaBookingTarget] = useState<{
+    customerLogId: string;
     guestName: string;
     phone: string;
     locationId: string;
@@ -108,6 +109,7 @@ export default function DashboardPage() {
     nights: number;
   } | null>(null);
   const [waBookingSubmitting, setWaBookingSubmitting] = useState(false);
+  const [openMsgLogId, setOpenMsgLogId] = useState<string | null>(null);
   const [showAddFood, setShowAddFood] = useState(false);
   const [foodForm, setFoodForm] = useState({
     platform: 'Zomato',
@@ -388,6 +390,7 @@ export default function DashboardPage() {
       });
       setShowAddBooking(false);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
       ]);
@@ -424,6 +427,7 @@ export default function DashboardPage() {
           checkIn: todayIso,
           checkOut: checkOutIso,
           status: 'CONFIRMED',
+          sourceCustomerLogId: waBookingTarget.customerLogId,
         }),
       });
 
@@ -440,6 +444,7 @@ export default function DashboardPage() {
       );
       setWaBookingTarget(null);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
       ]);
@@ -468,6 +473,7 @@ export default function DashboardPage() {
       );
       setNotice(`Room ${res.item.assignedRoomName} QR unlocked for ${res.item.guestName}.`);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
       ]);
@@ -486,6 +492,7 @@ export default function DashboardPage() {
       await apiRequest(`/external-logs/${bookingId}/release-room`, { method: 'POST' });
       setNotice('Guest checked out — Room QR is now locked.');
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-resavenue-logs', activeBusiness?.id] }),
         queryClient.invalidateQueries({ queryKey: ['locations', activeBusiness?.id] }),
       ]);
@@ -898,6 +905,7 @@ export default function DashboardPage() {
                 <thead className="bg-[#F7F3EC] border-b border-[#D4C0A5] text-xs uppercase text-[#958273]">
                   <tr>
                     <th className="px-4 py-3">Guest Name</th>
+                    <th className="px-4 py-3">Message</th>
                     <th className="px-4 py-3">Phone Number</th>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Time</th>
@@ -907,39 +915,117 @@ export default function DashboardPage() {
                 <tbody className="divide-y divide-[#E8DCC8]">
                   {whatsappLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-[#958273]">
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#958273]">
                         No WhatsApp check-ins logged yet.
                       </td>
                     </tr>
                   ) : (
-                    whatsappLogs.map((log) => {
-                      const dt = new Date(log.checkInTime);
+                    [...whatsappLogs]
+                      .sort(
+                        (a, b) =>
+                          new Date(b.lastMessageAt || b.checkInTime).getTime() -
+                          new Date(a.lastMessageAt || a.checkInTime).getTime(),
+                      )
+                      .map((log) => {
+                      const dt = new Date(log.lastMessageAt || log.checkInTime);
+                      const msgs = Array.isArray(log.messages) ? log.messages : [];
+                      const latestMsg = msgs.length > 0 ? msgs[msgs.length - 1].text : 'WhatsApp Check-in';
+                      const isMsgOpen = openMsgLogId === log.id;
+                      const bookingLocked = Boolean(log.bookingId || log.hasActiveBooking);
                       return (
-                        <tr key={log.id} className="hover:bg-[#F7F3EC]/50">
-                          <td className="px-4 py-3 font-medium text-[#34251E]">{log.name}</td>
+                        <tr key={log.id} className="hover:bg-[#F7F3EC]/50 align-top">
+                          <td className="px-4 py-3 font-medium text-[#34251E]">
+                            <div className="flex items-center gap-2">
+                              {log.hasUnreadMessage && (
+                                <span
+                                  className="relative flex h-2.5 w-2.5 shrink-0"
+                                  title="New incoming message"
+                                >
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                                </span>
+                              )}
+                              <span>{log.name}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 max-w-[260px]">
+                            <div className="relative">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = isMsgOpen ? null : log.id;
+                                  setOpenMsgLogId(next);
+                                  if (log.hasUnreadMessage) {
+                                    void apiRequest(`/logs/${log.id}/mark-read`, { method: 'POST' }).then(() =>
+                                      queryClient.invalidateQueries({
+                                        queryKey: ['dashboard-whatsapp-logs', activeBusiness?.id],
+                                      }),
+                                    );
+                                  }
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#D4C0A5] bg-white text-left text-xs text-[#34251E] hover:border-[#8C6E58] cursor-pointer"
+                              >
+                                <span className="truncate">{latestMsg}</span>
+                                <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F7F3EC] text-[10px] font-bold text-[#6A5243]">
+                                  {msgs.length || 1} ▾
+                                </span>
+                              </button>
+                              {isMsgOpen && (
+                                <div className="mt-1.5 rounded-lg border border-[#D4C0A5] bg-white shadow-lg p-2 space-y-1.5 max-h-48 overflow-y-auto z-20">
+                                  {msgs.length === 0 ? (
+                                    <p className="text-xs text-[#6A5243]">Initial check-in message</p>
+                                  ) : (
+                                    msgs.map((m, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="text-xs border-b last:border-b-0 border-[#F0E6D6] pb-1 last:pb-0"
+                                      >
+                                        <p className="text-[#34251E] font-medium break-words">
+                                          {idx + 1}. {m.text}
+                                        </p>
+                                        <p className="text-[10px] text-[#958273]">
+                                          {new Date(m.timestamp).toLocaleString()}
+                                        </p>
+                                      </div>
+                                    ))
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-4 py-3 font-mono text-xs text-[#6A5243]">{log.phone}</td>
                           <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleDateString()}</td>
                           <td className="px-4 py-3 text-[#6A5243]">{dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center justify-end gap-2">
-                              {bookingManualUnlocked && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setWaBookingTarget({
-                                      guestName: log.name || '',
-                                      phone: log.phone || '',
-                                      locationId: '',
-                                      ratePerNight: 2000,
-                                      nights: 1,
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B7B47] text-white hover:bg-[#156339] transition-all cursor-pointer shadow-sm"
-                                >
-                                  <KeyRound className="w-3.5 h-3.5" />
-                                  Book Room
-                                </button>
-                              )}
+                              {bookingManualUnlocked &&
+                                (bookingLocked ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#F7F3EC] border border-[#D4C0A5] text-[#6A5243]">
+                                    {log.bookingCheckedOut
+                                      ? 'Checked Out'
+                                      : log.bookedRoomName
+                                        ? `Booked (${log.bookedRoomName})`
+                                        : 'Active Room'}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setWaBookingTarget({
+                                        customerLogId: log.id,
+                                        guestName: log.name || '',
+                                        phone: log.phone || '',
+                                        locationId: '',
+                                        ratePerNight: 2000,
+                                        nights: 1,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B7B47] text-white hover:bg-[#156339] transition-all cursor-pointer shadow-sm"
+                                  >
+                                    <KeyRound className="w-3.5 h-3.5" />
+                                    Book Room
+                                  </button>
+                                ))}
                               <button
                                 type="button"
                                 onClick={() => void handleReprintWhatsApp(log.id)}

@@ -22,7 +22,7 @@ import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { Errors } from '../utils/errors.js';
 import { idParamSchema } from '../validators/formValidators.js';
-import { CustomerLog, parseObjectId } from '../models/index.js';
+import { BusinessLocation, CustomerLog, ExternalApiLog, parseObjectId } from '../models/index.js';
 import { emitToBusiness } from '../realtime/socketServer.js';
 import {
   buildLivePrintSlipPayload,
@@ -167,17 +167,62 @@ router.get(
     const businessId = resolveBusinessId(req);
     const bizObjId = parseObjectId(businessId, 'businessId');
     const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 50));
-    const logs = await CustomerLog.find({ businessId: bizObjId })
-      .sort({ checkInTime: -1 })
-      .limit(limit)
-      .lean();
+    const [logs, activeRooms, activeBookings] = await Promise.all([
+      CustomerLog.find({ businessId: bizObjId })
+        .sort({ lastMessageAt: -1, checkInTime: -1 })
+        .limit(limit)
+        .lean(),
+      BusinessLocation.find({ businessId: bizObjId, activeBookingId: { $ne: null } })
+        .select('assignedGuestPhone')
+        .lean(),
+      ExternalApiLog.find({
+        businessId: bizObjId,
+        status: { $ne: 'CHECKED_OUT' },
+        assignedRoomId: { $ne: null },
+      })
+        .select('phone')
+        .lean(),
+    ]);
+
+    const activePhoneLast10 = new Set<string>();
+    for (const r of activeRooms) {
+      const p = String(r.assignedGuestPhone || '').replace(/\D/g, '').slice(-10);
+      if (p.length >= 6) activePhoneLast10.add(p);
+    }
+    for (const b of activeBookings) {
+      const p = String(b.phone || '').replace(/\D/g, '').slice(-10);
+      if (p.length >= 6) activePhoneLast10.add(p);
+    }
 
     res.json({
-      logs: logs.map((l) => ({
-        ...l,
-        id: String(l._id),
-      })),
+      logs: logs.map((l) => {
+        const last10 = String(l.phone || '').replace(/\D/g, '').slice(-10);
+        return {
+          ...l,
+          id: String(l._id),
+          hasActiveBooking: last10.length >= 6 && activePhoneLast10.has(last10),
+        };
+      }),
     });
+  }),
+);
+
+router.post(
+  '/:id/mark-read',
+  requireAuth,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const bizObjId = parseObjectId(req.auth!.businessId, 'businessId');
+    const logId = parseObjectId(String(req.params.id), 'id');
+    const updated = await CustomerLog.findOneAndUpdate(
+      { _id: logId, businessId: bizObjId },
+      { $set: { hasUnreadMessage: false } },
+      { new: true },
+    );
+    if (!updated) throw Errors.notFound('Log not found');
+    const payload = updated.toJSON();
+    emitToBusiness(req.auth!.businessId, 'log:updated', payload);
+    res.json({ item: payload });
   }),
 );
 

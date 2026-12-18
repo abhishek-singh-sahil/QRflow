@@ -20,6 +20,7 @@ export type SheetsAppendFn = (input: SheetAppendInput) => Promise<{ alreadyPrese
 let customAppendAdapter: SheetsAppendFn | null = null;
 let timerHandle: NodeJS.Timeout | null = null;
 let printCronHandle: ScheduledTask | null = null;
+let isPrintCronRunning = false;
 let isRunning = false;
 let rerunRequested = false;
 
@@ -322,13 +323,19 @@ export function startSyncWorker(): void {
   }, env.SYNC_WORKER_INTERVAL_MS);
 
   if (!printCronHandle) {
-    printCronHandle = cron.schedule('*/15 * * * * *', () => {
-      void processScheduledPrintJobs().catch((err) => {
-        logger.error({ err }, 'Scheduled print cron failed');
-      });
-      void processScheduledWhatsAppReplies().catch((err) => {
-        logger.error({ err }, 'Scheduled WhatsApp reply cron failed');
-      });
+    printCronHandle = cron.schedule('*/15 * * * * *', async () => {
+      if (isPrintCronRunning) return;
+      isPrintCronRunning = true;
+      try {
+        await processScheduledPrintJobs().catch((err) => {
+          logger.error({ err }, 'Scheduled print cron failed');
+        });
+        await processScheduledWhatsAppReplies().catch((err) => {
+          logger.error({ err }, 'Scheduled WhatsApp reply cron failed');
+        });
+      } finally {
+        isPrintCronRunning = false;
+      }
     });
   }
 }

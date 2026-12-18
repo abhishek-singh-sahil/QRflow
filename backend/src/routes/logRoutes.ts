@@ -169,6 +169,7 @@ router.get(
     const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 50));
     const [logs, activeRooms, activeBookings] = await Promise.all([
       CustomerLog.find({ businessId: bizObjId })
+        .select('-paymentQrDataUrl')
         .sort({ lastMessageAt: -1, checkInTime: -1 })
         .limit(limit)
         .lean(),

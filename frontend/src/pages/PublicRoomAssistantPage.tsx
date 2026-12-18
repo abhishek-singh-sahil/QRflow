@@ -38,12 +38,48 @@ interface RoomMetaResponse {
 }
 
 const ROOM_QUICK_LINKS = [
-  { label: 'For room', href: 'https://www.moteldivine.co.in/rooms', icon: BedDouble },
-  { label: 'For party', href: 'https://www.moteldivine.co.in/party', icon: PartyPopper },
-  { label: 'Family meals', href: 'https://www.moteldivine.co.in/food', icon: UtensilsCrossed },
-  { label: 'Bar Menu', href: 'https://www.moteldivine.co.in/bar', icon: Wine },
-  { label: 'EMI Offers', href: 'https://www.moteldivine.co.in/others', icon: BadgePercent },
-  { label: 'Food Menu', href: 'https://qrformflow.vercel.app/motelmenu', icon: BookOpen },
+  {
+    label: 'For room',
+    sub: 'Tariff & Stay',
+    href: 'https://www.moteldivine.co.in/rooms',
+    icon: BedDouble,
+    tone: 'bg-amber-50 border-amber-200/80 text-amber-700',
+  },
+  {
+    label: 'For party',
+    sub: 'Banquet Plans',
+    href: 'https://www.moteldivine.co.in/party',
+    icon: PartyPopper,
+    tone: 'bg-rose-50 border-rose-200/80 text-rose-700',
+  },
+  {
+    label: 'Family meals',
+    sub: 'Dining Menu',
+    href: 'https://www.moteldivine.co.in/food',
+    icon: UtensilsCrossed,
+    tone: 'bg-emerald-50 border-emerald-200/80 text-emerald-700',
+  },
+  {
+    label: 'Bar Menu',
+    sub: 'Drinks & Spirits',
+    href: 'https://www.moteldivine.co.in/bar',
+    icon: Wine,
+    tone: 'bg-violet-50 border-violet-200/80 text-violet-700',
+  },
+  {
+    label: 'EMI Offers',
+    sub: 'Easy Plans',
+    href: 'https://www.moteldivine.co.in/others',
+    icon: BadgePercent,
+    tone: 'bg-sky-50 border-sky-200/80 text-sky-700',
+  },
+  {
+    label: 'Food Menu',
+    sub: 'Full Catalogue',
+    href: 'https://qrformflow.vercel.app/motelmenu',
+    icon: BookOpen,
+    tone: 'bg-teal-50 border-teal-200/80 text-teal-700',
+  },
 ];
 
 export default function PublicRoomAssistantPage() {
@@ -312,23 +348,26 @@ export default function PublicRoomAssistantPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#F5F7F5] flex items-center justify-center p-2.5 sm:p-4">
-      <div className="w-full max-w-sm bg-white rounded-3xl border border-[#E2E8E4] shadow-sm p-4 space-y-3">
-        {/* Compact Header */}
-        <div className="text-center space-y-1">
-          <div className="flex items-center justify-center gap-2">
-            <h1 className="text-lg font-extrabold tracking-tight text-[#1B7B47] uppercase truncate">
-              {meta.business.name}
-            </h1>
-            <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-[#D8F3E2] text-[#166534] text-[11px] font-bold tracking-wide uppercase">
+    <div className="h-[100dvh] w-full bg-gradient-to-b from-[#0E2419] via-[#133123] to-[#0A1912] flex items-center justify-center sm:p-4 overflow-hidden">
+      <div className="h-full sm:h-[92dvh] sm:max-h-[780px] w-full sm:max-w-md bg-[#F6FAF7] sm:rounded-[32px] sm:border sm:border-white/15 shadow-2xl flex flex-col justify-between p-4 sm:p-5 overflow-hidden">
+        {/* Header */}
+        <div className="shrink-0 text-center space-y-1 pt-0.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#DCFCE7] border border-[#86EFAC]/70">
+            <span className="h-2 w-2 rounded-full bg-[#16A34A] animate-pulse" />
+            <span className="text-[11px] font-extrabold tracking-wider text-[#166534] uppercase">
               {roomBadge}
             </span>
           </div>
-          <p className="text-[11px] font-semibold text-[#111827]">How can we help you?</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F2A1D] uppercase truncate">
+            {meta.business.name}
+          </h1>
+          <p className="text-xs font-medium text-[#52655B]">
+            Welcome! Explore our catalogue or send a request below
+          </p>
         </div>
 
-        {/* 6 Compact Catalogue & Menu Buttons (2x3 Grid — No Scroll) */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* 6 Full-Fit Catalogue & Menu Buttons (2x3 Grid) */}
+        <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2.5 py-3">
           {ROOM_QUICK_LINKS.map((item) => {
             const Icon = item.icon;
             return (
@@ -337,100 +376,115 @@ export default function PublicRoomAssistantPage() {
                 href={item.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 py-2.5 px-3 rounded-xl border border-[#E5EAE7] bg-[#F8FAF9] text-[#1F2937] hover:border-[#1B7B47]/60 hover:bg-[#ECFDF3] transition-all active:scale-[0.98]"
+                className="group flex flex-col justify-center items-start gap-1.5 rounded-2xl border border-[#DCE6DF] bg-white px-3.5 py-2.5 shadow-sm hover:border-[#1B7B47] hover:shadow-md transition-all active:scale-[0.98]"
               >
-                <Icon className="w-4 h-4 shrink-0 text-[#1B7B47]" />
-                <span className="text-xs font-semibold truncate">{item.label}</span>
+                <div className={`flex h-8 w-8 items-center justify-center rounded-xl border ${item.tone}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 w-full">
+                  <div className="text-[13px] font-bold text-[#111827] group-hover:text-[#1B7B47] truncate">
+                    {item.label}
+                  </div>
+                  <div className="text-[10px] font-medium text-[#6B7280] truncate">
+                    {item.sub}
+                  </div>
+                </div>
               </a>
             );
           })}
         </div>
 
-        {/* Tap & Speak */}
-        <button
-          type="button"
-          onClick={handleVoiceToggle}
-          disabled={submitting}
-          className={`w-full rounded-2xl border px-3 py-2.5 text-center transition-all active:scale-[0.99] ${
-            listening
-              ? 'bg-[#DCFCE7] border-[#16A34A] ring-2 ring-[#16A34A]/30'
-              : 'bg-white border-[#E2E8E4] hover:border-[#1B7B47]/60'
-          }`}
-        >
-          <div className="flex items-center justify-center gap-2.5">
-            {listening ? (
-              <MicOff className="w-5 h-5 text-[#DC2626] animate-pulse shrink-0" />
-            ) : (
-              <Mic className="w-5 h-5 text-[#1B7B47] shrink-0" />
-            )}
-            <div className="text-left">
-              <div className="text-xs font-bold text-[#111827]">
-                {listening ? 'Listening... Tap to stop' : 'Tap and speak'}
+        {/* Bottom Voice & Type Dock */}
+        <div className="shrink-0 space-y-2.5">
+          {(sentNotice || errorMsg) && (
+            <div
+              className={`flex items-center justify-center gap-1.5 text-[11px] font-semibold rounded-xl py-1.5 px-3 border ${
+                sentNotice
+                  ? 'text-[#166534] bg-[#DCFCE7] border-[#86EFAC]'
+                  : 'text-[#B91C1C] bg-[#FEE2E2] border-[#FECACA]'
+              }`}
+            >
+              {sentNotice && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+              <span className="truncate">{sentNotice || errorMsg}</span>
+            </div>
+          )}
+
+          {/* Tap & Speak */}
+          <button
+            type="button"
+            onClick={handleVoiceToggle}
+            disabled={submitting}
+            className={`w-full rounded-2xl border px-3.5 py-2.5 transition-all active:scale-[0.99] shadow-sm ${
+              listening
+                ? 'bg-[#DCFCE7] border-[#16A34A] ring-2 ring-[#16A34A]/30'
+                : 'bg-white border-[#DCE6DF] hover:border-[#1B7B47]'
+            }`}
+          >
+            <div className="flex items-center justify-center gap-2.5">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  listening ? 'bg-[#FEE2E2] text-[#DC2626]' : 'bg-[#ECFDF3] text-[#1B7B47]'
+                }`}
+              >
+                {listening ? (
+                  <MicOff className="w-4.5 h-4.5 animate-pulse" />
+                ) : (
+                  <Mic className="w-4.5 h-4.5" />
+                )}
               </div>
-              <div className="text-[10px] text-[#6B7280]">
-                e.g. Please send two bottles of water.
+              <div className="text-left min-w-0">
+                <div className="text-xs font-extrabold text-[#111827]">
+                  {listening ? 'Listening... Tap to stop' : 'Tap & Speak Your Request'}
+                </div>
+                <div className="text-[10px] text-[#6B7280] truncate">
+                  e.g. Please send two bottles of water
+                </div>
               </div>
             </div>
-          </div>
-        </button>
+          </button>
 
-        {/* Type Request */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendQuery(selectedCategory, message, 'typed');
-          }}
-          className="rounded-2xl bg-[#F1F5F2] border border-[#E2E8E4] p-2.5 space-y-1.5"
-        >
-          <label className="block text-[10px] text-[#4B5563] font-semibold px-1">
-            Type &amp; send your order or query
-          </label>
-          <div className="flex items-end gap-2">
-            <textarea
-              rows={2}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  if (message.trim() && !submitting) {
-                    void sendQuery(selectedCategory, message, 'typed');
+          {/* Type & Send */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendQuery(selectedCategory, message, 'typed');
+            }}
+            className="rounded-2xl bg-white border border-[#DCE6DF] p-2.5 shadow-sm"
+          >
+            <div className="flex items-end gap-2">
+              <textarea
+                rows={2}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (message.trim() && !submitting) {
+                      void sendQuery(selectedCategory, message, 'typed');
+                    }
                   }
-                }
-              }}
-              placeholder="e.g. 2 Shahi Paneer, 6 Roti, 2 Water Bottles"
-              className="flex-1 resize-none bg-transparent text-xs text-[#111827] placeholder-[#9CA3AF] px-1 py-0.5 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={submitting || !message.trim()}
-              className="h-8 px-2.5 rounded-xl bg-[#1B7B47] text-white flex items-center justify-center gap-1 text-xs font-semibold disabled:opacity-40 hover:bg-[#156339] transition-colors shrink-0"
-              aria-label="Send request"
-            >
-              {submitting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <>
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Send</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-
-        {/* Feedback */}
-        {sentNotice && (
-          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] rounded-xl py-1.5 px-2.5">
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            <span>{sentNotice}</span>
-          </div>
-        )}
-        {errorMsg && (
-          <div className="text-center text-[11px] font-medium text-[#B91C1C] bg-[#FEE2E2] border border-[#FECACA] rounded-xl py-1.5 px-2.5">
-            {errorMsg}
-          </div>
-        )}
+                }}
+                placeholder="Or type your order / query here..."
+                className="flex-1 resize-none bg-transparent text-xs text-[#111827] placeholder-[#9CA3AF] px-1.5 py-1 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={submitting || !message.trim()}
+                className="h-9 px-3.5 rounded-xl bg-[#1B7B47] text-white flex items-center justify-center gap-1.5 text-xs font-bold disabled:opacity-40 hover:bg-[#156339] transition-colors shrink-0 shadow-sm"
+                aria-label="Send request"
+              >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );
